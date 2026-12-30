@@ -1,0 +1,66 @@
+// Everything MochiGuard remembers between restarts.
+#pragma once
+#include "core/team.h"
+#include "core/journal.h"
+#include "core/lists.h"
+#include "core/logbook.h"
+
+struct Settings {
+  static constexpr uint32_t kVersion = 1;
+  static constexpr uint8_t kAutoBoard = 0xFF;
+  uint32_t version = kVersion;
+  // Screen
+  uint8_t board = kAutoBoard;
+  uint8_t rotation = 1;
+  bool invert = false, swapColours = false, mirror = false;
+  uint8_t brightness = 200;
+  bool hasTouchCal = false;
+  uint16_t touchCal[8] = {0};
+  // Setup
+  bool setupDone = false;
+  char ssid[33] = {0};
+  char pass[65] = {0};
+  uint8_t salt[16] = {0};
+  uint8_t hash[32] = {0};
+  // Sentry
+  uint8_t sensitivity = 1;
+  uint8_t trackerMinutes = 10;
+  bool alertNew = true;
+  uint32_t muted = 0;
+  bool learned = false;       // finished learning the home network
+  bool shield = false;        // insist on protected frames when the router can
+  mc::Mac gateway;            // the router's address, learned once
+  mc::Mac pinned;             // only join this access point, zero = any
+  // Updates keep the saved settings, so add new ones only in a new block at the end, like this one.
+  struct alignas(4) V4 {
+    uint8_t sound = 1;        // 0 off, 1 red alerts, 2 every alert
+    bool loud = true;
+    bool huntTicks = true;    // tick faster as a fox hunt gets warmer
+    bool quiet = false;       // quiet hours: silent and dim, except the screen on a red alert
+    uint8_t quietFrom = 22, quietTo = 7;
+    int16_t tzMinutes = 0;    // ahead of UTC, told by the phone
+    bool noJoin = false;      // no-WiFi mode: listen only. ssid may still name a WiFi to watch over
+    uint8_t spare[3] = {0};
+  } v4;
+  struct alignas(4) V7 {
+    bool unlockAll = false;   // a grown-up typed the code: every feature is open, however young the heroes are
+    uint8_t icing = 0;
+    uint16_t best = 0;        // the best score in the mini game
+  } v7;
+};
+
+namespace store {
+void load(Settings& s, mc::DeviceLists& lists, mc::MacSet<96>& known, mc::MacSet<12>& trusted, mc::LogBook& log, mc::Journal& journal, mc::Team& team);
+void saveSettings(const Settings& s);
+void saveLists(const mc::DeviceLists& lists);
+void saveLog(const mc::LogBook& log);
+void saveJournal(const mc::Journal& j);
+void saveTeam(mc::Team& t);
+void saveKnown(const mc::MacSet<96>& known);
+void saveTrusted(const mc::MacSet<12>& trusted);
+bool saveFailed();  // true if anything could not be saved since the last call
+void wipe();
+
+void setPassword(Settings& s, const char* password);
+bool checkPassword(const Settings& s, const char* password);
+}

@@ -1,0 +1,1741 @@
+// MochiGuard: a WiFi and Bluetooth sentry for ESP32 CYD boards.
+#include "core/name.h"
+#include <Arduino.h>
+#include <WiFi.h>
+#include <driver/rtc_io.h>
+#include <esp_mac.h>
+#include <esp_sleep.h>
+
+#include "app.h"
+#include "around.h"
+#include "bootguard.h"
+#include "bt.h"
+#include "card.h"
+#include "core/firmware_file.h"
+#include "core/clock.h"
+#include "lan.h"
+#include "portal.h"
+#include "radio.h"
+#include "player.h"
+#include "sound.h"
+#include "sweep.h"
+#include "ui.h"
+#include "update.h"
+
+using namespace mc;
+
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
+
+App app;
+
+enum class View { Home, Alert, Portal, Hunt, Message, Menu };
+enum class Page { Main, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Hero, Guide, Lesson, Quiz, Pick, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Room, Game, Badges, Test };
+static Page page = Page::Main;
+static int pageStart = 0;
+// What the rows on screen stand for, and the one that was tapped.
+struct Pick { Mac mac; char name[33] = {0}; char note[96] = {0}; bool hunt = false; Topic topic = Topic::Count; Event ev; int index = 0; uint32_t kin = 0; };
+static Pick rowPick[8], picked;
+static int rowCount = 0;
+static Page backPage = Page::Main;
+static int backStart = 0;
+static around::Group group = around::Trackers;
+static uint32_t kin = 0;      // set while the devices behind one look-alikes row are listed
+static int kinStart = 0;      // and the page that row was on
+static bool tapHero = false;                // or whether it landed on the hero
+static int tapTile = -1;                    // the counter on the home screen that the first tap landed on
+static bool grewNow = false, backToMenu = false, showWhy = false;
+static uint32_t alertGoneAt = 0;           // when an alert was last on screen
+static Page groupBack = Page::Around;
+static bool sweepHere = false;             // the running sweep was started on the board, so its results belong on screen
+static int growStep = -1;                  // which moment of an evolution is on screen, -1 for none
+static uint32_t growAt = 0;
+static Choice picking = Choice::None;     // what the cards on screen are for. None is changing heroes
+static art::Look growFrom;
+static Topic topic = Topic::Networks;      // the lesson on screen
+static int lessonPart = 0, guideStart = 0;
+static uint32_t learningAlert = 0;         // this alert waits while its lesson is read
+static Page lessonBack = Page::Main;
+static uint32_t drawnHash = 0;
+static uint32_t menuUntil = 0, firstTapAt = 0, offAt = 0;
+static constexpr uint32_t kDoubleTapMs = 400, kMenuMs = 60000, kLaunchMs = 10000;
+static View view = View::Home;
+static bool redraw = true;
+static uint32_t messageUntil = 0, restartAt = 0, closeAt = 0, learnUntil = 0, focusUntil = 0;
+static bool calibrate = false, wasOnline = false, sweepRunning = false;
+static uint32_t btAt = 0;
+static uint32_t shownAlert = 0, shownRepeats = 0;
+
+static HuntTarget target;
+static float huntRssi = 0, huntSlow = 0;
+static uint32_t huntHeard = 0;
+
+static constexpr uint32_t kLearnMs = 600000;       // first 10 minutes on a network
+static constexpr uint32_t kBluetoothDelayMs = 4000;  // let WiFi settle first
+static constexpr uint32_t kPortalIdleMs = 300000;  // hotspot closes itself after 5 quiet minutes
+
+static void show(View v) { view = v; redraw = true; }
+
+// ---- App ----
+
+void App::applySentrySettings() {
+  Sensitivity s = Sensitivity(settings.sensitivity);
+  wifi.setSensitivity(s);
+  lan.setSensitivity(s);
+  ble.setSensitivity(s);
+  ble.setTrackerMinutes(settings.trackerMinutes);
+  lan.setAlertNew(settings.alertNew);
+  alerts.setMuted(settings.muted);
+  wifi.setHome(settings.ssid, settings.pass[0] != 0);
+  wifi.setRoaming(settings.v4.noJoin || !settings.ssid[0]);
+}
+
+void App::listsChanged() {
+  store::saveLists(lists);
+  lan::setBlocked(lists);
+}
+
+static uint32_t clockNow() {
+  time_t t = time(nullptr);
+  return t > 1700000000 ? uint32_t(t) : 0;  // 0 until something has set the clock
+}
+
+bool App::keep(const Event& e, ListKind kind, const char* name, uint8_t flags) {
+  // Make sure both have room first, so a device is never half saved.
+  bool logged = kind != ListKind::Allow;
+  if (logged && !log.find(e.mac) && log.size() == LogBook::kMax) return false;
+  if (!lists.set(e.mac, kind, name, flags)) return false;
+  if (logged) log.add(e, millis(), clockNow()); else log.remove(e.mac);
+  listsChanged();
+  store::saveLog(log);
+  alerts.closeAllFor(e.mac, flags & ByName ? e.name : nullptr);
+  return true;
+}
+
+void App::forget(const Mac& m) {
+  lists.remove(m);
+  log.remove(m);
+  listsChanged();
+  store::saveLog(log);
+}
+
+void App::clearLog() {
+  card::flush();  // the memory card keeps everything
+  journal.clear();
+  alerts.clearClosed();
+  store::saveJournal(journal);
+}
+
+void App::useNewWifi() {
+  settings.learned = false;
+  settings.gateway = Mac();
+  settings.pinned = Mac();
+  store::saveSettings(settings);
+  wifi.trusted().clear();
+  lan.known().clear();
+  lan.reset();
+  lan.setGatewayMac(Mac());
+  store::saveTrusted(wifi.trusted());
+  store::saveKnown(lan.known());
+  learnUntil = 0;
+  applySentrySettings();
+  radio::join(settings);
+}
+
+const char* App::act(uint32_t id, Action action) {
+  const Alert* found = alerts.byId(id);
+  if (!found) return "That alert is gone";
+  Event e = found->ev;  // copy: closing alerts changes the original
+  static const char kFull[] = "Your lists are full. Remove something first.";
+  const char* name = e.name[0] ? e.name : threatInfo(e.threat).title;
+  // Flippers can change address, so remember their name as well.
+  uint8_t flags = e.threat == Threat::Flipper && e.name[0] ? ByName : 0;
+  switch (action) {
+    case ActAllow:
+      if (!keep(e, ListKind::Allow, name, flags)) return kFull;
+      if (e.threat == Threat::ArpSpoof) {
+        // The person says this is the router, for example after replacing it.
+        settings.gateway = e.mac;
+        lan.setGatewayMac(e.mac);
+        store::saveSettings(settings);
+        lan::setGateway(lan::gatewayIp(), e.mac);
+      }
+      if (e.threat == Threat::EvilTwin) { wifi.trusted().add(e.mac); store::saveTrusted(wifi.trusted()); }
+      return flags ? "Saved as yours. " PRODUCT_NAME " stays quiet about this address and this name, even after a restart."
+                   : "Allowed. " PRODUCT_NAME " will not warn you about this one again, even after a restart.";
+    case ActAllowAll:
+      settings.muted |= 1u << unsigned(e.threat);
+      store::saveSettings(settings);
+      applySentrySettings();
+      alerts.closeAllOf(e.threat);
+      return "No more alerts just because a Flipper Zero is near, including a stranger's. Attacks still raise alerts. "
+             "Turn this back on in Settings.";
+    case ActSnooze:
+      alerts.snooze(e.threat, 3600000);
+      return "Quiet about this for one hour. " PRODUCT_NAME " keeps watching.";
+    case ActLearn: return "";  // the screen and the web page show the lesson themselves
+    case ActHunt: {
+      HuntTarget t;
+      t.source = e.source;
+      t.mac = e.mac;
+      t.channel = e.channel;
+      if (e.source == Source::Lan) {
+        if (!radio::online()) return "I have to be on your WiFi to follow this one.";
+        if (const LanHost* h = lan.find(e.mac)) t.ip = h->ip;
+      }
+      t.forged = e.threat == Threat::Deauth || e.threat == Threat::DeauthNearby;
+      snprintf(t.name, sizeof(t.name), "%s", threatInfo(e.threat).title);
+      alerts.close(id);
+      startHunt(t);
+      return "Fox hunt is on " PRODUCT_NAME "'s screen now.";
+    }
+    case ActBlock:
+      alerts.close(id);
+      if (e.source == Source::Lan) {
+        if (!keep(e, ListKind::Block, name, 0)) return kFull;
+        return "Blocked. " PRODUCT_NAME " now ignores everything it sends. To take it off your WiFi, block it in your router too.";
+      }
+      // An attack over the air cannot be switched off, so make MochiGuard's own link harder to break.
+      if (e.threat == Threat::EvilTwin || e.threat == Threat::WifiTheft) {
+        keep(e, ListKind::Block, name, 0);
+      }
+      if (radio::online()) settings.pinned = radio::connectedBssid();
+      settings.shield = true;
+      store::saveSettings(settings);
+      if (e.threat == Threat::Deauth || e.threat == Threat::WifiTheft) radio::join(settings);
+      if (settings.v4.noJoin || !settings.ssid[0])
+        return PRODUCT_NAME " is not on a WiFi network, so it cannot be knocked off. Turn WiFi off on your phone until this stops.";
+      return "Shield up. " PRODUCT_NAME " now sticks to your real router and uses protected frames when the router offers them. "
+             "Other devices need WPA3 or Protected Management Frames switched on in the router.";
+  }
+  return "";
+}
+
+void App::startHunt(const HuntTarget& t) {
+  sweep::cancel();
+  target = t;
+  huntRssi = huntSlow = 0;
+  huntHeard = 0;
+  closeAt = millis() + (portal::isOpen() ? 1200 : 0);  // let the web page get its answer first
+  if (!closeAt) closeAt = 1;
+  radio::allowBackgroundScan(false);
+  if (t.source == Source::Lan) radio::follow(t.mac);
+  else if (t.source != Source::Wifi) { bt::focus(true); focusUntil = 0; }
+  show(View::Hunt);
+}
+
+bool App::huntDevice(const Mac& m) {
+  around::Item it;
+  if (!around::find(m, it) || (it.source == Source::Lan && !radio::online())) return false;
+  HuntTarget t;
+  t.ip = it.ip;
+  t.source = it.source;
+  t.mac = m;
+  // The router answers on its own network under a different address than the one it sends radio with.
+  if (it.source == Source::Lan && m == lan.gatewayMac()) { t.source = Source::Wifi; t.mac = radio::connectedBssid(); it.channel = radio::channel(); }
+  t.channel = it.channel;
+  snprintf(t.name, sizeof(t.name), "%s", it.name);
+  startHunt(t);
+  return true;
+}
+
+const char* App::lockedText(Extra e) const {
+  static char text[176];
+  snprintf(text, sizeof(text), "%s opens in %u more points. Find new things or answer a question under Learn. Grown-ups can open it now: Menu, Settings, Grown-ups.", Team::extraName(e), unsigned(team.pointsFor(e)));
+  return text;
+}
+const char* App::toolText(Skill s) const {
+  static char text[176];
+  Hero best = s == Skill::Tracking ? Hero::Mochi : s == Skill::Bluetooth ? Hero::Boba : Hero::Knight;
+  snprintf(text, sizeof(text), "%s is %s's own tool. The other heroes get it at 80 points, or as soon as %s joins the team.", Team::toolName(s), Team::heroName(best), Team::heroName(best));
+  return text;
+}
+
+static void grow(const art::Look& before) { growFrom = before; grewNow = true; store::saveTeam(app.team); }
+const char* App::pickHero(Hero h, bool& ok) {
+  static char text[120];
+  art::Look before = look();
+  bool isNew = !team.joined(h), first = team.hero() == Hero::None, same = team.hero() == h;
+  ok = team.pick(h, settings.v7.unlockAll);
+  if (!ok) return h == Hero::Eclipse ? "Eclipse appears when all three heroes are fully grown and fuse." : "Grow a hero to 50 points and there is room for one more. Everyone keeps their own points.";
+  if (!same) grow(before);
+  snprintf(text, sizeof(text), first ? "%s is your first hero! All your points came along." : isNew ? "%s joined the team!" : "%s is on guard now.", Team::heroName(h));
+  return text;
+}
+const char* App::fuseHeroes(bool& ok) {
+  art::Look before = look();
+  ok = team.fuse();
+  if (!ok) return "All three heroes have to be fully grown first, with 300 points each.";
+  grow(before);
+  static char text[64];
+  snprintf(text, sizeof(text), "%s, Mochi and Boba became Eclipse, the moon god!", kKnightName);
+  return text;
+}
+const char* App::pickPower(Power p, bool& ok) {
+  art::Look before = look();
+  ok = team.choose(p);
+  if (!ok) return "This hero has to grow to 200 points first.";
+  grow(before);
+  return "What a power!";
+}
+
+bool App::grownUps(const char* code) {
+  static const char kCode[] = "MIDNIGHT-SNACK";  // also in README.md
+  if (strcasecmp(code, kCode)) return false;
+  settings.v7.unlockAll = true;
+  store::saveSettings(settings);
+  return true;
+}
+
+art::Look App::look() const {
+  art::Look l;
+  l.stage = team.stage(); l.hero = team.hero(); l.power = team.power(); l.icing = settings.v7.icing;
+  return l;
+}
+
+static void stopHunt() {
+  radio::follow(Mac());
+  radio::allowBackgroundScan(true);
+  bt::focus(false);
+  show(View::Home);
+}
+
+void App::startLanScan() { lan::startSweep(); sweepRunning = true; camerasChecked = false; }
+bool App::lanScanning() const { return sweepRunning; }
+void App::startBluetoothScan() { bt::focus(true); focusUntil = millis() + 20000; }
+void App::closePortalSoon(uint32_t ms) { closeAt = millis() + ms; }
+void App::powerOffSoon(uint32_t ms) { offAt = millis() + ms; }
+void App::restartSoon(uint32_t ms) { restartAt = millis() + ms; }
+void App::calibrateSoon() { calibrate = true; }
+void App::turnScreen() {
+  settings.rotation = (settings.rotation + 1) & 3;
+  store::saveSettings(settings);
+  screen.rotate(settings.rotation);
+  if (view == View::Message) show(View::Portal);
+  redraw = true;
+}
+
+// ---- fox hunt ----
+
+static void huntSample(int8_t rssi) {
+  if (!rssi) return;
+  uint32_t now = millis();
+  if (!huntRssi || now - huntHeard > 20000) huntRssi = huntSlow = rssi;
+  huntRssi += (rssi - huntRssi) * 0.35f;
+  huntSlow += (rssi - huntSlow) * 0.08f;
+  huntHeard = now;
+}
+
+// ---- sentry ----
+
+static void readRadio(uint32_t now) {
+  MgmtFrame f;
+  for (int i = 0; i < 40 && radio::next(f); i++) {
+    app.wifi.onFrame(f, now);
+    bool forged = f.subtype == SubDeauth || f.subtype == SubDisassoc;
+    if (forged && !f.sealed && !radio::online()) radio::linger();
+    if (!forged) app.alerts.sighting(f.sa, Source::Wifi, f.rssi, f.rxChannel);
+    if (view == View::Hunt && target.source == Source::Wifi && f.bssid == target.mac && forged == target.forged) huntSample(f.rssi);
+  }
+  LanRecord r;
+  for (int i = 0; i < 40 && lan::next(r); i++) {
+    app.lan.onRecord(r, now);
+    app.alerts.sighting(r.src, Source::Lan, 0, 0);
+  }
+  bt::Seen s;
+  for (int i = 0; i < 40 && bt::next(s); i++) {
+    if (s.classic) app.ble.onClassic(s.mac, reinterpret_cast<const char*>(s.data), s.rssi, now, s.deviceClass);
+    else app.ble.onAdv(s.mac, s.data, s.len, s.rssi, now, s.privateAddress);
+    Mac from, to;
+    if (app.ble.moved(from, to)) {  // keep on its trail
+      app.journal.moved(from, to);
+      if (view == View::Hunt && target.mac == from) target.mac = to;
+    }
+    app.alerts.sighting(s.mac, s.classic ? Source::Classic : Source::Ble, s.rssi, 0);
+    if (view == View::Hunt && target.source != Source::Wifi && s.mac == target.mac) huntSample(s.rssi);
+  }
+  if (view == View::Hunt && target.source == Source::Lan) {
+    huntSample(radio::followed());
+    // A quiet device is asked if it is there, so that it sends something to follow.
+    static uint32_t nextAsk = 0;
+    if (int32_t(now - nextAsk) >= 0) { nextAsk = now + 400; lan::ask(target.ip); }
+  }
+}
+
+// No-WiFi mode can still watch over a network by name. It learns that network's access points for
+// 10 minutes, purely by listening.
+static void watchFromOutside(uint32_t now) {
+  if (!app.settings.v4.noJoin || !app.settings.ssid[0]) { radio::favourite(0); return; }
+  if (!app.settings.learned) {
+    if (!learnUntil) { learnUntil = (now + kLearnMs) | 1; app.wifi.setLearning(true); }
+    else if (int32_t(now - learnUntil) >= 0) {
+      learnUntil = 0;
+      app.wifi.setLearning(false);
+      // Nothing heard yet means the network is not around, so keep learning until it is.
+      if (app.wifi.trusted().size()) { app.settings.learned = true; store::saveSettings(app.settings); store::saveTrusted(app.wifi.trusted()); }
+    }
+  }
+  static uint32_t next = 0;
+  if (int32_t(now - next) < 0) return;
+  next = now + 5000;
+  const ApRecord* best = nullptr;
+  for (int i = 0; i < WifiDetector::kMaxAps; i++) {
+    const ApRecord& a = app.wifi.aps()[i];
+    if (a.used && now - a.lastSeen < 120000 && app.wifi.trusted().has(a.bssid) && (!best || a.rssi > best->rssi)) best = &a;
+  }
+  radio::favourite(best ? best->channel : 0);
+}
+
+static void followNetwork(uint32_t now) {
+  bool on = radio::online();
+  lan::tick(on);
+  if (on && !wasOnline) {
+    configTime(0, 0, "pool.ntp.org");  // so the log can say when
+    Mac me, bssid = radio::connectedBssid();
+    esp_read_mac(me.b, ESP_MAC_WIFI_STA);
+    app.lan.setNetwork(lan::myIp(), lan::gatewayIp(), me);
+    app.lan.setGatewayMac(app.settings.gateway);
+    lan::setGateway(lan::gatewayIp(), app.settings.gateway);
+    app.wifi.setConnection(bssid, radio::channel());
+    if (!app.settings.learned) {
+      if (app.wifi.trusted().add(bssid)) store::saveTrusted(app.wifi.trusted());
+      learnUntil = now + kLearnMs;
+      app.wifi.setLearning(true);
+      app.lan.setLearning(true);
+      app.startLanScan();
+    }
+    else if (!bssid.isZero() && !app.wifi.trusted().has(bssid)) {
+      // MochiGuard itself was drawn to an access point it never met while learning.
+      Event e;
+      e.threat = Threat::EvilTwin;
+      e.source = Source::Wifi;
+      e.mac = bssid;
+      e.rssi = int8_t(WiFi.RSSI());
+      e.channel = radio::channel();
+      snprintf(e.detail, sizeof(e.detail), PRODUCT_NAME " was connected to an unknown access point");
+      app.alerts.report(e);
+    }
+    if (view == View::Home) redraw = true;
+  }
+  if (on) {
+    static uint32_t nextCheck = 0;
+    if (due(now, nextCheck)) {
+      app.wifi.setConnection(radio::connectedBssid(), radio::channel());
+      nextCheck = now + 2000;
+      if (app.settings.gateway.isZero() && !app.lan.gatewayMac().isZero()) {
+        app.settings.gateway = app.lan.gatewayMac();
+        store::saveSettings(app.settings);
+        lan::setGateway(lan::gatewayIp(), app.settings.gateway);
+      }
+    }
+    if (!app.settings.learned && learnUntil && int32_t(now - learnUntil) >= 0) {
+      app.settings.learned = true;
+      learnUntil = 0;
+      app.wifi.setLearning(false);
+      app.lan.setLearning(false);
+      store::saveSettings(app.settings);
+    }
+  }
+  if (!on && wasOnline && view == View::Home) redraw = true;
+  wasOnline = on;
+  watchFromOutside(now);
+
+  static uint32_t nextSave = 60000;
+  if (int32_t(now - nextSave) >= 0) {  // at most once a minute, to spare the flash
+    nextSave = now + 60000;
+    if (app.lan.knownChanged()) store::saveKnown(app.lan.known());
+    if (app.wifi.trustedChanged()) store::saveTrusted(app.wifi.trusted());
+    static uint8_t minutes = 0;
+    if (++minutes >= 15) { minutes = 0; if (app.log.changed()) store::saveLog(app.log); }
+    if (minutes % 5 == 0 && app.team.changed()) store::saveTeam(app.team);
+  }
+
+  // Events are kept safe quickly, as someone may pull the plug. An attack goes first, the rest within five minutes.
+  static uint32_t savedAt = 0, savedSigns = 0;
+  uint32_t signs = app.alerts.attackSigns();
+  if (now - savedAt > (signs != savedSigns ? 20000u : 300000u)) {
+    savedAt = now; savedSigns = signs;
+    if (app.journal.changed()) store::saveJournal(app.journal);
+  }
+
+  static uint32_t nextBait = 60000;
+  if (on && due(now, nextBait)) {
+    nextBait = now + 180000;
+    app.lan.baitSent(now);
+    lan::sendBait();
+  }
+
+  // After asking everyone to answer, check each device for a video port, one per pass.
+  if (sweepRunning && !lan::sweeping()) {
+    static int at = 0;
+    if (!on || app.camerasChecked) { sweepRunning = false; at = 0; return; }
+    LanHost* h = app.lan.hosts();
+    while (at < LanDetector::kMaxHosts && (!h[at].used || h[at].mac == app.lan.gatewayMac())) at++;
+    if (at >= LanDetector::kMaxHosts) { at = 0; app.camerasChecked = true; sweepRunning = false; }
+    else lan::checkCamera(h[at++]);
+  }
+
+  // Ask devices for their name, one at a time and no more than three times each.
+  static uint32_t nextName = 0;
+  if (on && due(now, nextName)) {
+    nextName = now + 1500;
+    LanHost* h = app.lan.hosts();
+    LanHost* pick = nullptr;
+    for (int i = 0; i < LanDetector::kMaxHosts; i++)
+      if (h[i].used && !h[i].name[0] && h[i].asked < 3 && h[i].mac != app.lan.gatewayMac() && (!pick || h[i].asked < pick->asked)) pick = &h[i];
+    if (pick) { pick->asked++; lan::askName(pick->ip); }
+  }
+}
+
+// ---- the heroes ----
+
+static uint32_t deviceId(const Mac& m) { return fnv1a(m.b, 6); }
+
+// Heroes grow on whatever detection already found. Nothing here affects alerts.
+static Threat threatOf(around::Group g, Topic t = Topic::Count) {
+  return t == Topic::Keyboard ? Threat::FakeKeyboard : g == around::Trackers ? Threat::Tracker : g == around::Cameras ? Threat::Camera : g == around::Flippers ? Threat::Flipper
+         : g == around::Skimmers ? Threat::Skimmer : g == around::Tools ? Threat::HackGadget : Threat::Count;
+}
+
+static void feedTeam(uint32_t now) {
+  static uint32_t next = 0, lastAlert = 0;
+  static art::Look before = app.look();
+  if (int32_t(now - next) < 0) return;
+  next = now + 1000;
+  app.team.tick(now);
+  around::each([](const around::Item& i, void*) {
+    static const Find kinds[] = {Find::Tracker, Find::Camera, Find::Flipper, Find::Skimmer, Find::Tool, Find::Count, Find::Network};
+    if (i.group >= around::OnWifi) return;
+    Find f = kinds[i.group];
+    if (i.topic == Topic::Keyboard) f = Find::Count;  // it may be anyone's own keyboard
+    if (f != Find::Count) app.team.find(f, deviceId(i.mac), millis());
+    app.team.meet(i.topic);
+  }, nullptr, true);
+  // A device in the log keeps its line, with when it was last heard.
+  static uint32_t nextHeard = 0;
+  if (int32_t(now - nextHeard) >= 0) {
+    nextHeard = now + 20000;
+    around::each([](const around::Item& i, void*) {
+      if ((threatOf(i.group) == Threat::Count && !i.pairing) || i.ago >= 20000) return;
+      uint32_t at = clockNow() ? clockNow() : millis() / 1000 + 1;
+      if (i.pairing) app.journal.heard(Threat::PairingMode, i.mac, i.name, at);
+      if (threatOf(i.group) == Threat::Count) return;
+      app.journal.heard(threatOf(i.group, i.topic), i.mac, i.name, at);
+      if (i.group == around::Tools) for (Threat t : {Threat::FakeHotspot, Threat::Pwnagotchi}) app.journal.heard(t, i.mac, i.name, at);
+    }, nullptr, true);
+  }
+  // Things in the saved log were met too.
+  static bool recalled = false;
+  if (!recalled) { recalled = true; for (int i = 0; i < app.journal.size(); i++) app.team.meet(topicOf(app.journal.at(i).threat)); }
+  for (int i = app.alerts.count() - 1; i >= 0; i--) {
+    const Alert& a = app.alerts.at(i);
+    if (a.id <= lastAlert) continue;
+    lastAlert = a.id;
+    app.team.meet(topicOf(a.ev.threat));
+    if (!onlyPresence(a.ev.threat)) app.team.find(Find::Attack, deviceId(a.ev.mac) ^ uint32_t(a.ev.threat), now);
+  }
+  if (app.team.grew()) { grewNow = true; growFrom = before; store::saveTeam(app.team); }
+  before = app.look();
+}
+
+static bool quietNow() {
+  const auto& s = app.settings.v4;
+  return s.quiet && inHours(localHour(clockNow(), s.tzMinutes), s.quietFrom, s.quietTo);
+}
+
+static Mood mood() { return app.team.mood(app.alerts.level(), quietNow(), millis()); }
+static art::Look moodLook() { art::Look l = app.look(); l.mood = mood(); return l; }
+
+// Something for the person to decide, or nullptr.
+static const char* waiting() {
+  static const char* const lines[] = {nullptr, "Pick your hero in the menu!", "A super power is ready!", "A new hero can join you!", "Three heroes, ready to fuse!"};
+  return lines[int(app.team.choice())];
+}
+
+// ---- screen ----
+
+static void drawHome(bool full) {
+  static char status[64];
+  int near[around::GroupCount];
+  around::count(near);
+  int devices = near[around::OnWifi], bluetooth, networks;
+  around::steady(bluetooth, networks);
+  uint32_t now = millis();
+  bool on = radio::online();
+  bool btOff = app.btTried && !app.btOk;
+  bool roaming = app.settings.v4.noJoin || !app.settings.ssid[0], watching = roaming && app.settings.ssid[0];
+  if (roaming) {
+    int turn = int(now / 10000 % 3);
+    if (btOff && turn == 0) snprintf(status, sizeof(status), "Bluetooth watch is off");
+    else if (watching && !app.settings.learned && turn == 1) snprintf(status, sizeof(status), "Learning this network");
+    else if (turn == 2) snprintf(status, sizeof(status), "Port scan watch is off");
+    else snprintf(status, sizeof(status), "On every channel");
+  }
+  else if (on && btOff && now / 10000 % 2) snprintf(status, sizeof(status), "Bluetooth watch is off");
+  else if (on && !app.settings.learned) snprintf(status, sizeof(status), "Learning your network");
+  else if (on) snprintf(status, sizeof(status), "On channel %u", radio::channel());
+  else if (radio::everFailed()) snprintf(status, sizeof(status), "Wrong WiFi password?");
+  else snprintf(status, sizeof(status), "Joining your WiFi...");
+  ui::home(app.screen.gfx(), {app.settings.ssid[0] ? app.settings.ssid : "No-WiFi mode", status, on || roaming, app.alerts.level(), roaming ? -1 : devices,
+                              bluetooth, networks, near[around::Trackers], near[around::Cameras], around::hackers(), moodLook(),
+                              now / 10000 % 3 == 2 ? "" : now / 10000 % 3 == 0 && waiting() ? waiting() : app.team.remark(mood(), now / 30000, now), app.alerts.count() ? threatInfo(app.alerts.at(0).ev.threat).title : ""}, full);
+}
+
+// ---- the test ----
+
+static uint32_t longestGap = 0;  // between two rounds of the main loop, since the last look at the results
+static size_t freeNow() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+static size_t freeLow() { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+
+static void drawNumbers() {
+  const player::Stats& s = player::stats();
+  char t[4][24];
+  bool plays = player::state() == player::State::Ready;
+  if (plays) snprintf(t[0], 24, "%.1f pics/s", double(s.now)); else snprintf(t[0], 24, "No animations");
+  if (s.best >= 0) snprintf(t[1], 24, "%u KB/s", unsigned(s.speed[s.best])); else snprintf(t[1], 24, "No card");
+  snprintf(t[2], 24, "Free %uK", unsigned(freeNow() / 1024));
+  snprintf(t[3], 24, "Low %uK", unsigned(freeLow() / 1024));
+  const char* const text[4] = {t[0], t[1], t[2], t[3]};
+  ui::homeTest(app.screen.gfx(), text, plays ? player::name() : "");
+}
+
+static void drawNoCard() {
+  player::State s = player::state();
+  ui::homeNoCard(app.screen.gfx(), app.look(), s == player::State::NoFile ? "No sentry.pak" : s == player::State::Damaged ? "Card trouble" : "No memory card",
+                 s == player::State::NoFile ? "Copy sentry.pak to the card, not in a folder. Then tap here." : s == player::State::Damaged ? "sentry.pak arrived damaged. Copy it again, then tap here." : "Put the card in, then tap here. I'm guarding without it.");
+}
+
+static void testRow(ui::MenuRow& r, type::Icon icon, const char* left) { r = ui::MenuRow(); r.icon = icon; snprintf(r.left, sizeof(r.left), "%s", left); }
+static int testRows(ui::MenuRow* r) {  // seven of them
+  const player::Stats& s = player::stats();
+  int n = 0;
+  testRow(r[n], type::Icon::Game, "Pictures a second");
+  snprintf(r[n].right, 24, "%.1f", double(s.average)); snprintf(r[n].under, 48, "Slowest 5 seconds: %.1f", double(s.slowest)); n++;
+  testRow(r[n], type::Icon::Saved, "Card, KB a second");
+  if (s.best >= 0) snprintf(r[n].right, 24, "%u", unsigned(s.speed[s.best])); else snprintf(r[n].right, 24, "None");
+  snprintf(r[n].under, 48, "%u, %u, %u, %u  (failed %u)", unsigned(s.speed[0]), unsigned(s.speed[1]), unsigned(s.speed[2]), unsigned(s.speed[3]), unsigned(s.failures)); n++;
+  testRow(r[n], type::Icon::Chip, "Memory free");
+  snprintf(r[n].right, 24, "%u KB", unsigned(freeNow() / 1024));
+  snprintf(r[n].under, 48, "Lowest %u, biggest piece %u", unsigned(freeLow() / 1024), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024)); n++;
+  testRow(r[n], type::Icon::Radar, "Longest pause");
+  snprintf(r[n].right, 24, "%u ms", unsigned(longestGap)); snprintf(r[n].under, 48, "WiFi messages missed: %u", unsigned(radio::dropped())); n++;
+  testRow(r[n], type::Icon::Download, "Program space free");
+  static uint32_t room = 0;
+  if (!room) room = ESP.getFreeSketchSpace() - ESP.getSketchSize();
+  snprintf(r[n].right, 24, "%u KB", unsigned(room / 1024)); snprintf(r[n].under, 48, "Of 1920 KB"); n++;
+  testRow(r[n], type::Icon::Bluetooth, "Bluetooth");
+  snprintf(r[n].right, 24, app.btOk ? "On" : app.btTried ? "Failed" : "Waiting"); snprintf(r[n].under, 48, "Board %s", kBoards[app.board].id); n++;
+  testRow(r[n], type::Icon::Info, "Running for");
+  snprintf(r[n].right, 24, "%u min", unsigned(millis() / 60000)); snprintf(r[n].under, 48, bootguard::crashed() ? "Restarted by itself before this" : "No crash before this start"); n++;
+  return n;
+}
+
+static const char* labelFor(const Event& e) {
+  for (int i = 0; i < app.lists.size(); i++) if (app.lists.at(i).mac == e.mac) return app.lists.at(i).name;
+  const ApRecord* a = e.source == Source::Wifi ? app.wifi.findAp(e.mac) : nullptr;
+  return a ? a->ssid : "";
+}
+
+static void say(const char* title, const char* text, uint32_t colour, uint32_t ms) {
+  show(View::Message);
+  redraw = false;
+  messageUntil = millis() + ms;
+  ui::message(app.screen.gfx(), title, text, colour);
+}
+
+static void saveEverything() {
+  store::saveSettings(app.settings);
+  store::saveLists(app.lists);
+  store::saveLog(app.log);
+  store::saveJournal(app.journal);
+  store::saveTeam(app.team);
+  store::saveKnown(app.lan.known());
+  store::saveTrusted(app.wifi.trusted());
+}
+
+// The board cannot cut its own power, so this saves, silences the radios and
+// sleeps as deeply as the chip can.
+static void powerOff() {
+  bool button = kBoards[app.board].backlight != 0;
+  auto& g = app.screen.gfx();
+  sound::stop();
+  ui::message(g, "Powering off", "Saving everything. Please wait...", 0xE8A33Du);
+  portal::close();
+  bt::end();
+  radio::end();
+  store::saveFailed();
+  card::flush();
+  saveEverything();
+  update::trust();
+  bool saved = !store::saveFailed();
+  // The radios are off and nothing more will be written, so cutting the power is now harmless.
+  ui::message(g, "Safe to unplug",
+              !saved ? "Some of the log could not be saved, but it is safe to unplug me or switch off the power."
+              : button ? "Everything is saved. You can unplug me or switch off the power now. If you leave me plugged in, I go to sleep. Press BOOT or RST to wake me."
+                       : "Everything is saved. You can unplug me or switch off the power now. If you leave me plugged in, I go to sleep. Press RST to wake me.",
+              0x2FBF71u);
+  delay(12000);  // long enough to read
+  while (app.screen.buttonDown()) delay(20);  // or the press that got here would wake it again
+  app.screen.off();
+  if (button) {
+    rtc_gpio_pullup_en(GPIO_NUM_0);
+    rtc_gpio_pulldown_dis(GPIO_NUM_0);
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // keeps the pull-up working
+    esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);
+  }
+  Serial.println("[boot] sleeping");
+  Serial.flush();
+  esp_deep_sleep_start();
+}
+
+static uint32_t menuMs(Page p) {
+  // The live pages are worth leaving open for a while.
+  return p == Page::Launch ? kLaunchMs : p == Page::Around || p == Page::Group || p == Page::Radar || p == Page::Channels || p == Page::Mix || p == Page::Pick || p == Page::Sweep || p == Page::Results || p == Page::Lesson || p == Page::Quiz || p == Page::Room || p == Page::Game ? 300000 : kMenuMs;
+}
+
+static void openMenu(Page p) {
+  page = p;
+  pageStart = 0;
+  menuUntil = millis() + menuMs(p);
+  show(View::Menu);
+}
+
+static void since(uint32_t then, char* out, size_t cap) {
+  uint32_t now = clockNow();
+  if (!then || !now || then > now) { snprintf(out, cap, "time unknown"); return; }
+  uint32_t s = now - then;
+  if (s < 60) snprintf(out, cap, "just now");
+  else if (s < 3600) snprintf(out, cap, "%u min ago", unsigned(s / 60));
+  else if (s < 86400) snprintf(out, cap, "%u h ago", unsigned(s / 3600));
+  else snprintf(out, cap, "%u days ago", unsigned(s / 86400));
+}
+
+static const char* const kMenu[] = {"Full sweep", "Nearby", "Tools", "Test", "Saved", "Learn", "Log", "Close", "Settings"};
+static const char* const kSettings[] = {"Portal", "Saved", "Update", "Rotate", "Grown-ups", "Power off", "Back"};
+static const char* const kTools[] = {"Radar", "Channel map", "Bluetooth mix", "Badges", "Back"};
+static const char* const kUpdate[] = {"Back"};
+static const char* const kGrownUps[] = {"Launch portal", "Back"};
+static const char* const kLaunch[] = {"Launch portal", "Close"};
+static const char* const kPower[] = {"Yes, power off", "No, stay on guard"};
+
+// Playing with the hero, and the mini game.
+static Game game;
+static const char* roomSays = "";
+static char roomText[72];
+static type::Icon roomWith = type::Icon::Heart;
+static int roomBeat = -1, flashBox = -1;
+static uint32_t beatAt = 0, flashUntil = 0, roomTurn = 0, fedAt = 0, bondAt = 0;
+static int fed = 0;
+static bool flashGood = false, gameShown = false;
+static ui::Blip blips[142];
+static Mac blipMac[142];
+static int blipCount = 0;
+
+static const char* const kRemove[] = {"Yes, remove", "No, keep it"}, * const kClear[] = {"Log and devices", "Log only", "Keep all"};
+
+static const char kClearText[] = "Found devices count again from zero. Saved devices and points stay.";
+
+static int pageTotal() {
+  if (page == Page::Around) return around::GroupCount;
+  if (page == Page::Group) return around::rows(group, kin);
+  if (page == Page::Guide) return int(Topic::Count);
+  if (page == Page::Badges) return Team::kBadges;
+  if (page == Page::Results) return around::OtherBluetooth + 2;
+  return page == Page::Devices ? app.lists.size() : app.journal.size();
+}
+
+static const char* signalWord(const around::Item& i) { return !i.rssi ? "In range" : i.rssi > -55 ? "Very close" : !i.far ? "Close" : i.rssi > -90 ? "Far" : "Very far"; }
+
+static const type::Icon kGroupIcon[] = {type::Icon::Pin, type::Icon::Camera, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::Bluetooth, type::Icon::Wifi, type::Icon::Router};
+static void aroundRow(int i, ui::MenuRow& r, int total, int far) {
+  auto g = around::Group(i);
+  snprintf(r.left, sizeof(r.left), "%s", around::title(g));
+  r.icon = kGroupIcon[i];
+  if (total && g < around::OtherBluetooth) r.tone = ui::Tone::Look;
+  snprintf(r.right, sizeof(r.right), "%d", total);
+  around::Item it;
+  if (!total) { snprintf(r.under, sizeof(r.under), far ? "None close, %d far" : "None heard", far); return; }
+  if (far) { snprintf(r.under, sizeof(r.under), "Close by, plus %d far", far); return; }
+  if (g != around::Trackers) { if (around::page(g, 0, &it, 1)) snprintf(r.under, sizeof(r.under), g == around::OnWifi ? "Tap to see who is on it" : "Nearest: %.36s", it.name); return; }
+  int longest = -1;
+  static around::Item near[8];
+  for (int n = around::page(g, 0, near, 8) - 1; n >= 0; n--) if (!near[n].ownerNear && near[n].minutes > longest) longest = near[n].minutes;
+  if (longest < 0) { snprintf(r.under, sizeof(r.under), "With their owners"); r.tone = ui::Tone::Good; }
+  else if (longest < app.settings.trackerMinutes) snprintf(r.under, sizeof(r.under), "Near %d min, alert at %d", longest, app.settings.trackerMinutes);
+  else snprintf(r.under, sizeof(r.under), "Near you for %d min", longest);
+}
+
+// What a sweep found, worst first. Rows 0 to 4 are types of device, then attacks, then the router.
+static int resultAt(int i) {
+  const sweep::Result& s = sweep::result();
+  int order[around::OtherBluetooth + 2], n = 0;
+  auto bad = [&](int k) { return k < around::OtherBluetooth ? s.found[k] > 0 : k == around::OtherBluetooth ? s.attacks > 0 : s.wifiTip[0] != 0; };
+  for (int want = 1; want >= 0; want--) for (int k = 0; k < around::OtherBluetooth + 2; k++) if (int(bad(k)) == want) order[n++] = k;
+  return order[i];
+}
+static void resultRow(int k, ui::MenuRow& r) {
+  const sweep::Result& s = sweep::result();
+  if (k < around::OtherBluetooth) {
+    snprintf(r.left, sizeof(r.left), "%s", around::title(around::Group(k)));
+    snprintf(r.right, sizeof(r.right), s.found[k] ? "%d found" : "OK", s.found[k]);
+    snprintf(r.under, sizeof(r.under), "%s", s.found[k] ? "Tap to hunt" : "Nothing unusual");
+    // Trackers with their owner show on the radar and the home screen, so say why they are fine.
+    int near[around::GroupCount];
+    if (!s.found[k]) { around::count(near); if (near[k]) snprintf(r.under, sizeof(r.under), k == around::Trackers ? "%d near, nothing odd" : "%d near, allowed", near[k]); }
+    r.icon = kGroupIcon[k];
+    r.tone = s.found[k] ? ui::Tone::Look : ui::Tone::Good;
+  } else if (k == around::OtherBluetooth) {
+    snprintf(r.left, sizeof(r.left), "Attacks");
+    snprintf(r.right, sizeof(r.right), "%s", s.attacks ? "Yes" : "OK");
+    snprintf(r.under, sizeof(r.under), "%s", s.attacks ? "Tap to open the log" : "None during the sweep");
+    r.icon = type::Icon::ShieldAlert;
+    r.tone = s.attacks ? ui::Tone::Bad : ui::Tone::Good;
+  } else {
+    snprintf(r.left, sizeof(r.left), "Your WiFi's locks");
+    r.icon = type::Icon::Router;
+    r.tone = s.wifiTip[0] ? ui::Tone::Look : ui::Tone::Good;
+    snprintf(r.right, sizeof(r.right), "%s", !s.home ? "" : s.wifiTip[0] ? "Tip" : "OK");
+    snprintf(r.under, sizeof(r.under), "%s", !s.home ? "Not joined to a WiFi" : s.wifiTip[0] ? "One thing to fix, tap" : "Good settings");
+  }
+}
+
+
+// The rows of a list page, and what each stands for.
+static void fillRows(ui::MenuRow* rows, int fit) {
+  rowCount = 0;
+  int total = pageTotal(), counts[around::GroupCount], far[around::GroupCount];
+  if (page == Page::Around) around::count(counts, far);
+  static around::Item found[8];
+  if (page == Page::Group) total = std::min(total, pageStart + around::page(group, pageStart, found, std::min(fit, 8), kin));
+  for (int i = pageStart; i < total && rowCount < fit; i++) {
+    ui::MenuRow& r = rows[rowCount];
+    Pick& p = rowPick[rowCount];
+    r = ui::MenuRow();
+    p = Pick();
+    p.index = i;
+    char mac[18], when[24];
+    if (page == Page::Guide) {
+      Topic tp = Topic(i);
+      p.topic = tp;
+      snprintf(r.left, sizeof(r.left), "%s", lesson(tp).title);
+      snprintf(r.right, sizeof(r.right), "%s", app.team.learned(tp) ? "Learned" : app.team.hero() != Hero::None && app.team.hero() != Hero::Eclipse && Team::skillFor(tp) == Team::bestAt(app.team.hero()) ? "2x points" : app.team.met(tp) ? "Met" : "");
+      snprintf(r.under, sizeof(r.under), "%s", app.team.learned(tp) ? "Answer again to practise" : app.team.met(tp) ? "Spotted! Answer its question" : "Not spotted yet");
+      r.icon = app.team.learned(tp) ? type::Icon::Star : type::Icon::Learn;
+      r.tone = app.team.learned(tp) ? ui::Tone::Good : app.team.met(tp) ? ui::Tone::Look : ui::Tone::Plain;
+    } else if (page == Page::Badges) {
+      Team::Badge b = app.team.badge(i, app.settings.v7.best);
+      snprintf(r.left, sizeof(r.left), "%s", b.name);
+      snprintf(r.under, sizeof(r.under), "%s", b.how);
+      if (b.done()) snprintf(r.right, sizeof(r.right), "Earned"); else snprintf(r.right, sizeof(r.right), "%u of %u", unsigned(b.have) % 100000u, unsigned(b.need) % 1000u);
+      r.icon = b.done() ? type::Icon::Trophy : type::Icon::Lock;
+      r.tone = b.done() ? ui::Tone::Look : ui::Tone::Plain;
+    } else if (page == Page::Results) {
+      p.index = resultAt(i);
+      resultRow(p.index, r);
+    } else if (page == Page::Around) {
+      aroundRow(i, r, counts[i], far[i]);
+    } else if (page == Page::Group) {
+      const around::Item& it = found[i - pageStart];
+      it.mac.str(mac);
+      p.mac = p.ev.mac = it.mac; p.ev.source = it.source; p.ev.rssi = it.rssi; p.ev.channel = it.channel; p.hunt = true;
+      p.ev.threat = threatOf(it.group, it.topic);
+      if (it.attack != Threat::Count) { p.ev.threat = it.attack; JournalEntry e; e.mac = it.mac; e.threat = it.attack; p.hunt = e.huntable(); }
+      snprintf(p.name, sizeof(p.name), "%s", it.name);
+      snprintf(p.ev.name, sizeof(p.ev.name), "%.20s", it.name);
+      p.topic = it.topic;
+      ListKind k = app.lists.find(it.mac);
+      snprintf(r.left, sizeof(r.left), "%s", it.name);
+      snprintf(r.right, sizeof(r.right), "%s", k == ListKind::Allow ? "Safe" : k == ListKind::Save ? "Saved" : k == ListKind::Block ? "Blocked" : "");
+      r.icon = it.attack != Threat::Count ? type::Icon::ShieldAlert : kGroupIcon[it.group];
+      r.tone = k == ListKind::Allow ? ui::Tone::Good : k == ListKind::Block ? ui::Tone::Bad : ui::Tone::Plain;
+      const char* sep = it.what[0] || it.points > 1 ? ", " : "";
+      char points[24], heard[24];
+      snprintf(points, sizeof(points), "%u access points", it.points);
+      if (it.ago < 15000) snprintf(heard, sizeof(heard), it.minutes ? "here %u min" : "just arrived", it.minutes);
+      else if (it.ago < 60000) snprintf(heard, sizeof(heard), "heard %u s ago", unsigned(it.ago / 15000 * 15));
+      else snprintf(heard, sizeof(heard), "heard %u min ago", unsigned(it.ago / 60000));
+      char ip[16];
+      ipStr(it.ip, ip);
+      if (it.attack != Threat::Count) {
+        if (it.ago < 60000) snprintf(r.under, sizeof(r.under), "Attack, just now"); else snprintf(r.under, sizeof(r.under), "Attack, %u min ago", unsigned(it.ago / 60000));
+        r.tone = ui::Tone::Bad;
+      }
+      else if (it.source == Source::Lan && it.ago > 600000) snprintf(r.under, sizeof(r.under), "%s, quiet for %u min", ip, unsigned(it.ago / 60000));
+      else if (it.source == Source::Lan) snprintf(r.under, sizeof(r.under), "%s%s%s", ip, sep, it.what);
+      else if (it.source == Source::Wifi) snprintf(r.under, sizeof(r.under), "%s, channel %u%s%s", signalWord(it), it.channel, sep, it.points > 1 ? points : it.what);
+      else if (it.alike > 1) { p.kin = it.kin; snprintf(r.under, sizeof(r.under), "%s, tap to see all", signalWord(it)); snprintf(r.right, sizeof(r.right), "%u", it.alike); }
+      else if (it.topic == Topic::Keyboard) snprintf(r.under, sizeof(r.under), "%s, acts as a keyboard", signalWord(it));
+      else if (it.pairing) snprintf(r.under, sizeof(r.under), "%s, in pairing mode", signalWord(it));
+      else if (it.ownerNear) snprintf(r.under, sizeof(r.under), "%s, with its owner", signalWord(it));
+      else snprintf(r.under, sizeof(r.under), "%s, %s%s%s", signalWord(it), heard, sep, it.what);
+      if (it.attack != Threat::Count && !p.hunt) snprintf(p.note, sizeof(p.note), "%.40s. The sender hides, so it can't be followed.", r.under);
+      else snprintf(p.note, sizeof(p.note), "%s. %s", mac, r.under);
+      if (it.attack != Threat::Count && !p.hunt) p.mac = p.ev.mac = Mac();  // nobody to allow either
+    } else if (page == Page::Devices) {
+      const ListEntry& e = app.lists.at(i);
+      const LogEntry* l = app.log.find(e.mac);
+      e.mac.str(mac);
+      p.mac = e.mac;
+      snprintf(p.name, sizeof(p.name), "%s", e.name[0] ? e.name : mac);
+      snprintf(r.left, sizeof(r.left), "%s", p.name);
+      const char* kind = e.kind == ListKind::Allow ? "Safe" : e.kind == ListKind::Save ? "Saved" : "Blocked";
+      snprintf(r.right, sizeof(r.right), "%s", kind);
+      r.icon = e.kind == ListKind::Allow ? type::Icon::Check : type::Icon::Saved;
+      r.tone = e.kind == ListKind::Allow ? ui::Tone::Good : e.kind == ListKind::Block ? ui::Tone::Bad : ui::Tone::Plain;
+      if (l) { since(l->seen, when, sizeof(when)); snprintf(r.under, sizeof(r.under), "%s, visits: %u", when, l->visits); }
+      else snprintf(r.under, sizeof(r.under), "%s", mac);
+      p.hunt = true;
+      snprintf(p.note, sizeof(p.note), "%s. %s", kind, mac);
+    } else {
+      const JournalEntry& e = app.journal.at(i);
+      e.mac.str(mac);
+      since(e.when(), when, sizeof(when));
+      const char* what = e.threat < Threat::Count ? threatInfo(e.threat).title : "";
+      p.mac = p.ev.mac = e.mac; p.ev.source = e.source; p.ev.rssi = e.rssi; p.ev.threat = e.threat; p.hunt = e.huntable(); p.topic = topicOf(e.threat);
+      snprintf(p.ev.name, sizeof(p.ev.name), "%s", e.name);
+      snprintf(p.name, sizeof(p.name), "%s", e.name[0] ? e.name : what);
+      snprintf(r.left, sizeof(r.left), "%s", what);
+      bool red = e.threat < Threat::Count && threatInfo(e.threat).critical;
+      r.icon = red ? type::Icon::ShieldAlert : type::Icon::Info;
+      r.tone = red ? ui::Tone::Bad : ui::Tone::Look;
+      snprintf(r.under, sizeof(r.under), "%s%s%s", when, e.name[0] || !e.mac.isZero() ? ", " : "", e.name[0] ? e.name : e.mac.isZero() ? "" : mac);
+      if (e.times() > 1) snprintf(r.right, sizeof(r.right), "x%d", e.times());
+      char seen[40] = "";
+      if (e.times() > 1) snprintf(seen, sizeof(seen), "seen %d times, last ", e.times());
+      snprintf(p.note, sizeof(p.note), "%s, %s%s. %s", what, seen, when, e.mac.isZero() ? "" : mac);
+    }
+    rowCount++;
+  }
+}
+
+// What can be done with the tapped device. Returns how many buttons.
+enum class Do : uint8_t { Hunt, Learn, Allow, Remove, Back };
+static void openLesson(Topic tp, int part, Page back) {
+  if (tp == Topic::Count) return;
+  topic = tp; lessonPart = part; lessonBack = back;
+  openMenu(Page::Lesson);
+}
+
+static int choices(Do out[4], const char* labels[4]) {
+  int n = 0;
+  auto add = [&](Do d, const char* l) { out[n] = d; labels[n++] = l; };
+  if (picked.hunt) add(Do::Hunt, "Hunt it");
+  if (!picked.mac.isZero()) {
+    if (app.lists.find(picked.mac) != ListKind::None) add(Do::Remove, "Remove");
+    else if (backPage != Page::Devices) add(Do::Allow, "Allow");
+  }
+  if (picked.topic != Topic::Count) add(Do::Learn, "Learn");
+  add(Do::Back, "Back");
+  return n;
+}
+
+// The cards to choose from. Returns how many.
+static int pickCards(ui::PickCard* c) {
+  const Team& t = app.team;
+  int n = 0;
+  if (picking == Choice::Power) {
+    static const char* const tag[] = {"Blazing sun", "Blue lightning", "Purple stars"};
+    for (; n < 3; n++) {
+      c[n].look = app.look(); c[n].look.power = Power(n + 1); c[n].on = t.power() == Power(n + 1);
+      snprintf(c[n].name, sizeof(c[n].name), "%s", Team::powerName(Power(n + 1)));
+      snprintf(c[n].tag, sizeof(c[n].tag), "%s", tag[n]);
+    }
+    return n;
+  }
+  bool room = t.hero() == Hero::None || t.roomToJoin() || app.settings.v7.unlockAll;
+  for (int i = 1; i <= (t.joined(Hero::Eclipse) ? 4 : 3); i++, n++) {
+    Hero h = Hero(i);
+    bool in = t.joined(h);
+    ui::PickCard& k = c[n];
+    k.look = art::Look();
+    k.look.hero = h; k.look.power = t.powerOf(h); k.look.icing = app.settings.v7.icing; k.look.mood = Mood::Happy;
+    // Show newcomers as they could be, because a baby gives little away.
+    k.look.stage = in ? t.stageOf(h) : 3;
+    k.look.shadow = !in && !room;
+    k.on = h == t.hero();
+    snprintf(k.name, sizeof(k.name), "%s", Team::heroName(h));
+    if (picking == Choice::Starter || (!in && room)) snprintf(k.tag, sizeof(k.tag), "%s", Team::skillName(Team::bestAt(h)));
+    else if (!in) snprintf(k.tag, sizeof(k.tag), "Locked");
+    else if (k.on) snprintf(k.tag, sizeof(k.tag), "On guard");
+    else if (h == Hero::Eclipse) snprintf(k.tag, sizeof(k.tag), "Moon god");
+    else snprintf(k.tag, sizeof(k.tag), "%u pts", unsigned(t.pointsOf(h)));
+  }
+  return n;
+}
+
+// How busy each WiFi channel is, and whether another one would suit the home router better.
+static void drawChannels(bool force) {
+  static const char* const names[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"};
+  ui::Bar b[13];
+  uint32_t now = millis();
+  int own = radio::online() ? radio::channel() : 0, total = 0;
+  for (int i = 0; i < 13; i++) b[i] = {names[i], 0, i + 1 == own ? 0xFFC93Cu : i == 0 || i == 5 || i == 10 ? 0x4FD3C4u : 0x3E7C86u};
+  for (int i = 0; i < WifiDetector::kMaxAps; i++) {
+    const ApRecord& a = app.wifi.aps()[i];
+    if (a.near(now) && a.channel >= 1 && a.channel <= 13) { b[a.channel - 1].value++; total++; }
+  }
+  // Neighbours up to two channels away get in the way as well.
+  auto load = [&](int ch) { int n = 0; for (int c = std::max(1, ch - 2); c <= std::min(13, ch + 2); c++) n += b[c - 1].value; return n; };
+  int best = 1;
+  for (int c : {6, 11}) if (load(c) < load(best)) best = c;
+  char note[120];
+  if (!total) snprintf(note, sizeof(note), "No networks heard yet. Give me a minute.");
+  else if (own && load(best) + 2 < load(own)) snprintf(note, sizeof(note), "You are on channel %d. Channel %d is quieter: you can change it in your router.", own, best);
+  else if (own) snprintf(note, sizeof(note), "You are on channel %d, and it is a fine choice.", own);
+  else snprintf(note, sizeof(note), "Networks on each channel. Channel %d is the quietest of 1, 6 and 11.", best);
+  uint32_t h = fnv1a(note, strlen(note));
+  for (auto& x : b) h = h * 31 + uint32_t(x.value);
+  if (!force && h == drawnHash) return;
+  drawnHash = h;
+  ui::bars(app.screen.gfx(), "Channel map", type::Icon::Wifi, b, 13, true, note, force);
+}
+
+// Who is around on Bluetooth: how close, for how long, and who hides what they are.
+static void drawMix(bool force) {
+  ui::Bar b[5] = {{"Right beside you", 0, 0xFF6B5Eu}, {"In the room", 0, 0xFFC93Cu}, {"Further away", 0, 0x4FD3C4u}, {"Here over 30 minutes", 0, 0x7DB4FFu}, {"Won't say what it is", 0, 0xE06BFFu}};
+  around::each([](const around::Item& i, void* v) {
+    if (i.source == Source::Wifi || i.source == Source::Lan) return;
+    ui::Bar* q = static_cast<ui::Bar*>(v);
+    if (i.rssi) q[i.rssi > -55 ? 0 : !i.far ? 1 : 2].value++;
+    if (i.minutes >= 30) q[3].value++;
+    if (!i.named) q[4].value++;
+  }, b);
+  uint32_t h = 7;
+  for (auto& x : b) h = h * 31 + uint32_t(x.value);
+  if (!force && h == drawnHash) return;
+  drawnHash = h;
+  ui::bars(app.screen.gfx(), "Bluetooth mix", type::Icon::Bluetooth, b, 5, false, b[4].value ? "Most gadgets hide their name for privacy. Look for one that stays close for hours." : "Turn Bluetooth off on things you don't use. Then nobody can spot them.", force);
+}
+
+// force: draw even if nothing changed. The live pages only redraw when they differ, so they do not flicker.
+static void drawMenu(bool force) {
+  auto& g = app.screen.gfx();
+  switch (page) {
+    case Page::Main: ui::menu(g, "Menu", "Still on guard while this is open.", kMenu, 9); return;
+    case Page::Settings: ui::menu(g, "Settings", "", kSettings, 7); return;
+    case Page::Update: {
+      if (portal::updatesOpen()) ui::updating(g, portal::updateAddress(), portal::updateCode());
+      else ui::menu(g, "Update me", radio::online() ? "The update page has closed. Go back and press Update to open it again." : "I'm not on your home WiFi now. You can also update in the portal, under Settings.", kUpdate, 1);
+      return;
+    }
+    case Page::GrownUps:
+      if (app.settings.v7.unlockAll) ui::menu(g, "Grown-ups", "Every feature is open. Lock them again in the portal, under Heroes.", kGrownUps, 2);
+      else ui::menu(g, "Grown-ups", "Launch the portal, open Heroes and type the code from the README.", kGrownUps, 2);
+      return;
+    case Page::Sweep: {
+      static int drawn = -1;
+      const char* names[sweep::StepCount];
+      for (int i = 0; i < sweep::StepCount; i++) names[i] = sweep::stepName(i);
+      bool full = force || drawn != sweep::step();
+      drawn = sweep::step();
+      ui::sweeping(g, names, sweep::StepCount, drawn, sweep::percent(), moodLook(), full);
+      return;
+    }
+    case Page::PowerOff: ui::menu(g, "Power off?", PRODUCT_NAME " cannot protect you while it is off.", kPower, 2); return;
+    case Page::Launch: ui::menu(g, "Open the portal?", "Use it on your phone to change anything.", kLaunch, 2); return;
+    case Page::ClearLog: ui::menu(g, "What to clear?", kClearText, kClear, 3); return;
+    case Page::Remove: ui::menu(g, "Remove it?", picked.name, kRemove, 2); return;
+    case Page::Detail: {
+      Do d[4]; const char* labels[4];
+      int n = choices(d, labels);
+      ui::menu(g, picked.name, picked.note, labels, n);
+      return;
+    }
+    case Page::Hero: {
+      char stage[32], unlock[96] = "";
+      app.team.stageName(stage, sizeof(stage));
+      Choice ch = app.team.choice();
+      if (ch == Choice::Join) snprintf(unlock, sizeof(unlock), "There is room for a new hero!");
+      else if (ch == Choice::Fuse) snprintf(unlock, sizeof(unlock), "All three are fully grown. Fuse them!");
+      else if (app.team.heroesLeft() && app.team.unlocked(Extra::Radar) && app.team.points() < Team::kJoinAt) snprintf(unlock, sizeof(unlock), "Next: a new hero at %u", unsigned(Team::kJoinAt));
+      else for (int i = 0; i < int(Extra::Count); i++) {
+        if (app.team.unlocked(Extra(i))) continue;
+        snprintf(unlock, sizeof(unlock), "Next: %s", Team::extraName(Extra(i)));
+        break;
+      }
+      static const char* const foot[] = {"My team", "Pick a hero", "Pick a power", "New hero", "Fuse!"};
+      Hero h = app.team.hero();
+      ui::HeroCard c = {stage, showWhy ? app.team.why() : app.team.remark(mood(), millis() / 30000, millis()), moodLook(), app.team.progress(), app.team.points(), app.team.nextAt(), unlock,
+                        {app.team.skill(Skill::Wifi), app.team.skill(Skill::Bluetooth), app.team.skill(Skill::Tracking)}, h == Hero::None || h == Hero::Eclipse ? -1 : int(Team::bestAt(h)), foot[int(ch)], ch != Choice::None};
+      ui::heroCard(g, c);
+      return;
+    }
+    case Page::Lesson: {
+      const Lesson& l = lesson(topic);
+      ui::lesson(g, l.title, kPartNames[lessonPart], l.part[lessonPart], lessonPart + 1, 4, lessonPart < 3 ? "Next" : "Quiz");
+      return;
+    }
+    case Page::Quiz: ui::quiz(g, lesson(topic).question, lesson(topic).answer); return;
+    case Page::Pick: {
+      static ui::PickCard cards[4];
+      int n = pickCards(cards);
+      static const char* const heads[] = {"My team", "Pick your hero", "Pick a super power", "Who joins next?", ""};
+      ui::pick(g, heads[int(picking)], cards, n, picking != Choice::Starter);
+      return;
+    }
+    case Page::Tools: ui::menu(g, "Tools", "Extra ways to look around. Every alert works without them.", kTools, 5); return;
+    case Page::Test: {
+      static ui::MenuRow r[7];
+      int n = testRows(r), fit = std::max(1, ui::listRows(g));
+      if (pageStart >= n) pageStart = 0;
+      ui::list(g, "Test results", r + pageStart, std::min(fit, n - pageStart), "", n > fit ? "More" : nullptr, pageStart / fit + 1, (n + fit - 1) / fit);
+      return;
+    }
+    case Page::Channels: drawChannels(force); return;
+    case Page::Mix: drawMix(force); return;
+    case Page::Radar: {
+      blipCount = 0;
+      around::each([](const around::Item& i, void* v) {
+        (void)v;
+        if (blipCount >= int(sizeof(blips) / sizeof(blips[0])) || !i.rssi) return;
+        blipMac[blipCount] = i.mac;
+        // Steps of 8 dB, so the picture only moves when something really changed.
+        blips[blipCount++] = {float(fnv1a(i.mac.b, 6) % 628) / 100, int8_t(i.rssi / 8 * 8), uint8_t(i.group), uint8_t(i.group == around::Trackers && i.ownerNear), 0};
+      }, nullptr);
+      static const uint32_t colours[] = {0xFF5A4Au, 0xFFC93Cu, 0xFF8A1Eu, 0xFF6FCFu, 0xE06BFFu, 0x4FC3FFu, 0x6F958Eu};
+      static const char* const names[] = {"Trackers", "Cameras", "Flippers", "Skimmers", "Suspicious", "Bluetooth", "WiFi"};
+      ui::radar(g, blips, blipCount, names, colours, 7, float(millis() % 4000) * 0.0015708f, force);
+      return;
+    }
+    case Page::Room: {
+      art::Look l = moodLook();
+      if (roomBeat >= 0) { l.mood = Mood::Happy; l.frame = uint8_t(roomBeat); }
+      else l.blink = millis() / 200 % 16 == 0;
+      ui::room(g, {l, roomSays, roomBeat, roomWith}, force);
+      return;
+    }
+    case Page::Game: ui::game(g, game, millis(), flashBox, flashGood, force); return;
+    default: break;
+  }
+  static ui::MenuRow rows[8];
+  fillRows(rows, ui::listRows(g));
+  if (!rowCount && pageStart) { pageStart = 0; fillRows(rows, ui::listRows(g)); }  // the last page emptied
+  bool more = pageStart + rowCount < pageTotal();
+  uint32_t h = fnv1a(rows, sizeof(rows[0]) * size_t(rowCount)) ^ uint32_t(more) ^ uint32_t(rowCount) << 8 ^ uint32_t(pageTotal()) << 16;
+  if (!force && h == drawnHash) return;
+  drawnHash = h;
+  const char* head = page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
+  const char* empty = page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group && group == around::Hackers ? "No hacking gadgets near, and no attacks in the last half hour." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
+  int fit = std::max(1, ui::listRows(g));
+  ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : nullptr);
+}
+
+static void launchPortal() { portal::open(); show(View::Portal); }
+
+static void openPage(Page p, int start) { openMenu(p); pageStart = start; }
+
+static void onDetail(Do d) {
+  auto tell = [](const char* title, const char* text, bool good) { say(title, text, good ? 0x2FBF71u : 0xE8A33Du, 5000); page = backPage; pageStart = backStart; backToMenu = true; };
+  switch (d) {
+    case Do::Learn: openLesson(picked.topic, 0, Page::Detail); break;
+    case Do::Hunt:
+      if (!app.huntDevice(picked.mac)) tell("Can't hear it", app.lan.find(picked.mac) && !radio::online() ? "This one is on your WiFi, so I have to be on it too." : "It is out of range, switched off, or has changed its address since. Try Nearby in the menu.", false);
+      break;
+    case Do::Allow: {
+      bool flipper = picked.ev.threat == Threat::Flipper && picked.ev.name[0];
+      bool ok = app.keep(picked.ev, ListKind::Allow, picked.name, flipper ? ByName : 0);
+      tell(ok ? "Allowed" : "List full", ok ? "Find it in the menu, under Settings, Saved." : "Remove something first, in the menu under Settings, Saved.", ok);
+      break;
+    }
+    case Do::Remove: menuUntil = millis() + kMenuMs; page = Page::Remove; redraw = true; break;
+    case Do::Back: openPage(backPage, backStart); break;
+  }
+}
+
+// The same for lists and the radar.
+static void pickItem(const around::Item& it) {
+  char mac[18];
+  it.mac.str(mac);
+  picked = Pick();
+  picked.mac = picked.ev.mac = it.mac; picked.ev.source = it.source; picked.ev.rssi = it.rssi; picked.ev.channel = it.channel; picked.hunt = true;
+  picked.ev.threat = threatOf(it.group, it.topic);
+  snprintf(picked.name, sizeof(picked.name), "%s", it.name);
+  snprintf(picked.ev.name, sizeof(picked.ev.name), "%.20s", it.name);
+  picked.topic = it.topic;
+  snprintf(picked.note, sizeof(picked.note), "%s. %s%s%s", mac, signalWord(it), it.what[0] ? ", " : "", it.what);
+}
+
+static void react(Team::Touch what, type::Icon with) {
+  uint32_t now = millis();
+  bool sleepy = quietNow();
+  roomSays = app.team.answer(what, roomTurn++, sleepy);
+  roomWith = with;
+  roomBeat = sleepy ? -1 : 0;
+  beatAt = now;
+  // A little for spending time together, at most every ten minutes and from the same budget as the game.
+  if (what != Team::Touch::Tap && !sleepy && app.team.hero() != Hero::None && (!bondAt || now - bondAt > 600000) && app.team.play(1, false)) {
+    bondAt = now | 1;
+    store::saveTeam(app.team);
+    snprintf(roomText, sizeof(roomText), "%s +1 point", roomSays);
+    roomSays = roomText;
+  }
+  redraw = false;
+  drawMenu(false);
+}
+[[maybe_unused]] static void openRoom() {
+  static const char* const hi[] = {"Tap me!", "What shall we do?", "Shall we play?", "I like it when you visit."};
+  roomSays = quietNow() ? "Zzz..." : hi[esp_random() % 4];
+  roomBeat = -1;
+  openMenu(Page::Room);
+}
+static void startGame() {
+  game.start(millis(), esp_random());
+  flashBox = -1;
+  gameShown = true;
+  openMenu(Page::Game);
+}
+static void endGame() {
+  gameShown = false;
+  game.stop();
+  int s = game.score(), won = app.team.hero() != Hero::None ? app.team.play(Game::prize(s), true) : 0;
+  bool best = s > app.settings.v7.best;
+  if (best) { app.settings.v7.best = uint16_t(s); store::saveSettings(app.settings); }
+  if (won) store::saveTeam(app.team);
+  char text[200], earned[56] = "";
+  if (won) snprintf(earned, sizeof(earned), " %s earned %d point%s!", Team::heroName(app.team.hero()), won, won == 1 ? "" : "s");
+  else if (Game::prize(s) && app.team.hero() != Hero::None) snprintf(earned, sizeof(earned), " %s is tired. Points again in a few hours.", Team::heroName(app.team.hero()));
+  const GameItem* m = game.missed();
+  if (m && game.shields() <= 0) snprintf(text, sizeof(text), m->threat ? "%s got past you. Score %d, best %d.%s" : "%s was a friend. Score %d, best %d.%s", m->name, s, app.settings.v7.best, earned);
+  else snprintf(text, sizeof(text), "Score %d, best %d.%s", s, app.settings.v7.best, earned);
+  say(best && s ? "New best!" : s >= 20 ? "Well guarded!" : "Good try!", text, s >= 10 || best ? 0x2FBF71u : 0xE8A33Du, 9000);
+  backToMenu = true;
+  roomSays = s >= 20 ? "What a team we are!" : "Again? Watch the names.";
+  roomBeat = -1;
+  page = Page::Room;
+}
+
+static void startSweep() { sweepHere = true; sweep::start(); openMenu(Page::Sweep); }
+
+static void onMenuTap(const Screen::Tap& t) {
+  auto& g = app.screen.gfx();
+  menuUntil = millis() + menuMs(page);
+  // Boards without touch have only BOOT, so there it launches the portal.
+  if (t.button) { if (page == Page::Launch) launchPortal(); else show(View::Home); return; }
+  auto locked = [](const char* text) { say("Not yet", text, 0xE8A33Du, 8000); backToMenu = true; };
+  switch (page) {
+    case Page::Main:
+      switch (ui::menuHit(g, 9, t.x, t.y)) {
+        case 0: startSweep(); break;
+        case 1: openMenu(Page::Around); break;
+        case 2: openMenu(Page::Tools); break;
+        case 3: openMenu(Page::Test); break;
+        case 4: openMenu(Page::Devices); break;
+        case 5: openMenu(Page::Guide); break;
+        case 6: openMenu(Page::Log); break;
+        case 7: show(View::Home); break;
+        case 8: openMenu(Page::Settings); break;
+      }
+      break;
+    case Page::Launch: {
+      int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit == 0) launchPortal(); else if (hit == 1) show(View::Home);
+      break;
+    }
+    case Page::PowerOff: {
+      int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit == 0) powerOff(); else if (hit == 1) show(View::Home);
+      break;
+    }
+    case Page::Tools:
+      switch (ui::menuHit(g, 5, t.x, t.y)) {
+        case 0: if (app.has(Extra::Radar)) openMenu(Page::Radar); else locked(app.lockedText(Extra::Radar)); break;
+        case 1: if (app.hasTool(Skill::Wifi)) openMenu(Page::Channels); else locked(app.toolText(Skill::Wifi)); break;
+        case 2: if (app.hasTool(Skill::Bluetooth)) openMenu(Page::Mix); else locked(app.toolText(Skill::Bluetooth)); break;
+        case 3: openMenu(Page::Badges); break;
+        case 4: openMenu(Page::Main); break;
+      }
+      break;
+    case Page::Hero: {
+      int row = 0;
+      ui::ListHit hit = ui::listHit(g, t.x, t.y, row);
+      if (hit == ui::ListHit::Back) openMenu(Page::Main);
+      else if (hit == ui::ListHit::More) {
+        picking = app.team.choice();
+        if (picking == Choice::Fuse) { bool ok; app.fuseHeroes(ok); showWhy = false; openMenu(Page::Hero); }
+        else openMenu(Page::Pick);
+      }
+      break;
+    }
+    case Page::Channels: case Page::Mix: openMenu(Page::Tools); break;
+    case Page::Test: {
+      int row = 0;
+      ui::ListHit h = ui::listHit(g, t.x, t.y, row);
+      if (h == ui::ListHit::Back) { longestGap = 0; openMenu(Page::Main); }
+      else if (h == ui::ListHit::More) { pageStart += ui::listRows(g); redraw = true; }
+      break;
+    }
+    case Page::Radar: {
+      int hit = ui::radarHit(g, blips, blipCount, t.x, t.y), row = 0;
+      around::Item it;
+      if (hit >= 0 && around::find(blipMac[hit], it)) { pickItem(it); backPage = Page::Radar; backStart = 0; openMenu(Page::Detail); }
+      else if (ui::ListHit h = ui::listHit(g, t.x, t.y, row); h == ui::ListHit::Back || h == ui::ListHit::More) openMenu(Page::Tools);
+      break;
+    }
+    case Page::Room:
+      switch (ui::roomHit(g, t.x, t.y)) {
+        case ui::RoomHit::Hero: react(Team::Touch::Tap, type::Icon::Heart); break;
+        case ui::RoomHit::HighFive: react(Team::Touch::HighFive, type::Icon::Star); break;
+        case ui::RoomHit::Treat: {
+          uint32_t now = millis();
+          if (now - fedAt > 60000) fed = 0;
+          fedAt = now;
+          if (++fed > 4) { roomSays = "I'm so full! Maybe later."; roomBeat = -1; drawMenu(false); break; }
+          react(Team::Touch::Treat, type::Icon::Treat);
+          break;
+        }
+        case ui::RoomHit::Play: startGame(); break;
+        case ui::RoomHit::Back: show(View::Home); break;
+        default: break;
+      }
+      break;
+    case Page::Game: {
+      int hit = ui::gameHit(g, t.x, t.y);
+      if (hit == -2) { endGame(); break; }
+      Game::Hit h = game.tap(hit, millis());
+      if (h == Game::Hit::None) break;
+      flashBox = hit; flashGood = h == Game::Hit::Caught; flashUntil = millis() + 220;
+      if (app.settings.v4.sound && !quietNow()) sound::play(flashGood ? sound::Tune::Tick : sound::Tune::Chirp, false);
+      drawMenu(false);
+      break;
+    }
+    case Page::Settings:
+      switch (ui::menuHit(g, 7, t.x, t.y)) {
+        case 0: launchPortal(); break;
+        case 1: openMenu(Page::Devices); break;
+        case 2: portal::openUpdates(); openMenu(Page::Update); break;
+        case 3: app.turnScreen(); break;
+        case 4: openMenu(Page::GrownUps); break;
+        case 5: openMenu(Page::PowerOff); break;
+        case 6: openMenu(Page::Main); break;
+      }
+      break;
+    case Page::Update: {
+      int row = 0;
+      ui::ListHit hit = ui::listHit(g, t.x, t.y, row);
+      if (portal::updatesOpen() ? hit == ui::ListHit::Back || hit == ui::ListHit::More : ui::menuHit(g, 1, t.x, t.y) == 0) { portal::closeUpdates(); openMenu(Page::Settings); }
+      break;
+    }
+    case Page::GrownUps: {
+      int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit == 0) launchPortal(); else if (hit == 1) openMenu(Page::Settings);
+      break;
+    }
+    case Page::Sweep: {
+      int row = 0;
+      ui::ListHit hit = ui::listHit(g, t.x, t.y, row);
+      if (hit == ui::ListHit::Back || hit == ui::ListHit::More) { sweep::cancel(); openMenu(Page::Main); }
+      break;
+    }
+    case Page::Pick: {
+      int hit = ui::pickHit(g, picking != Choice::Power && app.team.joined(Hero::Eclipse) ? 4 : 3, picking != Choice::Starter, t.x, t.y);
+      if (hit == -1) break;
+      showWhy = false;
+      if (hit == -2) { openMenu(Page::Hero); break; }
+      bool ok = false;
+      const char* text = picking == Choice::Power ? app.pickPower(Power(hit + 1), ok) : app.pickHero(Hero(hit + 1), ok);
+      if (ok) openMenu(Page::Hero); else locked(text);
+      break;
+    }
+    case Page::Lesson: {
+      int row = 0;
+      ui::ListHit hit = ui::listHit(g, t.x, t.y, row);
+      if (hit == ui::ListHit::Back) {
+        if (lessonPart) { lessonPart--; redraw = true; }
+        else if (learningAlert) { learningAlert = 0; show(View::Home); }  // the alert comes straight back
+        else openPage(lessonBack, lessonBack == Page::Guide ? guideStart : 0);
+      } else if (lessonPart < 3) { lessonPart++; redraw = true; }
+      else openMenu(Page::Quiz);
+      break;
+    }
+    case Page::Quiz: {
+      int hit = ui::quizHit(g, t.x, t.y);
+      if (hit < 0) break;
+      const Lesson& l = lesson(topic);
+      bool right = hit == l.right;
+      int won = right ? app.team.learn(topic) : 0;
+      if (won) store::saveTeam(app.team);
+      char text[200];
+      if (won) snprintf(text, sizeof(text), "%s %s earned %d points!", l.because, Team::heroName(app.team.hero()), won);
+      else snprintf(text, sizeof(text), "%s", right ? l.because : "Have another look at the lesson, then try again. There is no hurry.");
+      say(right ? "That's right!" : "Not quite", text, right ? 0x2FBF71u : 0xE8A33Du, 8000);
+      if (learningAlert) { learningAlert = 0; break; }
+      backToMenu = true;
+      page = right ? lessonBack : Page::Lesson;
+      lessonPart = 0;
+      pageStart = page == Page::Guide ? guideStart : 0;
+      break;
+    }
+    case Page::Detail: {
+      Do d[4]; const char* labels[4];
+      int n = choices(d, labels), hit = ui::menuHit(g, n, t.x, t.y);
+      if (hit >= 0) onDetail(d[hit]);
+      break;
+    }
+    case Page::Remove: {
+      int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit == 0) app.forget(picked.mac);
+      if (hit >= 0) openPage(backPage, backStart);
+      break;
+    }
+    case Page::ClearLog: {
+      int hit = ui::menuHit(g, 3, t.x, t.y);
+      if (hit == 0) { app.clearLog(); around::clear(); show(View::Home); }  // where the counters start again from zero
+      else if (hit == 1) { app.clearLog(); say("Log cleared", "A fresh start. Everything new will show up here.", 0x2FBF71u, 3000); page = Page::Log; pageStart = 0; backToMenu = true; }
+      else if (hit == 2) openMenu(Page::Log);
+      break;
+    }
+    default: {
+      int row = 0;
+      ui::ListHit hit = ui::listHit(g, t.x, t.y, row, page == Page::Log ? "Clear" : nullptr);
+      if (hit == ui::ListHit::Action) { openMenu(Page::ClearLog); break; }
+      if (hit == ui::ListHit::More && !pageStart && rowCount >= pageTotal()) hit = ui::ListHit::Back;  // one page: Back fills the row
+      if (hit == ui::ListHit::Back && page == Page::Group && kin) { kin = 0; openPage(Page::Group, kinStart); break; }
+      if (hit == ui::ListHit::Back) { if (page == Page::Group && groupBack == Page::Main) show(View::Home); else openMenu(page == Page::Group ? groupBack : page == Page::Badges ? Page::Tools : page == Page::Devices ? Page::Settings : Page::Main); }
+      else if (hit == ui::ListHit::More && (pageStart || pageStart + rowCount < pageTotal())) { pageStart = pageStart + rowCount < pageTotal() ? pageStart + rowCount : 0; redraw = true; }
+      else if (hit == ui::ListHit::Row && row < rowCount) {
+        if (page == Page::Badges) break;
+        if (page == Page::Around) { groupBack = Page::Around; kin = 0; group = around::Group(rowPick[row].index); openMenu(Page::Group); }
+        else if (page == Page::Results) {
+          int k = rowPick[row].index;
+          if (k < around::OtherBluetooth) { groupBack = Page::Results; kin = 0; group = around::Group(k); openMenu(Page::Group); }
+          else if (k == around::OtherBluetooth) openMenu(Page::Log);
+          else openLesson(Topic::Networks, 3, Page::Results);
+        }
+        else if (page == Page::Guide) { guideStart = pageStart; openLesson(rowPick[row].topic, 0, Page::Guide); }
+        else if (page == Page::Group && rowPick[row].kin) { kin = rowPick[row].kin; kinStart = pageStart; openMenu(Page::Group); }
+        else { picked = rowPick[row]; backPage = page; backStart = pageStart; openMenu(Page::Detail); }
+      }
+    }
+  }
+}
+
+static void onTap(const Screen::Tap& t) {
+  switch (view) {
+    case View::Home:
+      // Boards without touch have only BOOT, and it opens the portal.
+      if (t.button) { openMenu(Page::Launch); break; }
+      // Wait a moment to see whether a second tap follows.
+      if (firstTapAt) { firstTapAt = 0; openMenu(Page::Main); }
+      else { firstTapAt = millis() | 1; tapTile = ui::homeTile(app.screen.gfx(), !(app.settings.v4.noJoin || !app.settings.ssid[0]), t.x, t.y); tapHero = ui::homeHeroHit(app.screen.gfx(), t.x, t.y); }
+      break;
+    case View::Menu:
+      onMenuTap(t);
+      break;
+    case View::Portal:
+      if (app.settings.setupDone) { portal::close(); show(View::Home); }
+      else if (t.button) {
+        // Nobody can choose a board on a screen they cannot read, so BOOT tries the next one.
+        app.settings.board = uint8_t(nextBoard(app.board));
+        app.settings.hasTouchCal = false;
+        store::saveSettings(app.settings);
+        ESP.restart();
+      }
+      break;
+    case View::Hunt:
+      stopHunt();
+      break;
+    case View::Message:
+      messageUntil = millis();
+      break;
+    case View::Alert: {
+      const Alert* a = app.alerts.byId(shownAlert);
+      if (!a) { show(View::Home); break; }
+      ui::Button b[4];
+      auto& g = app.screen.gfx();
+      int n = ui::alertButtons(g.width(), g.height(), a->ev, b);
+      if (!t.button) {
+        for (int i = 0; i < n; i++) {
+          if (t.x < b[i].x || t.x >= b[i].x + b[i].w || t.y < b[i].y || t.y >= b[i].y + b[i].h) continue;
+          Action act = b[i].action;
+          ui::pressAlert(g, b[i]);
+          if (act == ActLearn) { learningAlert = shownAlert; openLesson(topicOf(a->ev.threat), 0, Page::Main); return; }
+          const char* result = app.act(shownAlert, act);
+          if (act != ActHunt || view != View::Hunt) say(act == ActHunt ? "Not yet" : act == ActAllow ? "Allowed" : act == ActSnooze ? "Snoozed" : "Done", result, 0x2FBF71u, 6000);
+          return;
+        }
+        if (n && t.y >= b[0].y - 6) return;  // between buttons: do nothing
+      }
+      app.alerts.close(shownAlert);
+      show(View::Home);
+      break;
+    }
+  }
+}
+
+void App::testSound() { sound::play(sound::Tune::Siren, settings.v4.loud); }
+
+// Sounds each alert once, then red ones every 30 seconds for 5 minutes or until someone answers.
+static void updateSound(uint32_t now) {
+  static uint32_t lastId = 0, nextAt = 0;
+  static int left = 0;
+  const auto& s = app.settings.v4;
+  sound::tick(now);
+  if (view == View::Hunt) {
+    if (!s.sound || !s.huntTicks || !huntHeard || now - huntHeard > 3000 || sound::playing() || (int32_t(now - nextAt) < 0 && nextAt - now < 2000)) return;
+    sound::play(sound::Tune::Tick, s.loud);
+    // -90 dBm is far, -40 dBm is right here.
+    float near = constrain((huntRssi + 90) / 50, 0.0f, 1.0f);
+    nextAt = now + uint32_t(1200 - near * 1100);
+    return;
+  }
+  const Alert* a = app.alerts.current();
+  if (!a || !app.settings.setupDone) {
+    if (lastId) { sound::stop(); lastId = 0; }
+    return;
+  }
+  bool red = threatInfo(a->ev.threat).critical;
+  if (a->id != lastId) { lastId = a->id; left = red ? 10 : 1; nextAt = now; }
+  if (!left || int32_t(now - nextAt) < 0) return;
+  left--;
+  nextAt = now + 30000;
+  if (s.sound > (red ? 0 : 1) && !quietNow()) sound::play(red ? sound::Tune::Siren : sound::Tune::Chirp, s.loud);
+}
+
+static void updateScreen(uint32_t now) {
+  auto& g = app.screen.gfx();
+  const Alert* a = app.alerts.current();
+  if (view == View::Message && int32_t(now - messageUntil) >= 0) {
+    show(portal::isOpen() ? View::Portal : backToMenu ? View::Menu : View::Home);
+    menuUntil = now + menuMs(page);
+    backToMenu = false;
+  }
+  static bool updateShown = false;
+  if (page == Page::Update && updateShown != portal::updatesOpen()) { updateShown = portal::updatesOpen(); redraw = true; }
+  if (view == View::Menu && page == Page::Update && portal::updatesOpen()) menuUntil = now + kMenuMs;  // stays up until it is used or times out
+  if (view == View::Menu && int32_t(now - menuUntil) >= 0) show(View::Home);
+  if (view != View::Menu) { learningAlert = 0; growStep = -1; }
+  // Alerts take over the screen, except while someone is hunting or setting up. Only red ones interrupt the menu.
+  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Hero || page == Page::Pick || page == Page::Room || page == Page::Game);
+  if (a) alertGoneAt = now | 1;
+  // An alert puts the game on hold. It carries on once the alert has been dealt with.
+  if (gameShown && (view != View::Menu || page != Page::Game || urgent)) game.hold(now);
+  if (gameShown && view == View::Home && !a) { openMenu(Page::Game); game.resume(now); }
+  if (gameShown && view == View::Menu && page == Page::Game && !urgent) { menuUntil = now + kMenuMs; game.tick(now); if (game.over()) endGame(); }
+  // A sweep started here ends by showing what it found.
+  if (sweep::finished() && sweepHere) {
+    sweepHere = false;
+    if (view == View::Menu && page == Page::Sweep) {
+      char text[128];
+      sweep::verdict(text, sizeof(text));
+      bool clean = sweep::result().clean();
+      say(clean ? "All clear" : "Sweep finished", text, clean ? 0x2FBF71u : 0xE8A33Du, 7000);
+      page = Page::Results; pageStart = 0; backToMenu = true;
+    } else if (view == View::Home) openMenu(Page::Results);
+  }
+  // Someone without a hero gets to pick one, once after every start. Points earned before version 10 go to that hero.
+  static bool asked = false;
+  if (false && !asked && app.settings.setupDone && view == View::Home && !a && now > 4000 && app.team.hero() == Hero::None) { asked = true; picking = Choice::Starter; openMenu(Page::Pick); }
+  grewNow = false;  // no growing in the test version
+  // Not straight after an alert, or growing would look like a prize for being attacked.
+  if (grewNow && view == View::Home && !a && (!alertGoneAt || now - alertGoneAt > 60000)) { showWhy = true; openMenu(Page::Hero); menuUntil = now + 15000; }
+  if (grewNow && view == View::Menu && page == Page::Hero) { grewNow = false; growStep = 0; growAt = now; }
+  if (a && app.settings.setupDone && (urgent || view == View::Home || view == View::Alert || view == View::Portal)) {
+    if (view != View::Alert || shownAlert != a->id || (a->repeats != shownRepeats && now % 2000 < 50)) redraw = true;
+    view = View::Alert;
+    if (redraw) { shownAlert = a->id; shownRepeats = a->repeats; ui::alert(g, *a, labelFor(a->ev), app.look()); redraw = false; }
+  } else if (view == View::Alert) {
+    show(portal::isOpen() ? View::Portal : View::Home);
+  }
+
+  static uint32_t nextHome = 0, nextHunt = 0;
+  if (view == View::Home) {
+    static uint32_t nextNumbers = 0;
+    bool fresh = redraw;
+    if (redraw || int32_t(now - nextHome) >= 0) { drawHome(redraw); redraw = false; nextHome = now + 10000; }
+    if (fresh) {
+      int x, y, crop, rows;
+      ui::homePicture(g, x, y, crop, rows);
+      player::place(x, y, crop, rows);
+      player::start();
+      nextNumbers = now;
+    }
+    static bool played = false;
+    bool plays = player::tick(g, millis());
+    if (!plays && (fresh || played)) drawNoCard();
+    played = plays;
+    if (int32_t(now - nextNumbers) >= 0 || player::changed()) { drawNumbers(); nextNumbers = now + 2000; }
+  } else if (view == View::Menu) {
+    static uint32_t nextLive = 0;
+    if (growStep >= 0) {
+      // One moment at a time, so listening never waits for the show.
+      redraw = false;
+      if (int32_t(now - growAt) >= 0) {
+        if (growStep == ui::kGrowSteps) { growStep = -1; redraw = true; }
+        else { ui::growing(g, growFrom, app.look(), growStep); growAt = now + (++growStep == ui::kGrowSteps ? 1500 : 220); }
+      }
+    }
+    if (page == Page::Game && flashBox >= 0 && int32_t(now - flashUntil) >= 0) flashBox = -1;
+    if (page == Page::Room && roomBeat >= 0 && int32_t(now - nextLive) >= 0 && ++roomBeat >= ui::kBeats) roomBeat = -1;
+    if (!redraw && (page == Page::Around || page == Page::Group || page == Page::Radar || page == Page::Channels || page == Page::Mix || page == Page::Sweep || page == Page::Room || page == Page::Game) && int32_t(now - nextLive) >= 0) { drawMenu(false); uint32_t took = millis() - now; nextLive = now + (page == Page::Game ? 60 : page == Page::Room ? std::max<uint32_t>(200, took * 3) : page == Page::Sweep ? 500 : page == Page::Radar ? std::max<uint32_t>(120, took * 4) : 3000); }
+    if (redraw) { drawMenu(true); redraw = false; nextLive = now + (page == Page::Radar || page == Page::Game || page == Page::Room ? 120 : 3000); }
+  } else if (view == View::Portal && redraw) {
+    ui::connect(g, app.apName, app.apKey, !app.settings.setupDone, app.settings.setupDone ? "Tap to close" : "Picture wrong? Press BOOT");
+    redraw = false;
+  } else if (view == View::Hunt && (redraw || int32_t(now - nextHunt) >= 0)) {
+    float diff = huntRssi - huntSlow;
+    static int8_t trail[60];
+    static uint32_t nextTrail = 0;
+    if (redraw && int32_t(now - nextTrail) > 3000) memset(trail, 0, sizeof(trail));
+    if (redraw || int32_t(now - nextTrail) >= 0) { memmove(trail, trail + 1, sizeof(trail) - 1); trail[sizeof(trail) - 1] = huntHeard && now - huntHeard < 3000 ? int8_t(huntRssi) : 0; nextTrail = now + 1000; }
+    ui::hunt(g, {target.name, int(huntRssi), diff > 1.5f ? 1 : diff < -1.5f ? -1 : 0, huntHeard ? (now - huntHeard) / 1000 : 999, app.hasTool(Skill::Tracking) ? trail : nullptr, int(sizeof(trail)), target.source == Source::Lan}, redraw);
+    redraw = false;
+    nextHunt = now + 250;
+  }
+
+  if (view != View::Menu || page != Page::Radar) ui::radarDone();
+
+  bool quiet = quietNow();
+  static int lit = -1;
+  int want = quiet && !(a && threatInfo(a->ev.threat).critical) && (view == View::Home || view == View::Alert) ? 12 : app.settings.brightness;
+  if (bootguard::weakPower() && want > 60) want = 60;
+  if (want != lit) { lit = want; app.screen.brightness(uint8_t(want)); }
+
+  bool red = view == View::Alert && a && threatInfo(a->ev.threat).critical, amber = view == View::Alert && !red && !quiet;
+  bool on = now % 600 < 300;
+  app.screen.led((red || amber) && on, amber && on, view == View::Hunt && huntHeard && now - huntHeard < 150);
+}
+
+void setup() {
+  Serial.begin(115200);
+  bootguard::begin();
+  uint8_t id[6];
+  esp_read_mac(id, ESP_MAC_WIFI_STA);
+  snprintf(app.apName, sizeof(app.apName), PRODUCT_NAME "-%02X%02X", id[4], id[5]);
+
+  store::load(app.settings, app.lists, app.lan.known(), app.wifi.trusted(), app.log, app.journal, app.team);
+#ifdef SENTRY_EMULATOR
+  app.settings.setupDone = app.settings.v4.noJoin = true; app.settings.board = 0;
+#endif
+  bool guessed = app.settings.board >= kBoardCount;
+  if (!guessed && !kBoards[app.settings.board].parallel) readScreenChip();
+  app.board = guessed ? detectBoard() : app.settings.board;
+  Serial.printf("[board] %s%s\n", kBoards[app.board].id, guessed ? " (guessed)" : "");
+  bootguard::reached(bootguard::Screen);
+  // Until setup is done the board may be wrong, so keep every backlight on.
+  app.screen.begin(app.settings, kBoards[app.board], !app.settings.setupDone, bootguard::weakPower());
+  if (bootguard::crashed()) {
+    ui::message(app.screen.gfx(), "I restarted", bootguard::story(), 0xE8A33Du);
+    delay(5000);  // long enough to read or photograph
+  }
+  { art::Look l = app.look(); l.mood = Mood::Happy; ui::splash(app.screen.gfx(), l, firmwareVersion()); }
+
+  bool wired = !kBoards[app.board].parallel;  // the 2.2" boards use these pins for the screen
+  sound::begin(wired);
+  card::begin(wired);
+  if (update::wentBack()) {
+    ui::message(app.screen.gfx(), "Update undone", "The new version did not start properly, so I went back to the old one. Your settings are safe.", 0xE8A33Du);
+    delay(6000);
+  }
+  player::test();
+  app.alerts.recall();
+  app.applySentrySettings();
+  lan::begin();
+  lan::setBlocked(app.lists);
+  bootguard::reached(bootguard::Wifi);
+  radio::begin(app.apName, bootguard::weakPower());
+
+  if (app.settings.setupDone) {
+    radio::join(app.settings);
+    show(View::Home);
+    // A board with neither touch nor a usable button opens its controls at every start.
+    if (!app.screen.hasTouch() && kBoards[app.board].backlight == 0) { portal::open(); show(View::Portal); }
+  } else {
+    bootguard::reached(bootguard::Hotspot);
+    portal::open();
+    radio::scan();
+    show(View::Portal);
+  }
+  bootguard::reached(bootguard::Running);
+  bootguard::watch();
+}
+
+// Bluetooth waits until setup is finished, so the setup page gets the whole radio.
+static void startBluetooth(uint32_t now) {
+#ifdef SENTRY_EMULATOR
+  app.btTried = true;
+#endif
+  if (app.btTried || !app.settings.setupDone) { btAt = now + kBluetoothDelayMs; return; }
+  if (int32_t(now - btAt) < 0) return;
+  app.btTried = true;
+  if (bootguard::skipBluetooth()) { Serial.println("[bt] left off, it crashed the last start"); return; }
+  bootguard::reached(bootguard::Bluetooth);
+  app.btOk = bt::begin();
+  bootguard::reached(bootguard::Running);
+}
+
+void loop() {
+  uint32_t now = millis();
+  uint32_t clock = clockNow();
+  static bool dated = false;
+  if (clock && !dated) { dated = true; app.journal.clockSet(clock, now / 1000 + 1); }
+  app.alerts.tick(now, clock);
+  radio::tick();
+  startBluetooth(now);
+  bt::tick();
+  bootguard::tick();
+  // Better a restart than a sentry that has no memory left to listen with.
+  static uint32_t roomAt = 0;
+  if (!roomAt || heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 9000) roomAt = now | 1;
+  else if (now - roomAt > 60000 && now - roomAt < 0x80000000u) { saveEverything(); bootguard::restart(true); }
+  readRadio(now);
+  followNetwork(now);
+  portal::tick();
+  now = millis();
+  update::tick();
+  card::tick(now);
+  updateSound(now);
+  feedTeam(now);
+  sweep::tick(now);
+
+  if (restartAt && int32_t(now - restartAt) >= 0) { if (!app.wiped) { card::flush(); saveEverything(); } update::trust(); ESP.restart(); }
+  if (offAt && int32_t(now - offAt) >= 0) powerOff();
+  if (firstTapAt && (view != View::Home || now - firstTapAt > kDoubleTapMs)) {
+    bool open = view == View::Home;
+    firstTapAt = 0;
+    static const around::Group kTiles[] = {around::Hackers, around::Trackers, around::Cameras, around::OnWifi, around::AllBluetooth, around::Networks};
+    if (open && tapTile < 0 && tapHero) {
+      if (player::state() == player::State::Ready) player::next();
+      else { say("Looking for the card", "This takes a few seconds.", 0x2FBF71u, 1); player::test(); show(View::Home); }
+    }
+    if (open && tapTile >= 0) { groupBack = Page::Main; kin = 0; group = kTiles[tapTile]; openMenu(Page::Group); }
+  }
+  if (closeAt && int32_t(now - closeAt) >= 0) {
+    closeAt = 0;
+    if (portal::isOpen()) portal::close();
+    if (view == View::Portal) show(View::Home);
+  }
+  if (portal::isOpen() && app.settings.setupDone && portal::finished(kPortalIdleMs)) app.closePortalSoon(1);
+  if (portal::isOpen() || portal::updatesOpen()) radio::allowBackgroundScan(false);
+  else if (view != View::Hunt) radio::allowBackgroundScan(true);
+  if (focusUntil && int32_t(now - focusUntil) >= 0) { focusUntil = 0; if (view != View::Hunt) bt::focus(false); }
+
+  // A WiFi target on another channel is only heard by looking there.
+  if (view == View::Hunt && target.source == Source::Wifi && target.channel && target.channel != radio::channel() && !radio::scanning())
+    radio::scanChannel(target.channel, target.mac);
+
+  Screen::Tap t = app.screen.poll();
+  if (app.screen.buttonHeldMs() > 8000) {
+    ui::message(app.screen.gfx(), "Erasing everything", PRODUCT_NAME " is going back to a fresh start.", 0xC4161Cu);
+    store::wipe();
+    delay(1500);
+    ESP.restart();
+  }
+  if (t.tapped) onTap(t);
+  if (calibrate) {
+    calibrate = false;
+    app.screen.calibrate(app.settings);
+    store::saveSettings(app.settings);
+    redraw = true;
+  }
+  if (view != View::Home) player::stop();
+  if (portal::isOpen() || portal::updatesOpen()) player::release();  // the phone needs the memory more
+  updateScreen(now);
+  static uint32_t lastRound = 0;
+  uint32_t round = millis();
+#ifdef SENTRY_EMULATOR
+  static uint32_t told = 0;
+  if (round - told > 5000) { told = round; Serial.printf("[test] %s, %.1f a second, %u KB/s used, free %u, lowest %u, pause %u ms, view %d\n", player::name(), double(player::stats().now), unsigned(player::stats().used), unsigned(freeNow()), unsigned(freeLow()), unsigned(longestGap), int(view)); }
+#endif
+  if (lastRound && view == View::Home) longestGap = std::max(longestGap, round - lastRound);
+  lastRound = view == View::Home ? round : 0;
+  delay(2);
+}

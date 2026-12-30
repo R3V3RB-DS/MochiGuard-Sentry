@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%NAME%</title>
+<style>
+/*FONTS*/
+:root{--bg:#0c1020;--panel:#212c52;--raise:#3a4678;--line:#38426f;--text:#f7f4ff;--dim:#b0b9d8;--gold:#f2ae45;--teal:#5cf2e0;--red:#ff6b5e;--amber:#f2ae45;--green:#35d08a;--ink:#141a21;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(70% 320px at 15% -90px,#2a4fa8aa,transparent),radial-gradient(70% 320px at 90% -90px,#6a3cc4aa,transparent),var(--bg);background-repeat:no-repeat;color:var(--text);font:16px/1.5 Nunito,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 112px}
+h1,h2,h3,button,.link,nav,summary strong{font-family:Fredoka,system-ui,sans-serif;font-weight:600}
+h1{padding-bottom:8px;background:linear-gradient(90deg,#4f8dff,#a86bff,transparent) 0 100%/100% 2px no-repeat;font-size:28px;line-height:1.15;margin:4px 0 6px}
+h2{font-size:20px;margin:30px 0 8px}
+p{margin:6px 0}
+strong{font-weight:600}
+.dim{color:var(--dim);font-size:14px}
+.card{background:var(--panel);box-shadow:inset 0 0 0 1px #9fb2ff2b;border-radius:16px;padding:14px 16px;margin:10px 0;overflow-wrap:anywhere}
+.card.red{background:linear-gradient(100deg,#4a2227,var(--panel) 65%)}.card.amber{background:linear-gradient(100deg,#40341f,var(--panel) 65%)}.card.old{opacity:.6}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button,.link{font-size:16px;min-height:46px;padding:9px 18px;border-radius:14px;border:0;background:var(--raise);color:var(--text);box-shadow:inset 0 1px #ffffff14;transition:transform .08s,filter .15s}
+button:active,.link:active{transform:scale(.97);filter:brightness(1.15)}
+button.main,.link{background:linear-gradient(#ffc566,#eda038);color:var(--ink);box-shadow:inset 0 1px #ffffff70,0 4px 14px #f2ae4533}
+button.bad{background:linear-gradient(#ff7a6d,#e5483f);color:#fff}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+label{display:block;margin:14px 0 5px}
+label.tick{display:flex;gap:12px;align-items:center;margin:0;padding:5px 0;min-height:48px;line-height:1.35}
+input,select{font:16px Nunito,system-ui,sans-serif;width:100%;min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid #4a568c;background:#0a0e1c;color:var(--text)}
+input[type=checkbox]{appearance:none;width:48px;height:28px;min-height:0;padding:0;flex:none;border:0;border-radius:14px;background:radial-gradient(circle at 14px 50%,#c3ced8 9.5px,transparent 10px),#3f4b80;transition:background-color .15s}
+input[type=checkbox]:checked{background:radial-gradient(circle at 34px 50%,#fff 9.5px,transparent 10px),#1fa88f}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--gold)}
+nav{position:fixed;bottom:0;left:0;right:0;background:#151a32;border-top:1px solid var(--line);display:flex;padding:0 max(4px,calc(50vw - 320px)) env(safe-area-inset-bottom)}
+nav button{flex:1;font-size:12.5px;border-radius:0;background:none;box-shadow:none;color:var(--dim);min-height:64px;padding:8px 0 6px}
+nav button i{display:grid;place-items:center;margin:0 auto 2px;width:46px;height:28px;border-radius:14px;font-size:21px}
+nav button[aria-current=page]{color:var(--gold)}nav button[aria-current=page] i{background:#f2ae4526}
+i{font:normal 18px/1 Icons;flex:none}
+#toast{position:fixed;left:16px;right:16px;bottom:82px;max-width:608px;margin:0 auto;background:var(--text);color:var(--ink);padding:13px 17px;border-radius:16px;box-shadow:0 8px 30px #000a}
+#toast:empty{display:none}
+.row>.dim{white-space:nowrap}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}
+summary::after{content:'';margin-left:auto;width:8px;height:8px;flex:none;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}details[open]>summary::after{transform:rotate(225deg)}
+.link{display:inline-flex;align-items:center;text-decoration:none}
+progress{appearance:none;width:100%;height:12px;border:0;border-radius:6px;overflow:hidden;background:var(--raise)}progress::-webkit-progress-bar{background:var(--raise)}progress::-webkit-progress-value{background:var(--green);border-radius:6px}progress::-moz-progress-bar{background:var(--green);border-radius:6px}
+.level{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:8px 0 10px}.level b{height:9px;border-radius:5px;background:var(--raise)}
+.tabs button{padding:9px 14px}
+.team{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}.team.four{grid-template-columns:repeat(2,1fr)}
+.team button{background:var(--panel);padding:6px 4px 10px;line-height:1.3}.team button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold)}
+.team img{display:block;margin:0 auto;width:100%;max-width:150px;height:auto;aspect-ratio:1}.team small{display:block;font:13px Nunito,sans-serif;color:var(--teal)}.team .out{color:var(--dim)}.team .out small{color:var(--dim)}
+.hero{display:grid;grid-template-columns:41% 1fr;gap:8px;align-items:center;padding:8px 16px 8px 4px}.hero img{width:100%;height:auto;aspect-ratio:1}
+.skill{display:flex;align-items:center;gap:8px;margin:7px 0;color:var(--teal)}.skill span{color:var(--text);flex:1}.skill{font-size:15px}.skill b{width:12px;height:9px;border-radius:5px;background:var(--raise);margin-left:-5px}.skill b.on{background:var(--teal)}.skill.best,.skill.best span{color:var(--gold)}.skill.best b.on{background:var(--gold)}
+.list p{display:flex;gap:10px;align-items:center;margin:9px 0}.list i{color:var(--green)}.list .dim i{color:var(--dim)}
+.guide h3{font-size:16px;color:var(--gold);margin:12px 0 2px}.guide p{margin:2px 0}
+.guide .acts button{flex:1 1 100%;text-align:left}
+.tag{font-size:14px;color:var(--gold)}
+[hidden]{display:none!important}
+@media (max-width:360px){.hero{grid-template-columns:1fr}.hero img{max-width:200px;margin:auto}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"><p>Loading...</p></main>
+<nav id="nav" hidden></nav>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+const app = document.getElementById('app'), nav = document.getElementById('nav'), toastBox = document.getElementById('toast');
+let page = 'alerts', timer = 0, toastTimer = 0, scanTab = 'sweep';
+
+// Builds elements. Text always goes in as text, never as HTML, because network
+// and device names are chosen by strangers.
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e && k !== 'list') e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  for (const c of kids.flat(3)) if (c !== null && c !== undefined && c !== false) e.append(c);
+  return e;
+}
+function draw(box, ...kids) { box.replaceChildren(...kids.flat(3).filter(c => c !== null && c !== undefined && c !== false)); }
+function toast(t) { toastBox.textContent = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => toastBox.textContent = '', 5000); }
+let refreshing = false;  // the page updating itself, which must not keep the portal open
+async function get(path) {
+  const r = await fetch('/api/' + path + (refreshing ? '?auto=1' : ''));
+  if (r.status === 401) { start(); throw new Error('signed out'); }
+  return r.json();
+}
+async function post(path, data, quiet) {
+  try {
+    const r = await fetch('/api/' + path, {method: 'POST', headers: {'X-Sentry': '1'}, body: new URLSearchParams(data || {})});
+    const j = await r.json();
+    if (!quiet || !j.ok) toast(j.message);
+    if (r.status === 401 && path !== 'login') start();
+    return j;
+  } catch (e) { toast('%NAME% did not answer. Check you are still on its WiFi.'); return {ok: false}; }
+}
+const icon = c => el('i', {'aria-hidden': 'true'}, c);
+const btn = (text, fn, cls) => el('button', {type: 'button', class: cls || '', onclick: async ev => {
+  const b = ev.currentTarget; b.disabled = true; try { await fn(); } finally { b.disabled = false; } }}, text || '');
+const ago = s => s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : Math.floor(s / 3600) + ' h ago';
+const signal = r => !r ? '' : r > -55 ? 'very close' : r > -70 ? 'close' : r > -85 ? 'far' : 'very far';
+function field(label, input) { input.id = input.id || 'f' + Math.random().toString(36).slice(2); return [el('label', {htmlFor: input.id}, label), input]; }
+function tick(label, checked, name) { const i = el('input', {type: 'checkbox', checked, name}); return el('label', {class: 'tick'}, i, label); }
+function every(ms, fn) { clearInterval(timer); timer = setInterval(async () => { refreshing = true; try { await fn(); } catch (e) {} finally { refreshing = false; } }, ms); }
+
+// ---- first start ----
+async function start() {
+  clearInterval(timer); nav.hidden = true;
+  let s;
+  try { s = await (await fetch('/api/status')).json(); }
+  catch (e) { draw(app, el('p', {}, 'Waiting for %NAME%...')); setTimeout(start, 2000); return; }
+  const time = () => post('time', {t: Math.floor(Date.now() / 1000), tz: -new Date().getTimezoneOffset()}, true);
+  if (!s.setupDone) { time(); return setupScreen(); }
+  if (!s.signedIn) return login(s);
+  nav.hidden = false; go(page); time();
+}
+function login(s) {
+  const pw = el('input', {type: 'password', autocomplete: 'current-password'});
+  const enter = async () => { if ((await post('login', {password: pw.value}, true)).ok) start(); };
+  pw.addEventListener('keydown', e => { if (e.key === 'Enter') enter(); });
+  draw(app, el('h1', {}, s.name), el('p', {}, 'Sign in with your %NAME% password.'),
+    ...field('Password', pw), el('div', {class: 'acts'}, btn('Sign in', enter, 'main')),
+    el('p', {class: 'dim'}, 'Forgotten it? Hold the BOOT button on the back for 8 seconds to erase %NAME% and set it up again.'));
+  pw.focus();
+}
+async function displayForm(saved) {
+  const b = await get('boards');
+  const board = el('select', {}, b.boards.map((n, i) => el('option', {value: i, selected: i === b.current}, n)));
+  const turn = el('select', {}, ['Upright', 'Sideways', 'Upright, other way up', 'Sideways, other way up'].map((n, i) => el('option', {value: i, selected: i === b.rotation}, n)));
+  const inv = tick('Colours look like a photo negative', b.invert), swap = tick('Red and blue are swapped', b.swap), mir = tick('Writing is mirrored', b.mirror);
+  const on = l => l.querySelector('input').checked ? 1 : 0;
+  return el('div', {}, b.guessed && el('p', {class: 'dim'}, '%NAME% checked its screen chip and made its best guess below.'),
+    ...field('Which board is this?', board), ...field('Which way round?', turn), inv, swap, mir,
+    el('div', {class: 'acts'}, btn('Apply and restart', async () => {
+      const r = await post('display', {board: board.value, rotation: turn.value, invert: on(inv), swap: on(swap), mirror: on(mir)});
+      if (r.ok) { draw(app, el('h1', {}, 'Restarting'), el('p', {}, 'Rejoin %NAME%\'s WiFi if your phone leaves it. This page carries on by itself.')); setTimeout(start, 6000); }
+    }, saved ? 'main' : '')));
+}
+async function setupScreen(step) {
+  if (!step) {
+    draw(app, el('h1', {}, 'Hello, I\'m %NAME%'), el('p', {}, 'Look at my screen. Is it easy to read, with a dark background and gold title? Press Turn it until it is the right way up. If it is plain white, blank or garbled, press No and choose another board.'),
+      el('div', {class: 'acts'}, btn('Yes, looks right', () => setupScreen(2), 'main'), btn('Turn it', () => post('turn', {}, true)), btn('No, fix the screen', () => setupScreen(1))));
+  } else if (step === 1) {
+    draw(app, el('h1', {}, 'Fix the screen'), await displayForm(true), el('div', {class: 'acts'}, btn('Back', () => setupScreen())));
+  } else {
+    const pw = el('input', {type: 'password', autocomplete: 'new-password'}), pw2 = el('input', {type: 'password', autocomplete: 'new-password'});
+    const net = wifiPicker('');
+    draw(app, el('h1', {}, 'Lock and connect'), el('h2', {}, '%NAME% password'),
+      el('p', {class: 'dim'}, 'You will need this whenever you open these controls. At least 8 characters.'),
+      ...field('New password', pw), ...field('Same password again', pw2),
+      el('h2', {}, 'WiFi to protect'), net.box,
+      el('div', {class: 'acts'}, btn('Start guarding', async () => {
+        if (pw.value !== pw2.value) return toast('The two passwords do not match');
+        if (!net.noJoin() && !net.ssid()) return toast('Choose your WiFi, or pick no-WiFi mode');
+        const r = await post('setup', {password: pw.value, ssid: net.ssid(), pass: net.pass(), noJoin: net.noJoin()});
+        if (r.ok) draw(app, el('h1', {}, 'On guard'), el('p', {}, net.noJoin() ? 'The portal is closing. %NAME% now listens on every channel for attacks, trackers and cameras.' : 'The portal is closing. For the next 10 minutes %NAME% learns which devices belong on your network, so keep unknown devices off it.'),
+          el('p', {}, 'To change anything later, double tap %NAME%\'s screen, then press Settings, Portal.'));
+      }, 'main'), btn('Back', () => setupScreen())));
+  }
+}
+function wifiPicker(current, noJoin) {
+  const mode = el('select', {}, el('option', {value: 0, selected: !noJoin}, 'Join my WiFi and protect it'), el('option', {value: 1, selected: !!noJoin}, 'No WiFi, just listen'));
+  const ssid = el('input', {value: current, maxLength: 32, autocapitalize: 'none', autocomplete: 'off'});
+  const pass = el('input', {type: 'password', maxLength: 64, autocomplete: 'off'});
+  const found = el('div', {class: 'acts'});
+  const load = async () => {
+    const n = await get('networks');
+    const names = [...new Set(n.items.sort((a, b) => b.rssi - a.rssi).map(x => x.ssid).filter(Boolean))].slice(0, 8);
+    found.replaceChildren(...names.map(s => btn(s, () => { ssid.value = s; pass.focus(); })));
+  };
+  load().catch(() => {});
+  const passBox = el('div', {}, ...field('WiFi password', pass)), note = el('p', {class: 'dim'}), nameLabel = field('WiFi name', ssid);
+  const change = () => {
+    const off = mode.value === '1';
+    passBox.hidden = off;
+    nameLabel[0].textContent = off ? 'WiFi to watch over from outside (optional, no password needed)' : 'WiFi name';
+    note.textContent = off ? 'Still on guard: WiFi attacks and fake hotspots on every channel, trackers, skimmers, Flipper Zeros, Bluetooth floods, and cameras heard over the air. Switched off, because they need a network: port scans, network sweeps, router impostors, new devices and video port checks.'
+      : '%NAME% can only join 2.4 GHz WiFi, which almost every router offers.';
+  };
+  mode.addEventListener('change', change); change();
+  return {noJoin: () => Number(mode.value), box: el('div', {}, ...field('How should %NAME% work?', mode), note, ...nameLabel, found, el('div', {class: 'acts'}, btn('Look for networks', async () => {
+    await post('scan', {type: 'wifi'}); await new Promise(r => setTimeout(r, 4000)); await load(); })), passBox),
+    ssid: () => ssid.value, pass: () => pass.value};
+}
+
+// ---- main pages ----
+const pages = {alerts: ['Alerts', alertsPage, 'a'], scan: ['Scan', scanPage, 'b'], lists: ['Lists', listsPage, 'c'], heroes: ['Heroes', heroPage, 'd'], log: ['Log', logPage, 'e'], settings: ['Settings', settingsPage, 'f']};
+const openPage = p => go(p);
+function go(p) {
+  page = p; clearInterval(timer);
+  nav.replaceChildren(...Object.entries(pages).map(([k, [n, , i]]) => { const b = el('button', {type: 'button', onclick: () => { scrollTo(0, 0); go(k); }}, icon(i), n); if (k === p) b.setAttribute('aria-current', 'page'); return b; }));
+  pages[p][1]().catch(() => {});
+}
+function threat(l) {
+  const colour = ['var(--green)', 'var(--gold)', 'var(--red)', 'var(--red)'][l];
+  const say = el('strong', {}, ['Low', 'Raised', 'High', 'Under attack'][l]); say.style.color = colour;
+  return [el('div', {class: 'row'}, el('span', {}, 'Threat level'), say), el('div', {class: 'level'}, [0, 1, 2, 3].map(i => { const b = el('b', {}); if (i <= l) b.style.background = colour; return b; }))];
+}
+const ACTIONS = [[1, 'Block', 'bad'], [4, 'Allow'], [32, 'Mute this type'], [8, 'Fox hunt'], [16, 'Snooze 1 hour']];
+async function alertsPage() {
+  const s = await get('status'), a = await get('alerts');
+  if (page !== 'alerts') return;
+  draw(app, el('div', {class: 'row'}, el('h1', {}, s.online || s.noJoin ? 'On guard' : 'Watching'), btn('Done', async () => { if ((await post('done')).ok) { clearInterval(timer); nav.hidden = true; draw(app, el('h1', {}, 'On guard'), el('p', {}, 'The portal is closed. Tap %NAME%\'s screen and press Launch portal to come back.')); } }, 'main')),
+    threat(s.level),
+    el('p', {}, s.noJoin ? 'No-WiFi mode' + (s.ssid ? `, watching over ${s.ssid} from outside.` : '.') + ' %NAME% listens on every channel once this portal is closed.' : s.online ? `Protecting ${s.ssid} on channel ${s.channel}.` : s.ssid ? `Not connected to ${s.ssid}. Check the WiFi password in Settings.` : 'No WiFi chosen yet.'),
+    !s.learned && s.online && el('p', {class: 'dim'}, 'Still learning which devices belong here. This takes 10 minutes.'),
+    !s.bluetooth && el('p', {}, 'Bluetooth did not start, so trackers and skimmers are not being watched.'),
+    s.blocked > 0 && el('p', {class: 'dim'}, `${s.blocked} messages from blocked devices thrown away.`),
+    el('h2', {}, 'Recent alerts'),
+    a.items.length ? a.items.map(x => el('div', {class: 'card ' + (x.critical ? 'red' : 'amber') + (x.open ? '' : ' old')},
+      el('div', {class: 'row'}, el('strong', {}, x.title), el('span', {class: 'dim'}, ago(x.ago))),
+      el('p', {}, x.detail), x.mac && el('p', {class: 'dim'}, x.mac + (x.rssi ? `, ${signal(x.rssi)}` : '') + (x.repeats > 1 ? `, ${x.repeats} times` : '')),
+      x.open && el('p', {class: 'dim'}, x.advice),
+      el('div', {class: 'acts'}, ACTIONS.filter(k => x.actions & k[0]).map(k => btn(k[1], async () => { await post('act', {id: x.id, action: k[0]}); alertsPage(); }, k[2])),
+        !!(x.actions & 64) && btn('What is this?', () => { openTopic = x.topic; go('heroes'); }),
+        x.open && btn('Dismiss', async () => { await post('act', {id: x.id, action: 0}); alertsPage(); })))) : el('p', {class: 'dim'}, 'Nothing so far. %NAME% keeps watching even with this page closed.'));
+  every(5000, alertsPage);
+}
+async function scanPage() {
+  const tabs = [['sweep', 'Full sweep'], ['wifi', 'WiFi'], ['bluetooth', 'Bluetooth'], ['lan', 'My network'], ['cameras', 'Cameras'], ['health', 'WiFi check-up']];
+  const out = el('div', {});
+  draw(app, el('h1', {}, 'Scan'), el('div', {class: 'acts tabs'}, tabs.map(([k, n]) => btn(n, async () => { scanTab = k; await scanPage(); }, k === scanTab ? 'main' : ''))), out);
+  const show = async () => { if (page === 'scan') draw(out, await scanners[scanTab]()); };
+  await show();
+  every(4000, show);
+}
+const listTag = x => x.list && el('span', {class: 'tag'}, x.list === 'allow' ? 'Allowed' : x.list === 'save' ? 'Watching for it' : 'Blocked');
+function listButtons(x, name, canBlock) {
+  const set = async l => { await post('lists', {mac: x.mac, list: l, name, warn: l === 'save' ? 1 : 0}); scanPage(); };
+  return [x.list !== 'allow' && btn('Allow', () => set('allow')), x.list !== 'save' && btn('Tell me when it returns', () => set('save')), canBlock && x.list !== 'block' && btn('Block', () => set('block'), 'bad'), x.list && btn('Remove from list', () => set('none'))];
+}
+const hunt = (x, type) => btn('Fox hunt', async () => { const r = await post('hunt', {mac: x.mac, type}); if (r.ok) { clearInterval(timer); nav.hidden = true; draw(app, el('h1', {}, 'Fox hunt started'), el('p', {}, 'Carry %NAME% around and follow the bar on its screen. Tap its screen to stop.')); } });
+const wifiCard = x => el('div', {class: 'card'}, el('div', {class: 'row'}, el('strong', {}, x.ssid || 'Hidden network'), el('span', {class: 'dim'}, signal(x.rssi))),
+  el('p', {class: 'dim'}, `${x.mac}${x.maker && ', ' + x.maker}, channel ${x.channel}, security: ${x.security}`), x.mine && el('p', {class: 'tag'}, 'Your WiFi'), x.camera && el('p', {class: 'tag'}, 'Possible camera: ' + x.camera), listTag(x),
+  el('div', {class: 'acts'}, hunt(x, 'wifi'), ...(x.mine ? [] : listButtons(x, x.ssid))));
+const lanCard = x => el('div', {class: 'card'}, el('div', {class: 'row'}, el('strong', {}, x.label || x.title), el('span', {class: 'dim'}, ago(x.ago))),
+  el('p', {class: 'dim'}, [x.ip, x.maker, x.mac].filter(Boolean).join(', ')), x.router && el('p', {class: 'tag'}, 'Your router'), x.camera && el('p', {class: 'tag'}, 'Possible camera: ' + x.camera), listTag(x),
+  el('div', {class: 'acts'}, hunt(x, 'lan'), ...(x.router ? [] : listButtons(x, x.label || x.title, true))));
+const bleCard = x => el('div', {class: 'card'}, el('div', {class: 'row'}, el('strong', {}, x.label || x.title || 'Unnamed device'), el('span', {class: 'dim'}, signal(x.rssi))),
+  x.kind && el('p', {class: 'tag'}, x.kind + (x.tracker && x.near ? `, around for ${x.near} min` : '')), el('p', {class: 'dim'}, `${x.mac}, ${ago(x.ago)}`), listTag(x),
+  el('div', {class: 'acts'}, hunt(x, 'bluetooth'), ...listButtons(x, x.title)));
+const scanners = {
+  async sweep() {
+    const s = await get('sweep');
+    const go = btn(s.done ? 'Sweep again' : 'Start a full sweep', async () => { await post('sweep', {}, true); scanPage(); }, 'main');
+    if (s.running) return [el('p', {}, 'Checking: ' + s.step), el('progress', {max: 100, value: s.percent})];
+    if (!s.done) return [el('p', {}, 'Checks everything in about 40 seconds: every WiFi channel, trackers, cameras, skimmers, suspicious gadgets and your home network. If nothing is unusual, the threat level goes back to low.'), el('div', {class: 'acts'}, go)];
+    return [el('div', {class: 'card' + (s.clean ? '' : ' amber')}, el('strong', {}, s.clean ? 'All clear' : 'Sweep finished'), el('p', {}, s.verdict)),
+      ...s.items.map(x => el('div', {class: 'card amber'}, el('div', {class: 'row'}, el('strong', {}, x.name), el('span', {class: 'dim'}, signal(x.rssi))), el('p', {class: 'tag'}, x.type), el('p', {class: 'dim'}, x.mac),
+        el('div', {class: 'acts'}, x.hunt && hunt(x, ''), btn('Allow', async () => { await post('lists', {mac: x.mac, list: 'allow', name: x.name.slice(0, 19)}); scanPage(); }), btn('What is this?', () => { openTopic = x.topic; openPage('heroes'); })))),
+      s.tip && el('div', {class: 'card'}, el('strong', {}, 'Router tip'), el('p', {}, s.tip + '. The WiFi check-up explains why.')),
+      el('div', {class: 'acts'}, go)];
+  },
+  async wifi() {
+    const n = await get('networks');
+    return [el('div', {class: 'acts'}, btn(n.scanning ? 'Scanning...' : 'Scan now', () => post('scan', {type: 'wifi'}), 'main')), ...n.items.sort((a, b) => b.rssi - a.rssi).map(wifiCard)];
+  },
+  async bluetooth() {
+    const n = await get('bluetooth');
+    const items = n.items.sort((a, b) => (b.tracker - a.tracker) || (!!b.kind - !!a.kind) || (!!b.title - !!a.title) || b.rssi - a.rssi);
+    const near = items.filter(x => !x.far).length;
+    return [el('p', {class: 'dim'}, `${near} close by, ${items.length - near} further away. Trackers and other notable devices come first. A phone can send from several made-up addresses at once, so some may be the same phone.`), el('div', {class: 'acts'}, btn('Listen harder for 20 seconds', () => post('scan', {type: 'bluetooth'}), 'main')),
+      ...items.map(bleCard)];
+  },
+  async lan() {
+    const n = await get('devices');
+    if (!n.online) return [el('p', {}, 'This scan needs %NAME% to be on your WiFi.')];
+    return [el('div', {class: 'acts'}, btn(n.scanning ? 'Scanning...' : 'Find every device', () => post('scan', {type: 'lan'}), 'main')), el('p', {class: 'dim'}, `${n.items.length} devices found`), ...n.items.sort((a, b) => b.router - a.router || a.ago - b.ago).map(lanCard)];
+  },
+  async cameras() {
+    const w = (await get('networks')).items.filter(x => x.camera), l = (await get('devices')).items.filter(x => x.camera);
+    const b = (await get('bluetooth')).items.filter(x => x.camera);
+    return [el('p', {class: 'dim'}, 'Finds cameras by their maker, their hotspot name, or an open video port on your own WiFi, plus some Flock Safety cameras and camera glasses. It cannot find cameras that record to a memory card, use a phone network, or are wired.'),
+      el('div', {class: 'acts'}, btn('Look for cameras', async () => { await post('scan', {type: 'wifi'}, true); await post('scan', {type: 'lan'}); }, 'main')),
+      ...l.map(lanCard), ...w.map(wifiCard), ...b.map(bleCard), !l.length && !w.length && !b.length && el('p', {}, 'No cameras spotted.')].filter(Boolean);
+  },
+  async health() {
+    const h = await get('health');
+    if (!h.known) return [el('p', {}, 'Connect %NAME% to your WiFi first.')];
+    const good = h.security.includes('WPA3') || h.security === 'WPA2';
+    const line = (ok, title, text) => el('div', {class: 'card ' + (ok ? '' : 'amber')}, el('strong', {}, (ok ? 'Good: ' : 'Fix this: ') + title), el('p', {}, text));
+    return [el('p', {class: 'dim'}, `${h.ssid}, as seen from outside. These are changed in your router's own settings.`),
+      line(good && !h.tkip, `Security is ${h.security}`, good ? (h.tkip ? 'The router still allows an old, weak cipher (TKIP). Choose WPA2-AES or WPA3.' : 'Use a long password, because attackers can record a login and guess at it offline.') : 'Switch the router to WPA2 or WPA3.'),
+      line(h.pmf !== 'off', `Protected Management Frames are ${h.pmf}`, h.pmf === 'off' ? 'Forged disconnects can knock your devices off WiFi. Turn on WPA3 or Protected Management Frames (also called 802.11w).' : h.pmf === 'optional' ? 'Devices that support it are protected from forged disconnects. Older ones are not.' : 'Forged disconnects are ignored by your devices.'),
+      line(!h.wps, h.wps ? 'WPS is on' : 'WPS is off', h.wps ? 'The push-button or PIN setup can be guessed on many routers. Turn WPS off.' : 'Nothing to do.')];
+  }
+};
+async function listsPage() {
+  const l = await get('lists');
+  const mac = el('input', {placeholder: 'A1:B2:C3:D4:E5:F6', autocapitalize: 'characters', maxLength: 17}), name = el('input', {maxLength: 20});
+  const add = k => async () => { if ((await post('lists', {mac: mac.value.trim(), name: name.value, list: k})).ok) listsPage(); };
+  const group = (title, k, help) => [el('h2', {}, title), el('p', {class: 'dim'}, help), ...l.items.filter(x => x.list === k).map(x => {
+    const warn = tick('Tell me when it comes back', x.warn);
+    warn.querySelector('input').addEventListener('change', e => post('warn', {mac: x.mac, warn: e.target.checked ? 1 : 0}));
+    return el('details', {class: 'card'}, el('summary', {}, el('strong', {}, x.name || 'No name'), x.type && el('span', {class: 'dim'}, x.type), x.what && el('p', {class: 'tag'}, x.what)), el('p', {class: 'dim'}, x.mac + (x.byName ? ', and anything else using this name' : '')),
+      x.visits && el('p', {}, `First seen: ${day(x.first)}`, el('br'), `Last seen: ${day(x.seen)}`, el('br'), `Visits: ${x.visits}`, x.best && [el('br'), `Signal: ${x.last} dBm, strongest ${x.best} dBm`]),
+      k !== 'allow' && warn, el('div', {class: 'acts'}, btn('Remove from this list', async () => { if (sure('gone' + x.mac)) { await post('lists', {mac: x.mac, list: 'none'}); listsPage(); } }, 'bad'))); }),
+    !l.items.some(x => x.list === k) && el('p', {}, 'Empty')];
+  draw(app, el('h1', {}, 'Lists'), el('p', {class: 'dim'}, 'Tap a device to see more or remove it.'), ...group('Watched', 'save', '%NAME% notes each visit, and tells you when one returns if you tick that. Everything else it finds is in the Log.'), ...group('Allowed', 'allow', '%NAME% stays quiet about these.'),
+    ...group('Blocked', 'block', '%NAME% ignores everything these send it, and logs them.'),
+    el('h2', {}, 'Add by address'), ...field('Address', mac), ...field('Name (optional)', name), el('div', {class: 'acts'}, btn('Allow', add('allow')), btn('Watch for it', add('save')), btn('Block', add('block'))),
+    el('p', {class: 'dim'}, 'Phones, trackers and Flipper Zeros can change their Bluetooth address, so a listed one can come back looking new.'));
+}
+const day = t => t ? new Date(t * 1000).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : 'time not known';
+let openTopic = -1;  // a lesson to open straight away
+const BEST = ['WiFi', 'Tracking', 'Bluetooth'], SKILLS = [['WiFi', 'k'], ['Bluetooth', 'l'], ['Tracking', 'm']];
+async function heroPage() {
+  const c = await get('heroes'), g = await get('guide');
+  if (page !== 'heroes') return;
+  const pic = (q, size) => el('img', {src: '/api/hero.bmp?' + q + '&v=' + c.icing, alt: '', width: size, height: size});
+  const send = async d => { if ((await post('heroes', d)).ok) { scrollTo(0, 0); heroPage(); } };
+  const card = (h, i) => {
+    const t = c.team[i], b = btn(null, () => send({what: 'hero', value: i + 1}), t.joined || c.room ? '' : 'out');
+    b.setAttribute('aria-pressed', c.hero === i + 1);
+    b.append(pic(`small=1&hero=${i + 1}&stage=${t.joined ? t.stage : 3}&power=${t.power}` + (t.joined || c.room ? '' : '&shadow=1'), 128), t.name,
+      el('small', {}, c.hero === i + 1 ? 'On guard' : t.joined ? `${t.points} points` : c.room ? BEST[i] + ' hero' : 'Locked'));
+    return b;
+  };
+  const icing = el('select', {}, c.icings.map((n, i) => el('option', {value: i, selected: i === c.icing}, n)));
+  icing.addEventListener('change', () => send({what: 'icing', value: icing.value}));
+  const heads = ['What is it?', 'How does it work?', 'Why does it matter?', 'Stay safe'];
+  const lessonCard = x => {
+    const tag = l => l ? 'Learned' : x.best ? '2x points' : x.met ? 'Spotted' : '';
+    const badge = el('span', {class: 'tag'}, tag(x.learned)), say = el('p', {role: 'status'});
+    const d = el('details', {class: 'card guide'}, el('summary', {}, el('strong', {}, x.title), badge),
+      x.parts.map((p, i) => [el('h3', {}, heads[i]), el('p', {}, p)]), el('h3', {}, 'Quiz: ' + x.question),
+      el('div', {class: 'acts'}, x.answers.map((a, i) => btn(a, async () => {
+        const r = await post('quiz', {topic: x.id, answer: i}, true);
+        if (r.message) say.textContent = r.message;
+        if (r.ok) { badge.textContent = tag(true); fill(await get('heroes')); }
+      }))), say);
+    if (x.id === openTopic) { d.open = true; setTimeout(() => d.scrollIntoView({block: 'start'}), 50); }
+    return d;
+  };
+  const count = el('p', {class: 'dim'}), bar = el('progress', {max: 100}), points = el('p', {class: 'dim'}), name = el('h1', {});
+  const fill = n => {
+    if (n.stage !== c.stage) { heroPage(); toast(n.name + '! Your hero evolved.'); return; }
+    name.textContent = n.name; bar.value = n.percent;
+    points.textContent = n.next ? `${n.points} of ${n.next} points` : `Fully grown, ${n.points} points`;
+    count.textContent = `${n.learned} of ${n.lessons} questions answered. A new one earns 5 points, and practising an old one earns 2.`;
+  };
+  fill(c);
+  const skills = SKILLS.map(([n, i], k) => el('p', {class: 'skill' + (k === c.best ? ' best' : ''), 'aria-label': `${n}: ${c.skills[k]} of 5`}, icon(i), el('span', {}, n), [1, 2, 3, 4, 5].map(v => el('b', {class: v <= c.skills[k] ? 'on' : ''}))));
+  const call = {1: 'Pick your hero', 3: 'There is room for a new hero!', 4: 'All three are fully grown!'}[c.choice];
+  draw(app, c.hero ? el('div', {class: 'card hero'}, pic(`hero=${c.hero}&stage=${c.stage}&power=${c.power}`, 200), el('div', {}, name, el('p', {}, c.says), bar, points, skills))
+      : [el('h1', {}, 'Pick your hero'), el('p', {}, 'All of them detect every attack and keep every alert. Each one is extra good at something, and they all end up equally strong.' + (c.points ? ` Your ${c.points} points go to the one you pick.` : ''))],
+    c.choice === 4 && el('div', {class: 'card amber'}, el('strong', {}, call), el('p', {}, 'Taro, Mochi and Boba can fuse into Eclipse, the moon god.'), el('div', {class: 'acts'}, btn('Fuse them', () => send({what: 'fuse'}), 'main'))),
+    c.hero > 0 && c.stage >= 5 && [el('h2', {}, c.power ? 'Super power' : 'Pick a super power!'), el('div', {class: 'team'}, c.powers.map((n, i) => { const b = btn(null, () => send({what: 'power', value: i + 1})); b.setAttribute('aria-pressed', c.power === i + 1); b.append(pic('small=1&power=' + (i + 1), 128), n); return b; }))],
+    c.hero > 0 && el('h2', {}, c.choice === 3 ? call : 'My team'), el('div', {class: 'team' + (c.team.length > 3 ? ' four' : '')}, c.team.map(card)),
+    c.hero > 0 && el('p', {class: 'dim'}, 'Each hero keeps their own points. One who reaches 50 makes room for another, and when all three reach 300 they fuse into one.'),
+    c.extras[2].open && field('Hair colour', icing),
+    el('h2', {}, 'Unlocked by growing'), el('div', {class: 'card list'}, c.extras.map(x => el('p', {class: x.open ? '' : 'dim'}, icon(x.open ? 'i' : 'j'), x.name + (x.open ? '' : `, ${x.left} more points`)))),
+    grownUps(c, heroPage),
+    el('p', {class: 'dim'}, 'Heroes grow by meeting new things, by learning, and by one point for every hour on guard. Attacks earn nothing until you answer their question. Alerts and safety advice are never locked and neither is fox hunting.'),
+    el('h2', {}, 'Field guide'), count, el('h3', {}, 'Things around you'), g.items.filter(x => !x.attack).map(lessonCard), el('h3', {}, 'Attacks and tricks'), g.items.filter(x => x.attack).map(lessonCard));
+  openTopic = -1;
+}
+async function logPage() {
+  const l = await get('journal');
+  if (page !== 'log') return;
+  const cardBox = el('div', {});
+  const card = async () => {
+    const c = await get('card');
+    if (!c.possible) return;
+    draw(cardBox, el('div', {class: 'card'}, el('strong', {}, 'Memory card'),
+      el('p', {}, !c.present ? 'No card found. Put in a microSD card (FAT32) and %NAME% keeps thousands of events on it.' : c.full ? 'The card is full or locked, so nothing new is being written.' : `Keeping a longer log. ${Math.ceil(c.bytes / 1024)} KB used, ${c.freeMb} MB free.`),
+      c.bytes > 0 && el('p', {class: 'dim'}, 'If the download does nothing, open http://4.3.2.1 in your normal browser and try there.'),
+      el('div', {class: 'acts'}, c.bytes > 0 && el('a', {href: '/api/log.csv', download: '%FILE%-log.csv', class: 'link'}, 'Download the log'),
+        !c.present && btn('Look again', card), c.bytes > 0 && btn('Delete the card\'s log', async () => { if (sure('card')) { await post('reset', {what: 'card'}); await card(); } }))));
+  };
+  card().catch(() => {});
+  draw(app, el('h1', {}, 'Log'), el('p', {class: 'dim'}, `The newest ${l.keeps} events. Older ones delete themselves.`),
+    l.items.length ? l.items.map(x => el('div', {class: 'card ' + (x.critical ? 'red' : 'amber')}, el('div', {class: 'row'}, el('strong', {}, x.title), el('span', {class: 'dim'}, day(x.at))),
+      x.name && el('p', {}, x.name), x.times > 1 && el('p', {class: 'dim'}, `Seen ${x.times} times. The time is when it was last heard.`), x.mac && el('p', {class: 'dim'}, x.mac + (x.rssi ? `, ${x.rssi} dBm` : '')), x.hunt && el('div', {class: 'acts'}, hunt(x, '')))) : el('p', {}, 'Nothing has happened yet.'),
+    cardBox,
+    el('h2', {}, 'Clear'), el('p', {class: 'dim'}, 'Found devices count again from zero as %NAME% hears them. Saved devices and points stay.'),
+    el('div', {class: 'acts'}, btn('Clear the log', async () => { if (sure('log')) { await post('reset', {what: 'log'}); logPage(); } }),
+      btn('Clear log and found devices', async () => { if (sure('found')) { await post('reset', {what: 'found'}); logPage(); } })));
+}
+async function settingsPage() {
+  const s = await get('settings');
+  const sens = el('select', {}, ['Low, fewer false alarms', 'Medium', 'High, catches more'].map((n, i) => el('option', {value: i, selected: i === s.sensitivity}, n)));
+  const mins = el('input', {type: 'number', min: 2, max: 60, value: s.trackerMinutes}), bright = el('input', {type: 'range', min: 10, max: 255, value: s.brightness});
+  const isNew = tick('Warn me about new devices on my WiFi', s.alertNew), shield = tick('Insist on protected WiFi frames when my router has them', s.shield), pin = s.pinned && tick('Stick to one router (turn off if you use mesh WiFi)', true);
+  const threats = s.threats.map(t => tick(t.title, t.on, String(t.id)));
+  const on = l => l && l.querySelector('input').checked ? 1 : 0;
+  const old = el('input', {type: 'password', autocomplete: 'current-password'}), n1 = el('input', {type: 'password', autocomplete: 'new-password'}), fpw = el('input', {type: 'password', autocomplete: 'off'});
+  const sound = el('select', {}, ['Off', 'Red alerts', 'Every alert'].map((n, i) => el('option', {value: i, selected: i === s.sound}, n)));
+  const loud = tick('Loud', s.loud), ticks = tick('Tick during a fox hunt, faster as you get closer', s.huntTicks), quiet = tick('Quiet hours', s.quiet);
+  const hours = v => el('select', {}, [...Array(24).keys()].map(h => el('option', {value: h, selected: h === v}, String(h).padStart(2, '0') + ':00')));
+  const from = hours(s.quietFrom), to = hours(s.quietTo);
+  const net = wifiPicker(s.ssid, s.noJoin), screenBox = el('div', {});
+  // Everything in this part saves itself. One save at a time, so the newest choice always wins.
+  let saving = Promise.resolve();
+  const save = () => { saving = saving.then(async () => {
+      const muted = threats.reduce((m, t) => { const i = t.querySelector('input'); return i.checked ? m : m + 2 ** Number(i.name); }, 0);
+      await post('settings', {sensitivity: sens.value, trackerMinutes: mins.value, brightness: bright.value, alertNew: on(isNew), shield: on(shield), pinned: on(pin), muted, sound: sound.value, loud: on(loud), huntTicks: on(ticks), quiet: on(quiet), quietFrom: from.value, quietTo: to.value});
+  }); };
+  const auto = el('div', {}, ...field('Sensitivity', sens), ...field('Minutes before a tracker counts as following', mins), ...field('Screen brightness', bright), isNew, shield, pin,
+    el('details', {}, el('summary', {}, 'Choose which threats to watch for'), ...threats),
+    el('h2', {}, 'Sound'), s.speaker ? [el('p', {class: 'dim'}, 'Needs a small speaker plugged into the SPEAK socket.'), ...field('Sound the alarm for', sound), loud, ticks,
+      el('div', {class: 'acts'}, btn('Test the alarm', () => post('beep')))] : el('p', {class: 'dim'}, 'This board has no speaker socket that %NAME% can use.'),
+    quiet, el('p', {class: 'dim'}, 'No sound and a dim screen between these times. A red alert still lights up the screen.'), ...field('Quiet from', from), ...field('Quiet until', to));
+  auto.addEventListener('change', save);
+  draw(app, el('h1', {}, 'Settings'), s.version && el('p', {class: 'dim'}, `%NAME% version ${s.version}`), s.heap && el('p', {class: 'dim'}, `Running for ${s.minutes < 120 ? s.minutes + ' minutes' : s.minutes < 2880 ? Math.floor(s.minutes / 60) + ' hours' : Math.floor(s.minutes / 1440) + ' days'}. Free working memory: ${Math.round(s.heap / 1024)} KB, lowest since it started: ${Math.round(s.heapLow / 1024)} KB. Free storage for new features: ${Math.round(s.flashFree / 1024)} KB.`), el('p', {class: 'dim'}, 'Changes in the Sentry and Sound parts save by themselves.'), el('h2', {}, 'Sentry'), auto,
+    el('h2', {}, 'WiFi to protect'), net.box, el('div', {class: 'acts'}, btn('Save WiFi choice', () => post('wifi', {ssid: net.ssid(), pass: net.pass(), noJoin: net.noJoin()})), btn('Learn my network again', () => post('relearn'))),
+    el('h2', {}, '%NAME% password'), ...field('Current password', old), ...field('New password', n1), el('div', {class: 'acts'}, btn('Change password', async () => { if ((await post('password', {old: old.value, new: n1.value})).ok) old.value = n1.value = ''; })),
+    el('h2', {}, 'Screen'), el('p', {class: 'dim'}, `Set to: ${s.board}. Screen chip answers: ${s.chip || 'none'}.`), screenBox, el('div', {class: 'acts'}, btn('Turn the screen', () => post('turn'), 'main'), btn('Change board or colours', async () => { screenBox.replaceChildren(await displayForm()); }), s.resistive && btn('Line up the touch screen', () => post('calibrate'))),
+    grownUps(s, settingsPage), ...updateBox(s.version),
+    el('h2', {}, 'Power and reset'), el('div', {class: 'acts'}, btn('Power off', () => { if (sure('off')) return post('off'); }), btn('Restart', () => post('reset', {what: 'restart'})), btn('Clear alerts', () => post('reset', {what: 'alerts'})), btn('Empty all lists', () => { if (sure('lists')) return post('reset', {what: 'lists'}); }), btn('Sign out', async () => { await post('logout'); start(); })),
+    ...field('To erase everything, type your %NAME% password', fpw), el('div', {class: 'acts'}, btn('Erase everything', () => post('reset', {what: 'factory', password: fpw.value}), 'bad')));
+}
+function grownUps(s, again) {
+  const code = el('input', {autocapitalize: 'characters', autocomplete: 'off'});
+  return el('details', {class: 'card', open: !!s.unlockAll}, el('summary', {}, el('strong', {}, 'Grown-ups: unlock everything')), s.unlockAll ? el('p', {}, 'Every feature is open. Heroes still grow by finding and learning.') : el('p', {class: 'dim'}, 'Opens every feature without waiting for a hero to grow. The code is in %NAME%\'s README on GitHub.'),
+    s.unlockAll ? el('div', {class: 'acts'}, btn('Lock them again', async () => { await post('grownups', {off: 1}); again(); })) : [...field('Grown-ups\' code', code), el('div', {class: 'acts'}, btn('Unlock everything', async () => { if ((await post('grownups', {code: code.value})).ok) again(); }))]);
+}
+function updateBox(version) {
+  const file = el('input', {type: 'file', accept: '.bin'}), bar = el('progress', {max: 100, value: 0, hidden: true});
+  const send = () => new Promise(done => {
+    if (!file.files[0]) { toast('Choose the %NAME% file first'); return done(); }
+    clearInterval(timer);
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/update');
+    x.setRequestHeader('X-Sentry', '1');
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.upload.onprogress = e => { bar.hidden = false; bar.value = e.loaded / e.total * 100; };
+    x.onload = () => { let m = '%NAME% did not answer'; try { m = JSON.parse(x.responseText).message; } catch (e) {} toast(m); bar.hidden = true;
+      if (x.status === 200) { nav.hidden = true; draw(app, el('h1', {}, 'Updated'), el('p', {}, m), el('p', {}, 'Leave it plugged in for a minute while it checks itself. If the new version does not work, it goes back to the old one.')); } done(); };
+    x.onerror = () => { toast('The connection dropped. Join %NAME%\'s WiFi again and retry.'); bar.hidden = true; done(); };
+    x.send(file.files[0]);
+  });
+  return [el('h2', {}, 'Update %NAME%'), el('p', {class: 'dim'}, `This is version ${version}. Your settings and lists are kept. The easiest way is on %NAME% itself: double tap its screen, then Settings, Update. That works over your home WiFi, on any phone or computer. To do it here instead, download the new file to your phone first.`),
+    ...field('%NAME% file', file), bar, el('div', {class: 'acts'}, btn('Update', send)), el('p', {class: 'dim'}, /; wv\)/.test(navigator.userAgent) ? 'This sign-in window can\'t open files on Android. Switch off mobile data, stay on %NAME%\'s WiFi, and open http://4.3.2.1 in Chrome or another browser. Switch mobile data back on afterwards.' : 'If you cannot choose a file here, switch off mobile data and open http://4.3.2.1 in your normal browser.')];
+}
+let sureOf = '', sureAt = 0;
+function sure(what) { if (sureOf === what && Date.now() - sureAt < 5000) { sureOf = ''; return true; } sureOf = what; sureAt = Date.now(); toast('Press again to confirm'); return false; }
+start();
+</script>
+</body>
+</html>
