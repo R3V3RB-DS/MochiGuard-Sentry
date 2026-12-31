@@ -59,4 +59,8 @@ class Fights {
 int seasonTheme(int month, int day, int hour);
 bool darkHour(int hour);  // when the pictures are a little darker
 
+// What a cat of this stage can wear, and what suits it in this place when it may pick for itself.
+bool fitsStage(int fit, int stage);
+int fitForStage(int fit, int stage, int theme);  // fit 255: it picks
+
 }  // namespace mc

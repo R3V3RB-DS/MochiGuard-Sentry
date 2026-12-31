@@ -25,6 +25,21 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - `src/core/playdate`: play dates over Bluetooth broadcasts of 27 bytes, company number 0xFFFF. Nobody connects. Tested with five pretend boards. `src/friends` shows it. `bt::shout` sends.
 - `src/sound`: tones for alerts, short recordings made by `tools/make_sounds.py` for the cat, through the DAC on pin 26. An alert always wins.
 
+## Talking
+
+- `firmware/words/*.txt` holds everything there is to read. `tools/make_words.py` checks it and makes `words.pak` and `words_data.h` (what is in the program for a missing card). `src/core/words` reads it a line at a time, `src/library` finds the file.
+- `talk.txt` is a tree of steps, run by `src/core/talk`. Wording for a child, a teenager and an adult. `test_words` walks every way through it.
+- Whoever says they aren't safe reaches a step marked `secret`: nothing of that talk may ever be written down, and it always ends with who can help. Never weaken that. Only say something is in the diary when it is.
+- The cat says before it starts that a grown-up can read the diary. The file never leaves the card: no download, no portal page that shows it, nothing on the air. It can be deleted on the board and in the portal.
+- Check phone numbers before changing them. Childline, Shout, Samaritans and the domestic abuse helpline were checked on 2026-12-31.
+- The order of quiz questions and of the groups in `words_data.h` is saved or counted on: only add to the ends.
+
+## Stages
+
+- `cast::kFitStage`: which stages wear an outfit. Kittens, young cats and legends have their own (1, 2, 8), and normal ones are drawn on the grown cat only (12), which a legend shows as well. `fitForStage` picks what is worn. `Pet::fit()` keeps the wish.
+- The den needs small cats, so the card also has the normal outfits in the older small sizes, for the moves used there.
+- `kIdle` has a bit for each stage that does it.
+
 ## Testing
 
 - `firmware/tools/host.sh` runs the real main loop, screens and card files on a computer with a script (`test/host/host.cpp` lists the commands), with address and undefined-behaviour checks. Use it after every change to a screen.
@@ -33,13 +48,13 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 ## Other
 
 - Memory is the tight spot: with WiFi and Bluetooth on, test 1 had 23 KB free and 4 KB at the lowest. `__wrap_esp_wifi_init` in `src/radio.cpp` holds WiFi to 14 buffers. Put big things on the heap for a moment, not in static memory.
-- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23, the care screen with buttons all around, 51 idle moments, hunger by stage, breaking things and no grown-ups mode 24, touching, requests, presents, characters, Talk, the quiz levels and the person's name 25, Angry and advice for each feeling 26.
+- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23, the care screen with buttons all around, 51 idle moments, hunger by stage, breaking things and no grown-ups mode 24, touching, requests, presents, characters, Talk, the quiz levels and the person's name 25, Angry and advice for each feeling 26, looks and outfits for each stage, talks, the diary and words on the card 27.
 - A tap or `enter()` can be newer than the `now` of the round. Compare as `int32_t(now - then)`, never as a plain unsigned difference: that closed every cat screen at once in build 19. The simulator's clock runs during a round to catch it.
 - `TrackerFound` shows a tag at its first message, one alert for all, gone after 40 seconds. `successor()` keeps a hunt on a tag that changed address. `freshScan()` empties the lists, never the detectors.
 - `src/core/motion`: a strong network that is gone within 25 seconds was passed at speed, six in a minute is a car. Its clock only runs while all channels are walked through (`radio::roaming`). `ride()` in `main.cpp` does the rest. Nobody may ever have to tap something in a car.
-- Normal updates are one firmware file. New art is saved up for one big card update (sentry9.pak), and the person is told clearly when the card needs something.
+- Normal updates are one firmware file. Build 27 replaced all card files. Anything new after that goes in one extra file with the next number, and the person is told clearly when the card needs something.
 - `src/packin`: card files from the portal, in pieces of 128 KB with the main loop in between. Tested against the real FatFs with `test/fat/packin_test.cpp` (needs `ff.c` of ESP-IDF 5.5).
-- A new card file has its own `kArt`. `player::test` skips files whose number differs, and `player::load` looks for places and props only in the first file. Both need a change when sentry9.pak is made, so that the old eight stay valid. Only ever add to the ends of the lists in `art.h`.
+- A new card file has its own `kArt`. `player::test` skips files whose number differs, and `player::load` looks for places and props only in the first file. Both need a change when an extra file is made, so that the ones before it stay valid. Only ever add to the ends of the lists in `art.h`.
 - `src/core/warmth`: the steps of a hunt, set from a film of a real board (Flipper Zero: -70 to -74 dBm at 2 feet, -46 to -52 beside it). Everything else gets a guessed offset for sending louder, in `App::startHunt`.
 - Tags speak every 2 seconds (AirTag, Samsung, Google), Tile about every 4, some up to 5. So `Warmth` keeps the last three messages for them and works by time, not by message. `loudness()` holds the guesses for each
   kind: better too low than too high, because `kTouch` lifts a louder one by itself once it is close. On the person's board a tag behind a wall was hunted down to about 2 feet (build 23). Other tags not checked yet.
@@ -50,12 +65,10 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - `src/fat.h`: FatFs with cut down buffers. Writing the card log took 9 KB for a moment before, very likely the 4 to 5 KB low points of test 1 and build 21. Never go back to `SD.h` or `esp_vfs_fat`. `test/fat/card_test.cpp` runs `card.cpp` against the real FatFs. `watchMemory` in `main.cpp` tells on the Board page what caused the lowest point.
 - `ui::Frame`: the cat's own screens. The picture shrinks to two thirds (`Stage::small`, three rows and pixels become two) and stands in the middle, with large buttons around it. `Around` is Care and Style, `Pick` the choosers. Words stand beside it, only what the cat says is on it. In the bath and at the doctor's the whole picture shows, without buttons.
 - The cat should be fun to pick up, never needy: `kPace` in `pet.cpp` holds hunger for each stage. It must keep guarding for well over a week alone, and a weekend must not make it ill.
-- `Feeling::Upset`: something broke (`kBreaks` in `yoru.cpp`, by number in the save, so add at the end). It still guards. There are no drawings of broken things yet, they belong in the animation update.
+- `Feeling::Upset`: something broke (`kBreaks` in `yoru.cpp`, by number in the save, so add at the end). It still guards. `Fx::BrokeGuitar` and on are drawn in the same order.
 - `Fights`: one fight scene for each kind of attack, until that has been quiet for 30 minutes. By kind, not by address, because floods make up a new address each time.
 - No grown-ups' code: nothing is locked here. Always guard is a plain choice under Settings, Guarding, and in the portal. `unlockAll` stays in the saved settings unused.
-- Children may treat the cat as a friend. It is kind, never makes anyone feel guilty for being away or ignoring a request (`kWish`), and points to people they trust when they feel sad or worried. What is chosen under Talk is never kept or sent.
-- `kMoods` in `yoru.cpp`: reaction and advice for each feeling. Sad, angry and worried always end with someone they trust.
-- Planned for sentry9.pak: the lines, jokes, tips, quiz and lessons as text on the card, read one at a time, with a small set in the program for a missing card.
+- Children may treat the cat as a friend. It is kind, never makes anyone feel guilty for being away or ignoring a request (`kWish`), and points to people they trust when they feel sad or worried. See Talking.
 - `Settings::v25.owner`: the person's name, for the cat's words only. Never in play dates, logs or on the air.
 - Touch: `poke` takes the spot from `within`, measured up from the feet because hats change the height. `Screen::Tap::rub` is a finger that keeps moving. Secrets at 7, 12, 18 and 25 pokes.
 - `src/core/quiz`: questions are saved by number, so never reorder them. The right answer is always first in the list. Check facts before adding one.

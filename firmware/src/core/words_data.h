@@ -58,7 +58,7 @@ static const char kText[] =
     "\077 Call 999.\000\004\001\377\001UK: Samaritans 116 123. Free, day and night."
     " In danger\077 Call 999.\000\007\020T\000Say again\000\007\031\377\377Done\000\000\001\006\000\007\001\012\001How do "
     "you feel, \001\077\000\007EV\000Good\000\0070W\000So-so\000\007$X\000Sad\000\0079Y\000Angry\000\007\035X\000Worrie"
-    "d\000\007\032M\000Not safe\000\000\001\001\000\007\005\003\001Yay, \001! Do a bit more of that tomorro"
+    "d\000\007\032M\000Not safe\000\000\001\001\000\007'\003\001Yay, \001! Do a bit more of that tomorro"
     "w.\000\007\031\377\377Done\000\000\001\001\000\007\006\377\001So-so days happen. A drink of water and "
     "a stretch can help.\000\007\031\377\377Done\000\000\001\002\000\007\002\001\001Thank you for telling m"
     "e. A chat with someone you trust helps.\000\007+\376\377Breathe\000\007\031\377\377Done"

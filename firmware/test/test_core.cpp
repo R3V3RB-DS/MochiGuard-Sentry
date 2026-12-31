@@ -1407,6 +1407,14 @@ static void testFun() {
   for (int i = 0; i < 40; i++) seen[c.move(i)]++;
   for (int n : seen) CHECK(n > 2);
   CHECK(c.length() == 1 && c.press(c.move(0)) == 2); c.more(); CHECK(c.press(c.move(0)) == 1 && c.press((c.move(1) + 1) % 4) == 0);
+  // Whatever was chosen, and whatever it grows into, the cat wears something that is drawn in its size.
+  for (int st = 0; st < Pet::kStages; st++) for (int f = 0; f < 256; f++) for (int t = 0; t < cast::kThemes; t++) {
+    const int w = fitForStage(f, st, t);
+    if (!fitsStage(w, st) || (f > 0 && w == 0)) CHECK(false);
+    if (f < cast::kFits && fitsStage(f, st) && w != f) CHECK(false);
+  }
+  CHECK(fitsStage(fitForStage(255, 0, 3), 0) && cast::kFitStage[fitForStage(255, 0, 3)] == 1 && cast::kFitStage[fitForStage(255, 3, 3)] == 8);
+  CHECK(!fitsStage(-1, 0) && !fitsStage(cast::kFits, 2) && !fitsStage(2, 0) && fitsStage(2, 2) && fitsStage(2, 3));
   for (int m = 0; m <= 12; m++) for (int h = -1; h < 24; h++) CHECK(seasonTheme(m, 15, h) >= 0 && seasonTheme(m, 15, h) < cast::kThemes);
   CHECK(!strcmp(cast::kTheme[seasonTheme(12, 31, 9)].name, "New Year") && !strcmp(cast::kTheme[seasonTheme(12, 24, 9)].name, "Christmas") && !strcmp(cast::kTheme[seasonTheme(7, 4, 12)].name, "Caribbean"));
   int d; CHECK(localMonth(1798675200, 0, d) == 12 && d == 31 && localMonth(1798675200, 1440, d) == 1 && d == 1 && !localMonth(0, 0, d));
@@ -1638,7 +1646,7 @@ static void walk(uint16_t from, Age age, bool diary) {
     for (uint32_t r = 0; r < 6; r++) {
       Talk t;
       CHECK(t.go(at, age, diary, "Fifteen letters", r * 1000003u)); CHECK(t.lines >= 1 && t.buttons >= 1);
-      for (int i = 0; i < t.lines; i++) CHECK(t.line[i].text[0] && strlen(t.line[i].text) < 83 && t.line[i].act <= uint8_t(cast::Act::Sneeze) && t.line[i].prop <= int(cast::Fx::OutGotchi));
+      for (int i = 0; i < t.lines; i++) CHECK(t.line[i].text[0] && strlen(t.line[i].text) < 83 && t.line[i].act <= uint8_t(cast::Act::Shrug) && t.line[i].prop <= int(cast::Fx::BrokeYarn));
       if (!diary) for (int i = 0; i < t.lines; i++) CHECK(!strstr(t.line[i].text, "in our diary") && !strstr(t.line[i].text, "in the diary"));
       for (int i = 0; i < t.buttons; i++) { CHECK(t.button[i].label[0]); if (t.button[i].next < Talk::FirstDeed) todo.push_back(t.button[i].next); }
     }

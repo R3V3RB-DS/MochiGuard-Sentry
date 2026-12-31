@@ -11,6 +11,7 @@
 
 #include "app.h"
 #include "core/art.h"
+#include "core/fun.h"
 #include "library.h"
 #include "core/names.h"
 #include "player.h"
@@ -454,7 +455,7 @@ static void getCat() {
   Json j;
   j.stream();
   j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
-   .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit()).num("theme", c.theme())
+   .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit() < cast::kFits && !fitsStage(c.fit(), c.stage()) ? 1 : c.fit()).num("theme", c.theme())
    .yes("always", c.always()).str("owner", app.settings.v25.owner).num("age", app.settings.v27.age).num("diary", app.settings.v27.diary).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("card", player::ready())
    .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
   for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
@@ -463,7 +464,7 @@ static void getCat() {
   j.close(']').list("coats");
   for (int i = 0; i < cast::kCoats; i++) { j.comma(); j.quoted(cast::kCoat[i].name); }
   j.close(']').list("fits");
-  for (int i = 1; i < cast::kFits; i++) { j.comma(); j.quoted(cast::kFit[i]); }
+  for (int i = 1; i < cast::kFits; i++) { j.comma(); j.quoted(fitsStage(i, c.stage()) ? cast::kFit[i] : ""); }  // an empty name: not for a cat of this size
   j.close(']').list("themes");
   for (int i = 0; i < cast::kThemes; i++) { j.comma(); j.quoted(cast::kTheme[i].name); }
   j.close(']').close('}');
@@ -477,7 +478,7 @@ static void postCat() {
   const char* text = "Saved";
   if (what == "name" && v >= 0 && v < kNameCount) { c.rename(v); text = "What a lovely name!"; }
   else if (what == "coat" && v >= 0 && v < cast::kCoats) { c.dress(v, c.fit()); text = "New fur!"; }
-  else if (what == "fit" && ((v > 0 && v < cast::kFits) || v == Pet::kAuto)) { c.dress(c.coat(), v); text = "Looking good!"; }
+  else if (what == "fit" && ((v > 0 && fitsStage(v, c.stage())) || v == Pet::kAuto)) { c.dress(c.coat(), v); text = "Looking good!"; }
   else if (what == "theme" && ((v >= 0 && v < cast::kThemes) || v == Pet::kAuto)) { c.decorate(v); yoru::paint(); text = "Nice place!"; }
   else if (what == "always") { c.setAlways(v); text = v ? "It guards whatever happens" : "It stops guarding when it is badly neglected"; }
   else if (what == "owner") { setOwner(server.arg("value")); store::saveSettings(app.settings); text = "I'll remember that!"; }

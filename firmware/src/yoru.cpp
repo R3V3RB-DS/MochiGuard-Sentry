@@ -65,15 +65,18 @@ static bool driving = false;
 static int carTheme() { for (int i = 0; i < cast::kThemes; i++) if (!strcmp(cast::kTheme[i].name, "Road trip")) return i; return 0; }
 static int placeNow() { return driving ? carTheme() : themeFor(pet.theme()); }
 static int fitFor(int f) {
-  if (f >= cast::kFits) { int hat = cast::kTheme[themeNow].hat; f = hat >= 0 ? hat : 1; }
+  f = fitForStage(f, pet.stage(), themeNow);
   return f > 1 && !player::hasFit(f) ? 1 : f;
 }
 static int fitNow() { return fitFor(scr == Scr::Fits ? (choice ? choice : Pet::kAuto) : pet.fit()); }
 
+int wears() { return fitFor(pet.fit()); }
+
 static Look looks;
 static void put(const Look& l) {
   looks = l;
-  const bool legend = pet.stage() == 3;   // the grown cat, with galaxy tails and a glow of its own behind it
+  const bool legend = pet.stage() == 3;   // it has galaxy tails, and a glow of its own behind it
+  // The props are drawn in three sizes. What a legend has in common with a grown cat is the same picture, see cast::cat.
   int stage = std::min(2, pet.stage()), fit = cast::bare(l.act) ? 0 : fitNow(), coat = coatNow();
   auto part = [](uint32_t id, int coatOf = 0, int dx = 0, bool once = false, int dy = 0) { player::Part p; p.id = id; p.coat = coatOf; p.dx = dx; p.once = once; p.dy = dy; return p; };
   const bool meal = l.front >= int(Fx::FoodFish) && l.front <= int(Fx::FoodDonut);  // the bottom of the picture is cut off on a sideways screen
@@ -81,8 +84,8 @@ static void put(const Look& l) {
   player::set(player::Over, part(l.place ? l.over >= 0 ? fxId(l.over, stage) : 0 : l.over >= 0 ? fxId(l.over, stage) : cast::kTheme[themeNow].over ? cast::over(themeNow) : 0, 0, 0));
   bool still = l.act == Act::Bath || l.act == Act::Jab || l.act == Act::Sleep;
   player::set(player::Back, part(legend && !still ? cast::fx(Fx::Legend, stage) : 0, 0, l.dx));
-  player::set(player::Cat, part(cast::cat(fit, stage, l.act), coat, l.dx, l.once));
-  player::set(player::Front, part(fxId(l.front, stage), 0, l.front >= int(Fx::FoeBug) ? 0 : l.dx, false, meal ? stage ? -4 : -14 : 0));
+  player::set(player::Cat, part(cast::cat(fit, pet.stage(), l.act), coat, l.dx, l.once));
+  player::set(player::Front, part(fxId(l.front, stage), 0, l.front >= int(Fx::FoeBug) ? 0 : l.dx, false, l.front >= int(Fx::BrokeGuitar) ? -8 : meal ? stage ? -4 : -14 : 0));
   player::set(player::Sign, part(fxId(l.sign, stage), 0, l.signDx, false, l.signDy));
 }
 
@@ -200,6 +203,9 @@ static constexpr Breaks kBreaks[] = {
 static constexpr int kBreakables = sizeof(kBreaks) / sizeof(kBreaks[0]);
 static const char* brokenThing() { return kBreaks[pet.broken() < kBreakables ? pet.broken() : 0].thing; }
 
+static int brokenFx(int i) { return int(Fx::BrokeGuitar) + (i < kBreakables ? i : 0); }  // drawn in the same order
+static_assert(int(Fx::BrokeYarn) - int(Fx::BrokeGuitar) + 1 == kBreakables);
+
 static void startWaiting() {
   if (!queued || busy()) return;
   Waiting w = queue_[0];
@@ -209,9 +215,10 @@ static void startWaiting() {
   switch (w.kind) {
     case QGrew: {
       snprintf(headText, sizeof(headText), "%s grew up!", pet.name());
-      snprintf(lineText, sizeof(lineText), "Now a %s", w.a == 1 ? "young cat" : w.a == 2 ? "grown cat with cat's eyes" : "legendary cat");
-      Beat& a = add(Act::Look, 1800, cast::set(cast::Set::BurstGold), int(Fx::Sparkle)); a.head = "Something is happening"; a.hue = 0xF2AE45u; a.tune = sound::Tune::Happy;
+      snprintf(lineText, sizeof(lineText), "Now a %s", w.a == 1 ? "young cat" : w.a == 2 ? "grown cat with cat's eyes" : "legend, with golden gear");
+      Beat& a = add(Act::Spin, 2400, cast::set(cast::Set::BurstGold), int(Fx::Sparkle)); a.head = "Something is happening"; a.hue = 0xF2AE45u; a.tune = sound::Tune::Happy;
       Beat& b = add(Act::Cheer, 4500, cast::set(cast::Set::BurstGold), int(Fx::Confetti)); b.head = headText; b.line = lineText; b.hue = 0xF2AE45u; b.tune = sound::Tune::Win;
+      Beat& c = add(Act::Flip, 3000, cast::set(cast::Set::BurstGold), int(Fx::Stars)); c.head = "New outfits!"; c.line = w.a == 2 ? "All of them. Look under Style" : "My own ones. Look under Style"; c.hue = 0xF2AE45u;
       break;
     }
     case QLevel: {
@@ -236,7 +243,7 @@ static void startWaiting() {
       snprintf(lineText, sizeof(lineText), "%s fights it off", pet.name()); b.line = lineText;
       Beat& s = add(Act::Fight, 1600, arena, int(cast::foe(w.a))); s.look.dx = -50; s.look.sign = int8_t(Fx::Slashes); s.look.signDx = 34; s.head = b.head; s.line = lineText; s.hue = b.hue; s.tune = sound::Tune::Hiss;
       Beat& c = add(Act::Dizzy, 2200, arena, int(cast::beaten(w.a)), -1); c.look.dx = -50; c.head = "Got it!"; c.hue = 0xF2AE45u;
-      Beat& d = add(Act::Cheer, 2400, arena, int(Fx::Confetti)); d.head = "Still standing"; d.line = w.b ? "New in my list of foes!" : "Let me rest a bit after this"; d.hue = 0x3DD68Cu; d.tune = sound::Tune::Win;
+      Beat& d = add(Act::Kungfu, 2600, arena, int(Fx::Confetti)); d.head = "Still standing"; d.line = w.b ? "New in my list of foes!" : "Let me rest a bit after this"; d.hue = 0x3DD68Cu; d.tune = sound::Tune::Win;
       break;
     }
     case QFound: {
@@ -251,8 +258,8 @@ static void startWaiting() {
     case QBroke: {
       auto& k = kBreaks[w.a];
       add(k.act, 1600, 0, int(k.with));
-      Beat& b = add(Act::Alert, 1900, 0, int(Fx::Puffs), int(Fx::SignBang)); b.head = k.head; b.line = k.line; b.hue = 0xE8A33Du; b.tune = sound::Tune::Hiss;
-      Beat& c = add(Act::Angry, 3200, 0, int(Fx::Puffs)); c.head = k.line; c.line = "Play with me to cheer me up"; c.hue = 0xE8A33Du;
+      Beat& b = add(Act::Scared, 2200, 0, brokenFx(w.a), int(Fx::SignBang)); b.head = k.head; b.line = k.line; b.hue = 0xE8A33Du; b.tune = sound::Tune::Hiss;
+      Beat& c = add(Act::Cry, 3200, 0, brokenFx(w.a)); c.head = k.line; c.line = "Play with me to cheer me up"; c.hue = 0xE8A33Du;
       break;
     }
     case QWarn: { Beat& b = add(Act::Sad, 5000, 0, int(Fx::Sweat)); b.head = "Don't forget me!"; b.line = "Soon I'll stop guarding"; b.hue = 0xE8A33Du; b.tune = sound::Tune::Meow; break; }
@@ -268,24 +275,49 @@ static void startWaiting() {
 
 // ---- what it does by itself, and what it says ----
 
-struct Idle { Act act; int8_t front; uint8_t on; };  // on: something is going on
+struct Idle { Act act; int8_t front; uint8_t on; };  // on: something is going on. Which stages do it, a bit each: 1 kitten, 2 young, 4 grown, 8 legendary
 static constexpr Idle kIdle[] = {
-  {Act::Look, -1, 1}, {Act::Groom, -1, 1}, {Act::Yawn, -1, 1}, {Act::Happy, int8_t(Fx::Hearts), 1}, {Act::Dance, int8_t(Fx::Notes), 1},
-  {Act::Idle, int8_t(Fx::Butterfly), 1}, {Act::Sneeze, -1, 1}, {Act::Look, int8_t(Fx::Magnify), 1}, {Act::Scan, int8_t(Fx::Waves), 1},
-  {Act::Idle, int8_t(Fx::Laptop), 1}, {Act::Idle, int8_t(Fx::Book), 1}, {Act::Idle, int8_t(Fx::Gamepad), 1}, {Act::Idle, int8_t(Fx::Guitar), 1},
-  {Act::Idle, int8_t(Fx::Dumbbell), 1}, {Act::Idle, int8_t(Fx::Camera), 1}, {Act::Idle, int8_t(Fx::Balloon), 1}, {Act::Look, int8_t(Fx::Cupfall), 1},
-  {Act::Idle, int8_t(Fx::Box), 1}, {Act::Idle, int8_t(Fx::Umbrella), 1}, {Act::Idle, int8_t(Fx::Stars), 1}, {Act::Hunt, -1, 1}, {Act::Wave, -1, 1},
-  {Act::Idle, int8_t(Fx::Gem), 1}, {Act::Cheer, -1, 1}, {Act::Play, int8_t(Fx::ToyYarn), 1}, {Act::Play, int8_t(Fx::ToyBall), 1},
-  {Act::Play, int8_t(Fx::ToyMouse), 1}, {Act::Play, int8_t(Fx::ToyStar), 1}, {Act::Play, int8_t(Fx::ToyFishy), 1},
-  {Act::Eat, int8_t(Fx::FoodFish), 1}, {Act::Eat, int8_t(Fx::FoodRamen), 1}, {Act::Eat, int8_t(Fx::FoodSushi), 1},
-  {Act::Eat, int8_t(Fx::FoodMilk), 1}, {Act::Eat, int8_t(Fx::FoodBoba), 1}, {Act::Eat, int8_t(Fx::FoodPizza), 1},
-  {Act::Eat, int8_t(Fx::FoodDonut), 1}, {Act::Eat, int8_t(Fx::FoodMelon), 1}, {Act::Hunt, int8_t(Fx::Butterfly), 1},
-  {Act::Hunt, int8_t(Fx::ToyMouse), 1}, {Act::Look, int8_t(Fx::Coinflip), 1}, {Act::Look, int8_t(Fx::Qmarks), 1}, {Act::Alert, int8_t(Fx::Bangs), 1},
-  {Act::Happy, int8_t(Fx::Sparkle), 1}, {Act::Cheer, int8_t(Fx::Confetti), 1}, {Act::Dance, int8_t(Fx::Stars), 1},
-  {Act::Dance, int8_t(Fx::Confetti), 1}, {Act::Groom, int8_t(Fx::Sparkle), 1}, {Act::Look, int8_t(Fx::Gem), 1}, {Act::Wave, int8_t(Fx::Hearts), 1},
-  {Act::Dizzy, int8_t(Fx::Dizzystars), 1}, {Act::Scan, int8_t(Fx::Magnify), 1}};
-static uint64_t seen = 0;         // which of them it did already: every one comes by before any comes back
-static_assert(sizeof(kIdle) / sizeof(kIdle[0]) < 64);
+  {Act::Look, -1, 15}, {Act::Groom, -1, 15}, {Act::Yawn, -1, 15}, {Act::Happy, int8_t(Fx::Hearts), 15}, {Act::Dance, int8_t(Fx::Notes), 15},
+  {Act::Idle, int8_t(Fx::Butterfly), 15}, {Act::Sneeze, -1, 15}, {Act::Look, int8_t(Fx::Magnify), 15}, {Act::Scan, int8_t(Fx::Waves), 15},
+  {Act::Idle, int8_t(Fx::Laptop), 14}, {Act::Idle, int8_t(Fx::Book), 15}, {Act::Idle, int8_t(Fx::Gamepad), 15}, {Act::Idle, int8_t(Fx::Guitar), 14},
+  {Act::Idle, int8_t(Fx::Dumbbell), 14}, {Act::Idle, int8_t(Fx::Camera), 14}, {Act::Idle, int8_t(Fx::Balloon), 15}, {Act::Look, int8_t(Fx::Cupfall), 15},
+  {Act::Idle, int8_t(Fx::Box), 15}, {Act::Idle, int8_t(Fx::Umbrella), 15}, {Act::Idle, int8_t(Fx::Stars), 15}, {Act::Hunt, -1, 15}, {Act::Wave, -1, 15},
+  {Act::Idle, int8_t(Fx::Gem), 15}, {Act::Cheer, -1, 15}, {Act::Play, int8_t(Fx::ToyYarn), 15}, {Act::Play, int8_t(Fx::ToyBall), 15},
+  {Act::Play, int8_t(Fx::ToyMouse), 15}, {Act::Play, int8_t(Fx::ToyStar), 15}, {Act::Play, int8_t(Fx::ToyFishy), 15},
+  {Act::Eat, int8_t(Fx::FoodFish), 15}, {Act::Eat, int8_t(Fx::FoodRamen), 15}, {Act::Eat, int8_t(Fx::FoodSushi), 15},
+  {Act::Eat, int8_t(Fx::FoodMilk), 15}, {Act::Eat, int8_t(Fx::FoodBoba), 15}, {Act::Eat, int8_t(Fx::FoodPizza), 15},
+  {Act::Eat, int8_t(Fx::FoodDonut), 15}, {Act::Eat, int8_t(Fx::FoodMelon), 15}, {Act::Hunt, int8_t(Fx::Butterfly), 15},
+  {Act::Hunt, int8_t(Fx::ToyMouse), 15}, {Act::Look, int8_t(Fx::Coinflip), 15}, {Act::Look, int8_t(Fx::Qmarks), 15}, {Act::Alert, int8_t(Fx::Bangs), 15},
+  {Act::Happy, int8_t(Fx::Sparkle), 15}, {Act::Cheer, int8_t(Fx::Confetti), 15}, {Act::Dance, int8_t(Fx::Stars), 15},
+  {Act::Dance, int8_t(Fx::Confetti), 15}, {Act::Groom, int8_t(Fx::Sparkle), 15}, {Act::Look, int8_t(Fx::Gem), 15}, {Act::Wave, int8_t(Fx::Hearts), 15},
+  {Act::Dizzy, int8_t(Fx::Dizzystars), 15}, {Act::Scan, int8_t(Fx::Magnify), 15},
+  // for everyone
+  {Act::Stretch, -1, 15}, {Act::Roll, -1, 15}, {Act::Peek, -1, 15}, {Act::Knead, int8_t(Fx::Hearts), 15}, {Act::Blep, -1, 15}, {Act::Shake, -1, 15},
+  {Act::Spin, int8_t(Fx::Sparkle), 15}, {Act::Jump, -1, 15}, {Act::Clap, -1, 15}, {Act::Laugh, -1, 15}, {Act::Shy, -1, 15}, {Act::Love, int8_t(Fx::Hearts), 15},
+  {Act::Think, -1, 15}, {Act::Idea, -1, 15}, {Act::Snooze, int8_t(Fx::Zzz), 15}, {Act::Bubble, -1, 15}, {Act::Sniff, -1, 15}, {Act::Point, int8_t(Fx::Butterfly), 15}, {Act::Pounce, int8_t(Fx::ToyMouse), 15},
+  // a baby kitten is all legs, and falls over them
+  {Act::Tumble, -1, 1}, {Act::Tumble, int8_t(Fx::Dizzystars), 1}, {Act::Tumble, int8_t(Fx::ToyBall), 1}, {Act::Chase, -1, 3}, {Act::Chase, int8_t(Fx::Dizzystars), 1}, {Act::Zoom, -1, 3}, {Act::Hiccup, -1, 1},
+  {Act::Pounce, int8_t(Fx::ToyBall), 1}, {Act::Pounce, int8_t(Fx::Butterfly), 1}, {Act::Pounce, int8_t(Fx::ToyYarn), 1}, {Act::Roll, int8_t(Fx::ToyYarn), 3}, {Act::Peek, int8_t(Fx::Box), 1}, {Act::Scared, int8_t(Fx::Butterfly), 1},
+  {Act::Jump, int8_t(Fx::Butterfly), 1}, {Act::Sniff, int8_t(Fx::Cupfall), 1}, {Act::Knead, -1, 1}, {Act::Snooze, -1, 1}, {Act::Blep, int8_t(Fx::FoodMilk), 1}, {Act::Hiccup, int8_t(Fx::FoodMilk), 1},
+  {Act::Shy, int8_t(Fx::Hearts), 1}, {Act::Stretch, int8_t(Fx::Zzz), 1}, {Act::Clap, int8_t(Fx::Stars), 1}, {Act::Laugh, int8_t(Fx::Balloon), 1},
+  // a young cat shows off
+  {Act::Skate, -1, 14}, {Act::Rock, int8_t(Fx::Notes), 14}, {Act::Flip, -1, 14}, {Act::Shrug, -1, 14}, {Act::Facepalm, -1, 14}, {Act::Pushup, -1, 14}, {Act::Juggle, -1, 14}, {Act::Sneak, -1, 14}, {Act::Skate, int8_t(Fx::Stars), 2}, {Act::Think, int8_t(Fx::Book), 2},
+  // a grown one is a guard
+  {Act::Kungfu, -1, 12}, {Act::Salute, -1, 12}, {Act::Bow, -1, 12}, {Act::Magic, -1, 12}, {Act::Sneak, int8_t(Fx::Magnify), 12}, {Act::Kungfu, int8_t(Fx::Stars), 12},
+  // and a legend does what nobody else can
+  {Act::Float, -1, 8}, {Act::Float, int8_t(Fx::Stars), 8}, {Act::Magic, int8_t(Fx::Sparkle), 8}, {Act::Spin, int8_t(Fx::Confetti), 8}, {Act::Bow, int8_t(Fx::Confetti), 8}};
+static constexpr int kIdles = sizeof(kIdle) / sizeof(kIdle[0]);
+static uint32_t seen[(kIdles + 31) / 32];  // which of them it did already: every one comes by before any comes back
+static const Idle& nextIdle(int stage) {
+  for (;;) {
+    for (int k = int(rnd(kIdles)), i = 0; i < kIdles; i++, k = (k + 1) % kIdles) {
+      if (seen[k / 32] >> k % 32 & 1 || !(kIdle[k].on >> stage & 1)) continue;
+      seen[k / 32] |= uint32_t(1) << k % 32;
+      return kIdle[k];
+    }
+    memset(seen, 0, sizeof(seen));
+  }
+}
 static Idle doing = {Act::Idle, -1, 0};
 static uint32_t breakAt = 0;      // from then on, the next thing it plays with that can break does
 static uint32_t doneAt = 0, talkAt = 20000;
@@ -297,7 +329,7 @@ static const char* any(Lines g) {
   if (n) mc::words::get(g, int(rnd(uint32_t(n))), t, sizeof(t)); else t[0] = 0;
   return t;
 }
-template <size_t N> static const char* any(const char* const (&l)[N]) { return l[rnd(N)]; }
+template <typename T, size_t N> static T any(const T (&l)[N]) { return l[rnd(N)]; }
 
 static void chat() {
   static char t[80];
@@ -348,7 +380,11 @@ static constexpr Wish kWish[] = {
   {Act::Hunt, int8_t(Fx::Butterfly), "Shh. Help me catch it? Tap!", Act::Look, int8_t(Fx::Butterfly), "It got away. It's pretty, though."},
   {Act::Yawn, -1, "Wake me up a bit? Tap me!", Act::Cheer, -1, "I'm awake! I'm awake!"},
   {Act::Idle, int8_t(Fx::Dumbbell), "Count with me? Tap me!", Act::Cheer, int8_t(Fx::Dumbbell), "Ninety nine... one hundred!"},
-  {Act::Happy, -1, "Tell me I'm fluffy? Tap me!", Act::Happy, int8_t(Fx::Hearts), "I knew it."}};
+  {Act::Happy, -1, "Tell me I'm fluffy? Tap me!", Act::Happy, int8_t(Fx::Hearts), "I knew it."},
+  {Act::Juggle, -1, "How many can I juggle? Tap me!", Act::Laugh, -1, "Three! Don't ask for four."}, {Act::Magic, -1, "Want to see a trick? Tap me!", Act::Magic, int8_t(Fx::Stars), "Ta-da! No questions, please."},
+  {Act::Shy, -1, "Can I tell you a secret? Tap me!", Act::Love, int8_t(Fx::Hearts), "You're my favourite."}, {Act::Think, -1, "What's one and one? Tap me!", Act::Idea, -1, "Two! Two cats is best."},
+  {Act::Peek, -1, "Where am I? Tap me!", Act::Jump, int8_t(Fx::Stars), "Here I am! Did I scare you?"}, {Act::Rock, int8_t(Fx::Notes), "Sing with me? Tap me!", Act::Rock, int8_t(Fx::Confetti), "Thank you! We're on tour!"},
+  {Act::Salute, -1, "Sentry reporting! Tap me!", Act::Salute, int8_t(Fx::Stars), "All clear, captain!"}};
 static constexpr int kWishes = sizeof(kWish) / sizeof(kWish[0]);
 static int wish = -1, lastWish = -1;
 enum class From : uint8_t { Start, Feel, About };  // where a talk begins
@@ -433,7 +469,7 @@ static Look idleLook(uint32_t now) {
     case Feeling::Asleep: l.act = Act::Sleep; l.front = int8_t(Fx::Zzz); return l;
     case Feeling::Ill: l.act = Act::Poorly; return l;
     case Feeling::Cross: l.act = turn ? Act::Angry : Act::Sulk; return l;
-    case Feeling::Upset: l.act = turn ? Act::Sad : Act::Angry; return l;
+    case Feeling::Upset: l.act = turn ? Act::Cry : now / 9000 % 3 == 1 ? Act::Sad : Act::Angry; l.front = int8_t(brokenFx(pet.broken())); return l;
     case Feeling::Dirty: l.act = Act::Dirty; return l;
     case Feeling::Tired: l.act = turn ? Act::Yawn : Act::Tired; return l;
     case Feeling::Hungry: case Feeling::Lonely: if (turn || pet.percent(f == Feeling::Hungry ? Need::Food : Need::Happy) < 20) { l.act = Act::Sad; return l; } break;
@@ -454,12 +490,7 @@ static Look idleLook(uint32_t now) {
     }
     if (doing.on) { doing = {Act::Idle, -1, 0}; doneAt = (now + 3000 + rnd(4000)) | 1; }
     else {
-      constexpr int n = sizeof(kIdle) / sizeof(kIdle[0]);
-      if (seen == (uint64_t(1) << n) - 1) seen = 0;
-      int k = int(rnd(n));
-      while (seen >> k & 1) k = (k + 1) % n;
-      seen |= uint64_t(1) << k;
-      doing = kIdle[k];
+      doing = nextIdle(pet.stage());
       doneAt = (now + 5000 + rnd(5000)) | 1;
       if (doing.act == Act::Happy) voice(sound::Tune::Purr); else if (doing.act == Act::Hunt) voice(sound::Tune::Meow);
     }
@@ -540,12 +571,12 @@ static void present() {
 enum Spot : uint8_t { Ears, Nose, Tummy, Tail, Paws };
 struct Touched { Act act; int8_t front, sign; const char* say; sound::Tune tune; };
 static constexpr int8_t kNo = -1;
-static constexpr Touched kTouched[][3] = {
-  {{Act::Happy, kNo, int8_t(Fx::SignHeart), "Behind the ears. Yes. There.", sound::Tune::Purr}, {Act::Look, int8_t(Fx::Waves), kNo, "Careful! That's my antenna.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "Now I have to comb it again.", sound::Tune::Meow}},
-  {{Act::Sneeze, kNo, kNo, "Ah... ah... choo!", sound::Tune::Meow}, {Act::Alert, kNo, kNo, "Boop! You got me.", sound::Tune::Tick}, {Act::Look, int8_t(Fx::Qmarks), kNo, "Is there something on my nose?", sound::Tune::Meow}},
-  {{Act::Happy, int8_t(Fx::Hearts), kNo, "Hee hee! That tickles!", sound::Tune::Happy}, {Act::Cheer, kNo, kNo, "Not the tummy! Okay, the tummy.", sound::Tune::Happy}, {Act::Happy, kNo, int8_t(Fx::SignHeart), "Purrrrr.", sound::Tune::Purr}},
-  {{Act::Angry, kNo, kNo, "Hey! The tail is not a toy.", sound::Tune::Hiss}, {Act::Alert, int8_t(Fx::Bangs), kNo, "Eek! Who's there?", sound::Tune::Meow}, {Act::Dance, kNo, kNo, "Swish! Can't catch it.", sound::Tune::Meow}},
-  {{Act::Wave, int8_t(Fx::Stars), kNo, "High five!", sound::Tune::Happy}, {Act::Wave, kNo, kNo, "Pleased to meet you.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "I just washed those!", sound::Tune::Meow}}};
+static constexpr Touched kTouched[][5] = {
+  {{Act::Happy, kNo, int8_t(Fx::SignHeart), "Behind the ears. Yes. There.", sound::Tune::Purr}, {Act::Look, int8_t(Fx::Waves), kNo, "Careful! That's my antenna.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "Now I have to comb it again.", sound::Tune::Meow}, {Act::Shake, kNo, kNo, "Brrr! Ear wiggle!", sound::Tune::Meow}, {Act::Love, int8_t(Fx::Hearts), kNo, "I love ear scratches.", sound::Tune::Purr}},
+  {{Act::Sneeze, kNo, kNo, "Ah... ah... choo!", sound::Tune::Meow}, {Act::Alert, kNo, kNo, "Boop! You got me.", sound::Tune::Tick}, {Act::Look, int8_t(Fx::Qmarks), kNo, "Is there something on my nose?", sound::Tune::Meow}, {Act::Blep, kNo, kNo, "Blep.", sound::Tune::Meow}, {Act::Shy, kNo, kNo, "Oh! Hello. You're very close.", sound::Tune::Meow}},
+  {{Act::Happy, int8_t(Fx::Hearts), kNo, "Hee hee! That tickles!", sound::Tune::Happy}, {Act::Cheer, kNo, kNo, "Not the tummy! Okay, the tummy.", sound::Tune::Happy}, {Act::Happy, kNo, int8_t(Fx::SignHeart), "Purrrrr.", sound::Tune::Purr}, {Act::Laugh, kNo, kNo, "Ha ha! Stop! Ha ha! Don't stop!", sound::Tune::Happy}, {Act::Roll, kNo, kNo, "Tummy time!", sound::Tune::Purr}},
+  {{Act::Angry, kNo, kNo, "Hey! The tail is not a toy.", sound::Tune::Hiss}, {Act::Alert, int8_t(Fx::Bangs), kNo, "Eek! Who's there?", sound::Tune::Meow}, {Act::Dance, kNo, kNo, "Swish! Can't catch it.", sound::Tune::Meow}, {Act::Chase, kNo, kNo, "I nearly had it!", sound::Tune::Meow}, {Act::Jump, int8_t(Fx::Bangs), kNo, "Whoa! Warn me first!", sound::Tune::Meow}},
+  {{Act::Wave, int8_t(Fx::Stars), kNo, "High five!", sound::Tune::Happy}, {Act::Wave, kNo, kNo, "Pleased to meet you.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "I just washed those!", sound::Tune::Meow}, {Act::Knead, int8_t(Fx::Hearts), kNo, "Making biscuits. Want one?", sound::Tune::Purr}, {Act::Clap, kNo, kNo, "Clap, clap, clap!", sound::Tune::Happy}}};
 struct Secret { int8_t at; Touched t; };
 static constexpr Secret kSecret[] = {  // for those who keep going
   {7, {Act::Dizzy, int8_t(Fx::Dizzystars), kNo, "Whoa. Everything is spinning.", sound::Tune::Lose}}, {12, {Act::Dance, int8_t(Fx::Notes), kNo, "You found my dance button!", sound::Tune::Happy}},
@@ -580,7 +611,7 @@ static void poke(int x, int y) {
   const Spot s = rx > 50 && ry < 45 ? Tail : ry < 10 ? Paws : ry < 28 ? Tummy : ry < 52 && abs(rx) < 30 ? Nose : Ears;
   static uint8_t turn[5];
   react(kTouched[s][turn[s]]);
-  turn[s] = uint8_t((turn[s] + 1) % 3);
+  turn[s] = uint8_t((turn[s] + 1) % 5);
 }
 void rub(int x, int y) {
   if (scr != Scr::Care || !onCat(x, y) || (busy() && !poking)) return;
@@ -636,7 +667,7 @@ static int foeNow = 0;
 static void finish(bool won, const char* text) {
   pet.result(won);
   clearShow();
-  Beat& b = add(won ? Act::Cheer : Act::Sad, 3400, won ? cast::set(cast::Set::BurstGold) : 0, won ? int(Fx::Confetti) : -1);
+  Beat& b = add(won ? any((const Act[]){Act::Cheer, Act::Jump, Act::Flip}) : any((const Act[]){Act::Sad, Act::Facepalm, Act::Shrug}), 3400, won ? cast::set(cast::Set::BurstGold) : 0, won ? int(Fx::Confetti) : -1);
   b.head = won ? "You won!" : "Good try!"; b.line = text; b.hue = won ? 0xF2AE45u : 0x5AB4FFu; b.tune = won ? sound::Tune::Win : sound::Tune::Lose;
   play();
 }
@@ -726,9 +757,9 @@ static void follow(uint16_t next) {
       const char* f[2];
       const int n = mc::words::count(Lines::Joke);
       if (!n || !mc::words::fields(Lines::Joke, int(at++ % uint32_t(n)), b, sizeof(b), f, 2)) { topics(); return; }
-      own(f[0], Act::Look, int(Fx::Qmarks));
+      own(f[0], Act::Think, -1);
       Talk::Line& l = chatting.line[chatting.lines++];
-      snprintf(l.text, sizeof(l.text), "%s", f[1]); l.act = uint8_t(Act::Cheer); l.prop = int8_t(Fx::Stars);
+      snprintf(l.text, sizeof(l.text), "%s", f[1]); l.act = uint8_t(Act::Laugh); l.prop = -1;
       reply(Icon::Smile, "Another", Talk::Joke); reply(Icon::Back, "Back", NextStart);
       return;
     }
@@ -738,7 +769,7 @@ static void follow(uint16_t next) {
       char b[84];
       const int i = int((at += 7) % uint32_t(std::max(1, n + grown)));
       mc::words::get(i < n ? Lines::Tip : Lines::AdultTip, i < n ? i : i - n, b, sizeof(b));
-      own(b, Act::Look, int(Fx::Magnify));
+      own(b, Act::Idea, -1);
       reply(Icon::Shield, "Another", NextTip); reply(Icon::Back, "Back", NextStart);
       return;
     }
@@ -824,6 +855,9 @@ static int options() {
   }
 }
 static int fitAt(int i) { return i; }
+static bool wearable(int i) { return i <= 1 || (fitsStage(i, pet.stage()) && player::hasFit(i)); }  // its own size, and on the card
+// Where the outfit on show stands among those it can wear.
+static int wardrobe(int upTo) { int n = 0; for (int i = 0; i <= upTo && i < cast::kFits; i++) n += wearable(i); return n; }
 
 void enter(Scr s) {
   if (training >= 0 && s != Scr::Train) training = -1;
@@ -837,7 +871,7 @@ void enter(Scr s) {
   clearShow();
   choice = 0;
   if (s == Scr::Cats) choice = pet.coat();
-  if (s == Scr::Fits) choice = pet.fit() < cast::kFits ? pet.fit() : 0;
+  if (s == Scr::Fits) choice = pet.fit() < cast::kFits && wearable(pet.fit()) ? pet.fit() : 0;
   if (s == Scr::Themes) choice = pet.theme() < cast::kThemes ? pet.theme() + 1 : 0;
   if (s == Scr::Names) choice = pet.nameIndex();
   if (s == Scr::Food && pet.tasted(pet.favourite())) choice = pet.favourite();
@@ -935,7 +969,7 @@ static bool within(int x, int y, int& rx, int& ry) {
   x -= px; y -= py - crop;
   if (small) x = x * 3 / 2, y = y * 3 / 2;
   const int mid = l + w / 2, half = std::min(w / 2, 62) + 3;  // a clip can be wider than the cat, for a swinging tail
-  rx = (x - mid) * 100 / half; static constexpr int kTall[] = {100, 135, 165, 165}; ry = (t + h - y) * 100 / kTall[pet.stage() & 3];
+  rx = (x - mid) * 100 / half; static constexpr int kTall[] = {130, 160, 165, 180}; ry = (t + h - y) * 100 / kTall[pet.stage() & 3];
   return x >= mid - half && x < mid + half && y >= t - 4 && y < t + h + 6;
 }
 bool onCat(int x, int y) { int rx = 0, ry = 0; return within(x, y, rx, ry); }
@@ -992,7 +1026,7 @@ bool tap(int x, int y) {
       if (scr == Scr::Dex) hit++;
       if (!hit) { bool first = scr == Scr::Names && !pet.named(); use(); if (first) scr = Scr::Home, knobsStale = true; break; }
       int n = options();
-      auto there = [&](int i) { return scr != Scr::Fits || i <= 1 || player::hasFit(i); };  // only what is on the card
+      auto there = [&](int i) { return scr != Scr::Fits || wearable(i); };
       for (int k = 0; k < n; k++) { choice = hit == 1 ? (choice + 1) % n : hit == 2 ? (choice + n - 1) % n : int(rnd(uint32_t(n))); if (there(choice)) break; }
       if (scr == Scr::Themes) { paint(); knobsStale = true; }
       break;
@@ -1065,7 +1099,7 @@ static void compose(uint32_t now) {
       break;
     }
     case Scr::Cats: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", cast::kCoat[choice].name); snprintf(w.line, sizeof(w.line), "%s, %d of %d", cast::kCoat[choice].about, choice + 1, cast::kCoats); break;
-    case Scr::Fits: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? cast::kFit[fitAt(choice)] : "Match the theme"); snprintf(w.line, sizeof(w.line), "%d of %d", choice + 1, options()); break;
+    case Scr::Fits: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? cast::kFit[fitAt(choice)] : "Match the theme"); snprintf(w.line, sizeof(w.line), "%d of %d", wardrobe(choice), wardrobe(cast::kFits)); break;
     case Scr::Themes: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? cast::kTheme[choice - 1].name : "The season's own"); snprintf(w.line, sizeof(w.line), "%d of %d", choice + 1, options()); break;
     case Scr::Names: l.act = Act::Wave; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", kNames[choice]); snprintf(w.line, sizeof(w.line), pet.named() ? "%d of %d" : "What is my name? %d of %d", choice + 1, kNameCount); break;
     case Scr::Train:

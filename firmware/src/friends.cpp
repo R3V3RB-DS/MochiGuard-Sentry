@@ -67,7 +67,7 @@ bool heard(const bt::Seen& s, uint32_t now) {
 
 void enter() {
   const Pet& c = yoru::pet;
-  date.setMe(c.id(), uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(c.fit()), uint8_t(c.stage()));
+  date.setMe(c.id(), uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(yoru::wears()), uint8_t(c.stage()));
   if (!date.isOpen()) date.open(millis());
   menu = Menu::Den;
   bt::focus(true);
@@ -100,7 +100,7 @@ static int nearness(int rssi) { return std::max(2, std::min(100, (rssi + 95) * 1
 void tick(uint32_t now) {
   const auto& set = app.settings;
   bool shows = app.btOk && set.setupDone && !set.v18.hidden && !yoru::pet.fresh();
-  if (!date.me().id || !date.isOpen()) { const Pet& c = yoru::pet; date.setMe(c.id(), uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(c.fit()), uint8_t(c.stage())); }
+  if (!date.me().id || !date.isOpen()) { const Pet& c = yoru::pet; date.setMe(c.id(), uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(yoru::wears()), uint8_t(c.stage())); }
   static uint32_t next = 0;
   if (int32_t(now - next) < 0) return;
   next = now + 100;
@@ -290,12 +290,14 @@ static player::Part catPart(uint8_t coat, uint8_t fit, uint8_t stage, Act a, int
   player::Part p;
   int f = fit;
   if (cast::bare(a)) f = 0; else if (f < 1 || f >= cast::kFits || !player::hasFit(f)) f = 1;
-  p.id = cast::cat(f, std::min(2, stage & 3), a); p.coat = coat < cast::kCoats ? coat : 0; p.dx = dx; p.dy = dy; p.flip = flip;
+  // The card has the grown cats' outfits in small as well, for the den. What only one stage wears comes in that size alone.
+  const int only = cast::kFitStage[f];
+  p.id = cast::cat(f, only == 1 ? 0 : only == 2 ? 1 : only == 8 ? 3 : stage & 3, a); p.coat = coat < cast::kCoats ? coat : 0; p.dx = dx; p.dy = dy; p.flip = flip;
   return p;
 }
 static player::Part thing(uint32_t id, int dx = 0, int dy = 0) { player::Part p; p.id = id; p.dx = dx; p.dy = dy; return p; }
 
-// Everybody in the den. Small cats leave room for four, so all of them are drawn as kittens or young cats there.
+// Everybody in the den. Small cats leave room for four, so most are drawn smaller there.
 static void den(uint32_t now, Scene& s, Act mine, Act theirs) {
   // Those in the middle sit further back.
   static constexpr int kX[4][4] = {{0}, {-54, 54}, {-70, 70, 0}, {-78, 78, -27, 27}};

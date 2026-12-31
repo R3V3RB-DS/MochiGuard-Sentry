@@ -40,6 +40,7 @@ void found(int kind, int total); // something new nearby, 0 to 4 as in mc::Find:
 void offline(bool lost);
 int foeOf(mc::Threat t);
 const char* foeLine(int foe);
+int wears();                     // the outfit it has on, which can be its own choice
 void sleepNow(bool on);
 void save();
 void did(mc::Mission m);         // one of the daily jobs, done elsewhere

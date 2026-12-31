@@ -1,4 +1,4 @@
-// Packs one clip: g++ -O3 -march=native -o encode encode.cpp
+// Packs one clip: g++ -Ofast -march=native -o encode encode.cpp
 // stdin: 6 ints (width, height, coats, pictures, pictures a second, 1 for a background), then RGBA pictures, for every picture all coats
 // one below the other. stdout: x, y, w, h, pictures, rate, palettes, bytes (8 ints), the palettes (242 colours of RGB565, high byte
 // first), then the pictures. See src/core/stage.h for the layout.

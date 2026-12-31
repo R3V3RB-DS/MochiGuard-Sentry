@@ -1,4 +1,5 @@
 // Draws the real screens into PNG files. See tools/preview.sh
+#include "../src/core/words.h"
 #include "../src/core/name.h"
 #include <LovyanGFX.hpp>
 #include <cstdlib>
@@ -59,6 +60,9 @@ static art::Look look(int stage, int hero, int power, int mood) { art::Look l; l
 int main(int argc, char** argv) {
   std::string out = argc > 1 ? argv[1] : ".";
   if (getenv("PACK") && (file.f = fopen(getenv("PACK"), "rb")) && !pack.open(file)) file.f = nullptr;
+  struct Text : mc::Pack::Source { FILE* f = nullptr; bool read(uint32_t s, void* to, int n) override { memset(to, 0, size_t(n) * 512); return f && !fseek(f, long(s) * 512, SEEK_SET) && fread(to, 1, size_t(n) * 512, f) > 0; } };
+  static Text text;
+  if (getenv("WORDS") && (text.f = fopen(getenv("WORDS"), "rb"))) { fseek(text.f, 0, SEEK_END); mc::words::open(text, uint32_t(ftell(text.f) / 512)); }
   const int sizes[][2] = {{320, 240}, {240, 320}, {480, 320}};
   for (auto& z : sizes) {
     LGFX_Sprite s;
@@ -147,8 +151,8 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
         ui::bars(s, "Channel map", type::Icon::Wifi, b, 13, true, "You are on channel 6. Channel 11 is quieter: you can change it in your router.", true); save(s, p + "channels.png");
         ui::Bar q[5] = {{"Right beside you", 2, 0xFF6B5Eu}, {"In the room", 9, 0xFFC93Cu}, {"Further away", 14, 0x4FD3C4u}, {"Here over 30 minutes", 6, 0x7DB4FFu}, {"Won't say what it is", 11, 0xE06BFFu}};
         ui::bars(s, "Bluetooth mix", type::Icon::Bluetooth, q, 5, false, "Most gadgets hide their name for privacy. Look for one that stays close for hours.", true); save(s, p + "mix.png"); }
-      { const Lesson& l = lesson(Topic::EvilTwin); ui::lesson(s, l.title, kPartNames[0], l.part[0], 1, 4, "Next"); save(s, p + "lesson.png"); ui::quiz(s, "Quiz time!", l.question, l.answer); save(s, p + "quiz.png"); }
-      { const Lesson& l = lesson(Topic::Trackers); ui::lesson(s, l.title, kPartNames[3], l.part[3], 4, 4, "Quiz"); save(s, p + "lesson4.png"); }
+      { const Lesson& n = lesson(Topic::EvilTwin); static LessonText l; l.load(Topic::EvilTwin); ui::lesson(s, n.title, kPartNames[0], l.part[0], 1, 4, "Next"); save(s, p + "lesson.png"); ui::quiz(s, "Quiz time!", l.question, l.answer); save(s, p + "quiz.png"); }
+      { const Lesson& n = lesson(Topic::Trackers); static LessonText l; l.load(Topic::Trackers); ui::lesson(s, n.title, kPartNames[3], l.part[3], 4, 4, "Quiz"); save(s, p + "lesson4.png"); }
       { ui::Blip b[40]; for (int i = 0; i < 40; i++) b[i] = {float(i) * 1.7f, int8_t(-45 - (i * 13) % 50), uint8_t(i < 6 ? i : 5 + (i & 1)), uint8_t(i == 0), 0};
         static const uint32_t c[] = {0xFF5A4Au, 0xFFC93Cu, 0xFF8A1Eu, 0xFF6FCFu, 0xE06BFFu, 0x4FC3FFu, 0x6F958Eu}; static const char* const n[] = {"Trackers", "Cameras", "Flippers", "Skimmers", "Suspicious", "Bluetooth", "WiFi"};
         ui::radar(s, b, 40, n, c, 7, 5.6f, true); ui::radarDone(); save(s, p + "radar.png"); } }

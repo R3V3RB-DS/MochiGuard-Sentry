@@ -39,7 +39,7 @@ Look Hearts: I remember last time was hard. How is it now, {name}?
 > Warning Not safe -> unsafe
 
 @better key=What helped
-Cheer Confetti: That makes me so happy! What helped?
+Jump Confetti: That makes me so happy! What helped?
 > Message Talking -> end_good
 > Moon Resting -> end_good
 > Timer Time -> end_good
@@ -50,7 +50,7 @@ Cheer Confetti: That makes me so happy! What helped?
 # ---- good ----
 
 @good key=Why
-Cheer Stars: Yay, {name}! What made it good? / Good? Then I'm good too! What happened? / Best news today! Tell me why.
+Clap Stars: Yay, {name}! What made it good? / Good? Then I'm good too! What happened? / Best news today! Tell me why.
 > Friends Friends -> good_people
 > Home Family -> good_people
 > Learn School [ct] -> good_did
@@ -61,8 +61,8 @@ Cheer Stars: Yay, {name}! What made it good? / Good? Then I'm good too! What hap
 > Sun Just good -> good_small
 
 @good_people key=Told them
-Happy Hearts: People like that are worth more than tuna.
-Look Qmarks: Did you tell them they made your day?
+Love Hearts: People like that are worth more than tuna.
+Think -: Did you tell them they made your day?
 > Check Yes -> end_good
 > Message Not yet -> good_tell
 
@@ -71,7 +71,7 @@ Wave -: Tell them today. Then two people are happy.
 > Thumb Good idea -> end_good
 
 @good_did key=Best part
-Dance Notes: Look at you go! What was the best part?
+Rock Notes: Look at you go! What was the best part?
 > Trophy I did it -> end_good
 > Smile It was fun -> end_good
 > Friends Together -> end_good
@@ -82,7 +82,7 @@ Dance Notes: Small good things count double. / I collect moments like that. They
 
 @end_good write
 [d] Happy Book: I put it in our diary.
-Cheer Stars: Keep this one for a rainy day. / Do a bit more of that tomorrow. / Got some to spare? Do something kind.
+Point Stars: Keep this one for a rainy day. / Do a bit more of that tomorrow. / Got some to spare? Do something kind.
 > Smile A joke -> JOKE
 > Check Done -> DONE
 
@@ -97,7 +97,7 @@ Wave -: So-so days happen. I like you anyway. What is it? / Not great, not awful
 > Info Don't know -> dunno
 
 @tired key=Slept badly
-Yawn -: Being tired makes everything heavier.
+Snooze Zzz: Being tired makes everything heavier.
 Look -: Did you sleep badly?
 > Check Yes -> tired_yes
 > Close No -> tired_no
@@ -109,19 +109,19 @@ Look -: Try an hour without a screen before bed tonight.
 > Moon I'll try -> end_ok
 
 @tired_no
-Look -: Then you may need a real break. Water, a stretch, fresh air.
+Stretch -: Then you may need a real break. Water, a stretch, fresh air.
 > Thumb Okay -> end_ok
 
 @bored
 Idle ToyYarn: Bored is where ideas come from!
-Look Qmarks: Shall we do something about it?
+Idea -: Shall we do something about it?
 > Dice Dare me -> dare
 > Smile A joke -> JOKE
 > Close No -> end_ok
 
 @dare
-[ct] Cheer Stars: Draw a cat with your eyes closed! / Build the tallest tower you can! / Walk like a penguin to the kitchen! / Make up a dance with three moves! / Find five things that are round!
-[a] Cheer Stars: Write to someone you haven't seen in a year! / Cook something you've never made! / Take a walk without your phone! / Tidy one drawer. Only one! / Learn a card trick!
+[ct] Point Stars: Draw a cat with your eyes closed! / Build the tallest tower you can! / Walk like a penguin to the kitchen! / Make up a dance with three moves! / Find five things that are round!
+[a] Point Stars: Write to someone you haven't seen in a year! / Cook something you've never made! / Take a walk without your phone! / Tidy one drawer. Only one! / Learn a card trick!
 > Check Done! -> end_ok
 > Dice Another -> dare
 
@@ -141,12 +141,12 @@ Happy Healing: Good. Rest, drink plenty, and get well soon.
 
 @busy key=Can wait
 Dizzy Dizzystars: Too much at once? Pick the smallest thing first.
-Look -: Can any of it wait until tomorrow?
+Think -: Can any of it wait until tomorrow?
 > Check Yes -> busy_yes
 > Close No -> busy_no
 
 @busy_yes
-Happy -: Then let it wait. That's allowed.
+Shrug -: Then let it wait. That's allowed.
 > Thumb Okay -> end_ok
 
 @busy_no
@@ -154,14 +154,14 @@ Look -: Then ask for help with one part. That's clever, not weak.
 > Thumb Okay -> end_ok
 
 @dunno
-Happy -: That's okay. You don't need a reason.
+Shrug -: That's okay. You don't need a reason.
 Look -: Shall we just breathe for a minute?
 > Moon Yes -> BREATHE
 > Close No -> end_ok
 
 @end_ok write
 [d] Look Book: It's in the diary.
-Happy Hearts: Thanks for telling me, {name}. / I like it when you tell me things.
+Love Hearts: Thanks for telling me, {name}. / I like it when you tell me things.
 > Moon Breathe -> BREATHE
 > Smile A joke -> JOKE
 > Check Done -> DONE
@@ -222,7 +222,7 @@ Wave -: You could start with: I feel sad when...
 > Thumb Okay -> someone
 
 @miss key=Missing someone who
-Happy Hearts: Missing someone means you love them.
+Love Hearts: Missing someone means you love them.
 Look -: Are they far away, or did they die?
 > Pin Far away -> far
 > Moon They died -> grief
@@ -291,16 +291,16 @@ Wave -: When it's calm, say: please don't shout, it hurts me.
 
 @unfair key=Can change it
 Angry Puffs: Unfair things make my tail twitch.
-Look -: Is it something you can change?
+Think -: Is it something you can change?
 > Check Yes -> change
 > Close No -> cant
 
 @change
-Look -: Then say what you'd like, not only what's wrong.
+Idea -: Then say what you'd like, not only what's wrong.
 > Thumb Okay -> cool
 
 @cant
-Happy Hearts: Then be kind to yourself. It still counts as hard.
+Love Hearts: Then be kind to yourself. It still counts as hard.
 > Thumb Okay -> cool
 
 @fight key=Someone hurt
@@ -328,7 +328,7 @@ Look Book: Hard isn't the same as stupid. Ask one question tomorrow.
 > Thumb Okay -> cool
 
 @game
-Idle Gamepad: Games are built to make you try again. Sneaky, isn't it?
+Facepalm -: Games are built to make you try again. Sneaky, isn't it?
 Look -: Take ten minutes away from it. Then decide.
 > Thumb Okay -> cool
 
@@ -343,13 +343,13 @@ Look Magnify: Check it line by line. They make mistakes too.
 > Thumb Okay -> cool
 
 @work
-Idle Laptop: Write the angry email. Then don't send it.
+Facepalm -: Write the angry email. Then don't send it.
 Look -: Sleep on it. Tomorrow you'll say it better.
 > Thumb Okay -> cool
 
 @myself
-Happy Hearts: Everyone gets things wrong. I once lost to my own tail.
-Look -: What would you tell a friend who did the same?
+Chase -: Everyone gets things wrong. I once lost to my own tail.
+Think -: What would you tell a friend who did the same?
 > Heart Be kind -> cool
 > Warning It's worse -> dark
 
@@ -403,11 +403,11 @@ Look -: Then change that password everywhere you used it.
 > Thumb Okay -> someone
 
 @scam_no
-Cheer Stars: Well spotted! Block them and don't answer.
+Salute Stars: Well spotted! Block them and don't answer.
 > Thumb Okay -> someone
 
 @night
-[c] Scan Waves: The dark is just the room with its light off. I'm on guard.
+[c] Salute -: The dark is just the room with its light off. I'm on guard.
 [ta] Look Zzz: Worries look bigger at night. Write them down for tomorrow.
 Look -: Shall we breathe until it gets quiet?
 > Moon Yes -> BREATHE
@@ -420,12 +420,12 @@ Look -: Shall we breathe until it gets quiet?
 > Thumb Okay -> someone
 
 @w_other key=Can change it
-Look -: Is it something you can change today?
+Think -: Is it something you can change today?
 > Check Yes -> w_yes
 > Close No -> w_no
 
 @w_yes
-Cheer -: Then do one small piece of it now.
+Pushup -: Then do one small piece of it now.
 > Thumb Okay -> someone
 
 @w_no
@@ -460,7 +460,7 @@ Happy Hearts: That's hard, and I'm glad you told me.
 
 @end_hard write
 [d] Look Book: I've put it in our diary.
-Happy Hearts: You did well, {name}. Talking about it takes courage. / I'm proud of you for telling me, {name}.
+Bow Hearts: You did well, {name}. Talking about it takes courage. / I'm proud of you for telling me, {name}.
 > Moon Breathe -> BREATHE
 > Smile A joke -> JOKE
 > Check Done -> DONE
@@ -531,7 +531,7 @@ Look Qmarks: How do you feel, {name}?
 > Warning Not safe -> unsafe
 
 @b_good keep
-Cheer Stars: Yay, {name}! Do a bit more of that tomorrow.
+Clap Stars: Yay, {name}! Do a bit more of that tomorrow.
 > Check Done -> DONE
 
 @b_soso keep

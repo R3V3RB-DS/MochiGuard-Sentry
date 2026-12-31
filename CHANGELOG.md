@@ -1,5 +1,27 @@
 # Changes
 
+## Build 27
+
+The complete cat version. It needs new card files.
+
+Added
+- A baby kitten, a young cat, a grown cat and a legend that each look different. 38 new moves, 63 in all.
+- Outfits by size: 7 for kittens, 9 for young cats, and 11 for legends, such as golden headphones and sunglasses. Grown cats keep the 73 there were, and legends can wear those too.
+- More idle moments for each stage, about 90 for a kitten.
+- Talks that branch: the cat asks why, answers to it, and asks whether you have someone to talk to. In words for a child, a teenager or an adult.
+- A diary of feelings on the memory card with date and time, when switched on. "Not safe" is never written down.
+- Once a day it asks how you are, when the diary is on.
+- Setup asks for an age group and the diary. Both are under Settings, About you, and on the Cat page of the portal, where the diary can be deleted.
+- Broken things are drawn: the guitar, the window, the gamepad and six more.
+- Two more reactions for every place you touch, and seven more requests.
+- 25 more quiz questions, 15 in each level. Ten right open the next one.
+- More jokes and tips, and tips for adults.
+
+Changed
+- The words, jokes, tips, quiz, lessons, talks and the list of makers are on the memory card (words.pak). About 60 KB more of the program space is free.
+- It grows up sooner: 40, 180 and 600 experience.
+- Style shows only what the cat can wear now. What an older build had chosen comes back when it fits.
+
 ## Build 26
 
 Added
