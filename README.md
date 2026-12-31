@@ -3,7 +3,7 @@
 The memory card version of [MochiGuard](https://github.com/R3V3RB-DS/MochiGuard): a cat that lives in an ESP32 CYD board, guards against WiFi and Bluetooth attacks,
 and needs looking after. Private while V1 is being tried out.
 
-**V1 (build 23)**
+**V1 (build 24)**
 
 - Every detector and alert of MochiGuard 17, always in sentry mode.
 - One cat per board: 24 cats, 73 outfits, 52 places, about 200 names. Kitten, young cat, grown cat, legendary cat.

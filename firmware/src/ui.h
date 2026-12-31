@@ -45,7 +45,7 @@ void home(Gfx& g, const Home& v, bool full);
 int homeTile(Gfx& g, bool joined, int x, int y);
 void splash(Gfx& g, const art::Look& l, int version);
 // Where Yoru's picture goes, and which of its rows are shown.
-void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows);
+void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows, bool& small);
 // A rounded box on top of the picture, in its own 240 by 252. The animation leaves it alone, see player::hole.
 struct Box { int16_t x = 0, y = 0, w = 0, h = 0, r = 0; };
 Box bubbleBox(Gfx& g, const char* text, bool low);    // what the cat says
@@ -59,9 +59,13 @@ void score(Gfx& g, const Box& b, const char* left, const char* right, int hearts
 struct Knob { type::Icon icon; const char* label; bool hot = false, off = false, tall = false; };
 void knobs(Gfx& g, const char* head, type::Icon icon, const Knob* k, int count, bool full);
 int knobHit(Gfx& g, int count, int x, int y);
-// Large buttons beside the cat, two rows of them on an upright screen, with the last one as a cross in the corner. The picture
-// gives up its top for that. Draw everything again after a change.
-void roomy(bool on);
+// The cat's own screens: the picture shrinks to 160 by 168 in the middle, with large buttons all around it. Draw everything again
+// after a change. Around: the last button is a small one in the corner, the others are shared between two sides. Pick: the buttons
+// are use, next, previous, perhaps random, and back.
+enum class Frame : uint8_t { None, Around, Pick };
+void frame(Frame f);
+void frameNeeds(Gfx& g, const int of10[4], int growth);  // for Around: growth is percent, or -1 for fully grown
+void frameCaption(Gfx& g, const char* head, const char* line, uint32_t colour);  // for Pick
 
 void homeNoCard(Gfx& g, const art::Look& l, const char* what, const char* todo);
 

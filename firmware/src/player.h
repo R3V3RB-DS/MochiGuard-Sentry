@@ -22,7 +22,7 @@ State test();                        // looks for the card and measures it. Take
 State state();
 bool ready();                        // there is a card with everything on it
 bool hasFit(int fit);                // whether this outfit is on the card
-void place(int x, int y, int crop, int rows);  // the picture goes at x, y, starting with its row number crop
+void place(int x, int y, int crop, int rows, bool small = false);  // the picture goes at x, y, starting with its row number crop. small: at two thirds
 void start();                        // draws everything again
 void stop();                         // gives back the memory
 void release();                      // also lets go of the card

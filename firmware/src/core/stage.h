@@ -88,15 +88,19 @@ class Stage {
   Layer* layer[kLayers] = {nullptr};  // from back to front
   Hole hole[kHoles];
   int from = 0, to = 252;             // only these rows are drawn
+  bool small = false;                 // two thirds of the size, 160 by 168. Holes are in that size then
   void all() { fresh_ = true; }       // everything has to be drawn again
   void begin();                       // a new picture, after the layers went on
   Step step(Canvas& c);               // one row that changed
 
  private:
+  bool moves(int y) const;
+  void shrink(Canvas& c, int y, int a, int b);
   void send(Canvas& c, int y, int a, int b);
   bool fresh_ = true, whole_ = true;
   int y_ = 0;
-  uint16_t out_[Layer::kWidth];
+  int a_ = 0, b_ = -1;
+  uint16_t out_[Layer::kWidth], third_[Layer::kWidth * 2 / 3];  // third_: the row before, already narrow
 };
 
 }  // namespace mc

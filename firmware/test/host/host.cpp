@@ -191,6 +191,8 @@ int main(int argc, char** argv) {
     else if (c == "flipper") i >> flipper;
     else if (c == "stroll") i >> stroll;  // tenths of the way to the next network
     else if (c == "huntit") tap(W < H ? 60 : 40, W < H ? 250 : 208);
+    else if (c == "moods") { for (a = 0; a < 48; a++) { run(6500); shot("m" + std::to_string(100 + a)); } }
+    else if (c == "do") { i >> a; yoru::enter(yoru::Scr(a)); run(1500); }
     else if (c == "left") { tap(W / 4, H - 12); }
     else if (c == "right") tap(W * 3 / 4, H - 12);
     else if (c == "follow") { app.huntDevice(made(0, 777)); }

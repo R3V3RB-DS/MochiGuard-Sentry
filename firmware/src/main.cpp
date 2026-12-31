@@ -1723,17 +1723,18 @@ static void updateScreen(uint32_t now) {
   static bool wasOwn = false;
   if (view == View::Home) {
     bool own = yoru::at() != yoru::Scr::Home, stale = yoru::stale(), fresh = redraw || (stale && !player::ready());
-    static bool wasRoomy = false;
-    if (fresh || (stale && !own) || own != wasOwn || wasRoomy != yoru::roomy()) fresh = true;
-    ui::roomy(wasRoomy = yoru::roomy());
+    static ui::Frame wasFrame = ui::Frame::None;
+    if (fresh || (stale && !own) || own != wasOwn || wasFrame != yoru::around()) fresh = true;
+    ui::frame(wasFrame = yoru::around());
     if (fresh || stale || (!own && int32_t(now - nextHome) >= 0)) {
       if (own) yoru::draw(fresh); else drawHome(fresh);
       redraw = false; wasOwn = own; nextHome = now + 5000;
     }
     if (fresh) {
       int x, y, crop, rows;
-      ui::homePicture(g, x, y, crop, rows);
-      player::place(x, y, crop, rows);
+      bool small;
+      ui::homePicture(g, x, y, crop, rows, small);
+      player::place(x, y, crop, rows, small);
       if (!player::ready()) drawNoCard();
       yoru::away();
     }

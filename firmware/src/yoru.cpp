@@ -96,7 +96,29 @@ static bool wordsStale = true;
 static char said[84] = "";
 static uint32_t saidUntil = 0;
 
+static void words(const Words& w);
+ui::Frame around();
+// On its own screens the words stand beside the picture, only what it says is on top of it.
+static void frameWords(const Words& w) {
+  auto& g = app.screen.gfx();
+  static int cells[4];
+  int now[4];
+  for (int i = 0; i < 4; i++) now[i] = pet.need(Need(i));
+  if (around() == ui::Frame::Around) { if (wordsStale || memcmp(now, cells, sizeof(now))) { memcpy(cells, now, sizeof(now)); ui::frameNeeds(g, cells, pet.stage() >= Pet::kStages - 1 ? -1 : pet.growth()); } }
+  else if (w.top == Top::Caption && (wordsStale || strcmp(w.head, drawn_.head) || strcmp(w.line, drawn_.line) || w.hue != drawn_.hue)) ui::frameCaption(g, w.head, w.line, w.hue);
+  player::hole(0, 0, 0, 0, 0, 0);
+  ui::Box t;
+  if (w.say[0]) t = ui::bubbleBox(g, w.say, false);
+  player::hole(1, t.x, t.y, t.w, t.h, t.r);
+  if (w.say[0] && (wordsStale || strcmp(w.say, drawn_.say))) ui::bubble(g, t, w.say);
+  Words keep = w;
+  if (w.top != Top::Caption) { memcpy(keep.head, drawn_.head, sizeof(keep.head)); memcpy(keep.line, drawn_.line, sizeof(keep.line)); keep.hue = drawn_.hue; }
+  drawn_ = keep;
+  wordsStale = false;
+}
+
 static void words(const Words& w) {
+  if (around() != ui::Frame::None) return frameWords(w);
   bool top = w.top != drawn_.top || strcmp(w.head, drawn_.head) || strcmp(w.line, drawn_.line) || w.percent != drawn_.percent || w.hue != drawn_.hue || w.a != drawn_.a || w.b != drawn_.b;
   bool talk = strcmp(w.say, drawn_.say) || w.low != drawn_.low;
   if (!top && !talk && !wordsStale) return;
@@ -214,12 +236,24 @@ static void startWaiting() {
 
 // ---- what it does by itself, and what it says ----
 
-struct Idle { Act act; int8_t front; uint8_t weight; };
+struct Idle { Act act; int8_t front; uint8_t on; };  // on: something is going on
 static constexpr Idle kIdle[] = {
-  {Act::Look, -1, 6}, {Act::Groom, -1, 5}, {Act::Yawn, -1, 3}, {Act::Happy, int8_t(Fx::Hearts), 3}, {Act::Dance, int8_t(Fx::Notes), 3}, {Act::Idle, int8_t(Fx::Butterfly), 3}, {Act::Sneeze, -1, 1},
-  {Act::Look, int8_t(Fx::Magnify), 3}, {Act::Scan, int8_t(Fx::Waves), 3}, {Act::Idle, int8_t(Fx::Laptop), 3}, {Act::Idle, int8_t(Fx::Book), 2}, {Act::Idle, int8_t(Fx::Gamepad), 3}, {Act::Idle, int8_t(Fx::Guitar), 2},
-  {Act::Idle, int8_t(Fx::Dumbbell), 2}, {Act::Idle, int8_t(Fx::Camera), 1}, {Act::Idle, int8_t(Fx::Balloon), 1}, {Act::Look, int8_t(Fx::Cupfall), 2}, {Act::Idle, int8_t(Fx::Box), 3}, {Act::Idle, int8_t(Fx::Umbrella), 1},
-  {Act::Idle, int8_t(Fx::Stars), 1}, {Act::Hunt, -1, 3}, {Act::Wave, -1, 2}, {Act::Idle, int8_t(Fx::Gem), 1}, {Act::Cheer, -1, 1}, {Act::Play, int8_t(Fx::ToyYarn), 2}, {Act::Play, int8_t(Fx::ToyBall), 2}};
+  {Act::Look, -1, 1}, {Act::Groom, -1, 1}, {Act::Yawn, -1, 1}, {Act::Happy, int8_t(Fx::Hearts), 1}, {Act::Dance, int8_t(Fx::Notes), 1},
+  {Act::Idle, int8_t(Fx::Butterfly), 1}, {Act::Sneeze, -1, 1}, {Act::Look, int8_t(Fx::Magnify), 1}, {Act::Scan, int8_t(Fx::Waves), 1},
+  {Act::Idle, int8_t(Fx::Laptop), 1}, {Act::Idle, int8_t(Fx::Book), 1}, {Act::Idle, int8_t(Fx::Gamepad), 1}, {Act::Idle, int8_t(Fx::Guitar), 1},
+  {Act::Idle, int8_t(Fx::Dumbbell), 1}, {Act::Idle, int8_t(Fx::Camera), 1}, {Act::Idle, int8_t(Fx::Balloon), 1}, {Act::Look, int8_t(Fx::Cupfall), 1},
+  {Act::Idle, int8_t(Fx::Box), 1}, {Act::Idle, int8_t(Fx::Umbrella), 1}, {Act::Idle, int8_t(Fx::Stars), 1}, {Act::Hunt, -1, 1}, {Act::Wave, -1, 1},
+  {Act::Idle, int8_t(Fx::Gem), 1}, {Act::Cheer, -1, 1}, {Act::Play, int8_t(Fx::ToyYarn), 1}, {Act::Play, int8_t(Fx::ToyBall), 1},
+  {Act::Play, int8_t(Fx::ToyMouse), 1}, {Act::Play, int8_t(Fx::ToyStar), 1}, {Act::Play, int8_t(Fx::ToyFishy), 1},
+  {Act::Eat, int8_t(Fx::FoodFish), 1}, {Act::Eat, int8_t(Fx::FoodRamen), 1}, {Act::Eat, int8_t(Fx::FoodSushi), 1},
+  {Act::Eat, int8_t(Fx::FoodMilk), 1}, {Act::Eat, int8_t(Fx::FoodBoba), 1}, {Act::Eat, int8_t(Fx::FoodPizza), 1},
+  {Act::Eat, int8_t(Fx::FoodDonut), 1}, {Act::Eat, int8_t(Fx::FoodMelon), 1}, {Act::Hunt, int8_t(Fx::Butterfly), 1},
+  {Act::Hunt, int8_t(Fx::ToyMouse), 1}, {Act::Look, int8_t(Fx::Coinflip), 1}, {Act::Look, int8_t(Fx::Qmarks), 1}, {Act::Alert, int8_t(Fx::Bangs), 1},
+  {Act::Happy, int8_t(Fx::Sparkle), 1}, {Act::Cheer, int8_t(Fx::Confetti), 1}, {Act::Dance, int8_t(Fx::Stars), 1},
+  {Act::Dance, int8_t(Fx::Confetti), 1}, {Act::Groom, int8_t(Fx::Sparkle), 1}, {Act::Look, int8_t(Fx::Gem), 1}, {Act::Wave, int8_t(Fx::Hearts), 1},
+  {Act::Dizzy, int8_t(Fx::Dizzystars), 1}, {Act::Scan, int8_t(Fx::Magnify), 1}};
+static uint64_t seen = 0;         // which of them it did already: every one comes by before any comes back
+static_assert(sizeof(kIdle) / sizeof(kIdle[0]) < 64);
 static Idle doing = {Act::Idle, -1, 0};
 static uint32_t doneAt = 0, talkAt = 20000;
 
@@ -284,12 +318,14 @@ static Look idleLook(uint32_t now) {
   }
   if (!doneAt) doneAt = (now + 9000) | 1;
   if (int32_t(now - doneAt) >= 0) {
-    if (doing.weight) { doing = {Act::Idle, -1, 0}; doneAt = (now + 7000 + rnd(12000)) | 1; }
+    if (doing.on) { doing = {Act::Idle, -1, 0}; doneAt = (now + 5000 + rnd(8000)) | 1; }
     else {
-      uint32_t sum = 0;
-      for (auto& i : kIdle) sum += i.weight;
-      uint32_t pick = rnd(sum);
-      for (auto& i : kIdle) { if (pick < i.weight) { doing = i; break; } pick -= i.weight; }
+      constexpr int n = sizeof(kIdle) / sizeof(kIdle[0]);
+      if (seen == (uint64_t(1) << n) - 1) seen = 0;
+      int k = int(rnd(n));
+      while (seen >> k & 1) k = (k + 1) % n;
+      seen |= uint64_t(1) << k;
+      doing = kIdle[k];
       doneAt = (now + 5000 + rnd(5000)) | 1;
       if (doing.act == Act::Happy) voice(sound::Tune::Purr); else if (doing.act == Act::Hunt) voice(sound::Tune::Meow);
     }
@@ -481,13 +517,14 @@ static void knobs(Panel& p) {
 
 static bool caring() { return scr >= Scr::Care && scr <= Scr::Names && scr != Scr::Home; }
 static bool away_() { return busy() && beat[beatAt].look.place; }  // in the bath or at the doctor's: the whole picture, and no buttons
-bool roomy() { return caring() && player::ready() && !away_(); }
+ui::Frame around() { return !caring() || !player::ready() || away_() ? ui::Frame::None : scr == Scr::Care || scr == Scr::Style ? ui::Frame::Around : ui::Frame::Pick; }
 void draw(bool full) {
   static Panel p;
   knobs(p);
   if (scr == Scr::Home) return;
   if (caring() && away_()) p.n = 0;
-  ui::knobs(app.screen.gfx(), p.head, p.icon, p.k, p.n, full);
+  ui::knobs(app.screen.gfx(), around() == ui::Frame::Around ? pet.name() : p.head, p.icon, p.k, p.n, full);
+  if (around() != ui::Frame::None) wordsStale = true;
 }
 
 static void use() {
@@ -511,10 +548,12 @@ static void use() {
 bool onCat(int x, int y) {
   auto& g = app.screen.gfx();
   int l, t, w, h, px, py, crop, rows;
+  bool small;
   if (!ui::homeHeroHit(g, x, y)) return false;
   if (!player::ready() || !player::bounds(player::Cat, l, t, w, h)) return true;  // no picture: a tap anywhere looks for the card
-  ui::homePicture(g, px, py, crop, rows);
+  ui::homePicture(g, px, py, crop, rows, small);
   x -= px; y -= py - crop;
+  if (small) x = x * 3 / 2, y = y * 3 / 2;
   const int mid = l + w / 2, half = std::min(w / 2, 62) + 3;  // a clip can be wider than the cat, for a swinging tail
   return x >= mid - half && x < mid + half && y >= t - 4 && y < t + h + 6;
 }
@@ -545,7 +584,7 @@ bool tap(int x, int y) {
   int hit = ui::knobHit(app.screen.gfx(), p.n, x, y);
   if (scr == Scr::Friends) { friends::tap(hit); knobsStale = true; return true; }
   if (hit < 0) {
-    if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y) && !onCat(x, y)) { enter(Scr::Home); return true; }  // beside the cat
+    if (scr == Scr::Care && around() == ui::Frame::None && ui::homeHeroHit(app.screen.gfx(), x, y) && !onCat(x, y)) { enter(Scr::Home); return true; }  // beside the cat
     if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y)) { stroke(); if (!pet.asleep()) { bounce("Purrrrr.", Act::Happy, int(Fx::SignHeart)); voice(sound::Tune::Purr); } } return true; }
   bool last = hit == p.n - 1;
   voice(sound::Tune::Tick);

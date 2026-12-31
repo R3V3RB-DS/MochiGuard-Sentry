@@ -39,8 +39,9 @@ struct Bit { uint32_t id; int coat, picture, dx, dy; bool flip; };
 struct Screen : Stage::Canvas { LGFX_Sprite* s; int x, y, crop; void line(int a, int b, int n, const uint16_t* p) override { s->pushImage(x + a, y + b - crop, n, 1, reinterpret_cast<const lgfx::rgb565_t*>(p)); } };
 static void picture(LGFX_Sprite& s, std::vector<Bit> bits, std::vector<ui::Box> holes = {}) {
   if (!file.f) return;
-  Stage st; Screen c; int rows; c.s = &s;
-  ui::homePicture(s, c.x, c.y, c.crop, rows);
+  Stage st; Screen c; int rows; bool small; c.s = &s;
+  ui::homePicture(s, c.x, c.y, c.crop, rows, small);
+  st.small = small;
   std::vector<std::unique_ptr<Layer>> l; std::vector<std::unique_ptr<uint8_t[]>> mem;
   for (auto& b : bits) {
     uint32_t at = pack.find(b.id); if (!at) { printf("missing %x\n", b.id); continue; }

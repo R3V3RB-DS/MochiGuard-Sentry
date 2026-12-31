@@ -154,10 +154,9 @@ static void bar(Gfx& g, int x, int y, int w, int h, int percent, uint32_t colour
 // Yoru's picture gets nearly the whole screen. Upright it is 240 by 252 with a line above and the counters below. Sideways it
 // loses six rows at the top and bottom, and everything else stands beside it.
 struct HomePlan { bool wide; int px, py, crop, rows, x, y, w, foot; };
-static constexpr int kRoomy = 108;  // height of the large buttons
-static bool roomyNow = false;
-static int hidden = 0;              // rows missing at the top of the picture, for what stands there
-void roomy(bool on) { roomyNow = on; }
+static constexpr int kSmallW = 160, kSmallH = 168;
+static Frame frameNow = Frame::None;
+void frame(Frame f) { frameNow = f; }
 static HomePlan homePlan(Gfx& g) {
   int W = g.width(), H = g.height();
   HomePlan p = {};
@@ -170,13 +169,10 @@ static HomePlan homePlan(Gfx& g) {
   } else {
     p.px = (W - 240) / 2; p.py = 24 + (H - 68 - p.rows) / 2; p.x = p.px; p.w = 240; p.y = p.py - 21; p.foot = p.py + p.rows;
   }
-  if (roomyNow && !p.wide) {  // the picture moves up and keeps its lower part, where the cat is
-    p.py = 24; p.y = 3; p.rows = std::min(252, H - 24 - kRoomy); p.crop = 252 - p.rows; p.foot = p.py + p.rows;
-  }
-  hidden = p.wide ? 0 : p.crop;
+  if (frameNow != Frame::None) { p.px = (W - kSmallW) / 2; p.py = (H - kSmallH) / 2; p.crop = 0; p.rows = kSmallH; }
   return p;
 }
-void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows) { HomePlan p = homePlan(g); x = p.px; y = p.py; crop = p.crop; rows = p.rows; }
+void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows, bool& small) { HomePlan p = homePlan(g); x = p.px; y = p.py; crop = p.crop; small = frameNow != Frame::None; rows = small ? 252 : p.rows; }
 
 static Button tileBox(Gfx& g, int count, int i) {
   HomePlan p = homePlan(g);
@@ -192,7 +188,7 @@ int homeTile(Gfx& g, bool joined, int x, int y) {
   }
   return -1;
 }
-bool homeHeroHit(Gfx& g, int x, int y) { HomePlan p = homePlan(g); return x >= p.px && x < p.px + 240 && y >= p.py && y < p.py + p.rows; }
+bool homeHeroHit(Gfx& g, int x, int y) { HomePlan p = homePlan(g); return x >= p.px && x < p.px + (frameNow == Frame::None ? 240 : kSmallW) && y >= p.py && y < p.py + p.rows; }
 
 
 // The cat's name, in the corner that is left over.
@@ -242,15 +238,33 @@ void home(Gfx& g, const Home& v, bool full) {
 
 void screenBox(Gfx& g, const Box& b, int& x, int& y) { HomePlan p = homePlan(g); x = p.px + b.x; y = p.py + b.y - p.crop; }
 
+// The buttons around the small picture. Upright they are above and below it, sideways to its left and right.
+static Button frameBox(Gfx& g, int count, int i) {
+  const int W = g.width(), H = g.height(), sx = (W - kSmallW) / 2, sy = (H - kSmallH) / 2;  // the room on each side of it
+  auto cell = [&](int x, int y, int w, int h, int n, int k, bool down) -> Button {
+    const int from = (down ? h : w) * k / n, to = (down ? h : w) * (k + 1) / n;
+    return down ? Button{ActAllow, "", x + 2, y + from + 2, w - 4, to - from - 4} : Button{ActAllow, "", x + from + 2, y + 2, to - from - 4, h - 4};
+  };
+  const bool wide = W > H, last = i == count - 1;
+  if (frameNow == Frame::Around) {
+    if (last) return wide ? Button{ActAllow, "", W - sx - 38, 2, 36, sy - 4} : Button{ActAllow, "", W - sx + 2, sy + 2, sx - 4, 40};
+    const int m = count - 1, first = (m + 1) / 2, k = i < first ? i : i - first, n = i < first ? first : m - first;
+    if (wide) return cell(i < first ? 0 : W - sx, 0, sx, H, n, k, true);
+    return cell(0, i < first ? 0 : H - sy, W, sy, n, k, false);
+  }
+  const bool dice = count > 4;
+  if (wide) {  // left: previous, random, back. Right: next, use
+    if (i < 2) return cell(W - sx, 0, sx, H, 2, 1 - i, true);
+    return cell(0, 0, sx, H, dice ? 3 : 2, i - 2, true);
+  }
+  if (last) return {ActAllow, "", W - 50, 2, 48, sy - 4};
+  if (i == 1 || i == 2) return {ActAllow, "", i == 1 ? W - sx + 2 : 2, sy + 2, sx - 4, kSmallH - 4};
+  if (!dice) return cell(0, H - sy, W, sy, 1, 0, false);
+  return i ? cell(0, H - sy, W * 2 / 5, sy, 1, 0, false) : cell(W * 2 / 5, H - sy, W - W * 2 / 5, sy, 1, 0, false);
+}
 static Button knobBox(Gfx& g, int count, int i) {
   HomePlan p = homePlan(g);
-  if (roomyNow) {
-    if (i == --count) return {ActAllow, "", p.x + p.w - 27, p.y - 3, 27, 22};
-    if (p.wide) { int top = p.y + 23, h = std::min(60, (p.rows - 26) / count); return {ActAllow, "", p.x + 3, top + i * h, p.w - 6, h - 4}; }
-    int rows = count > 3 ? 2 : 1, cols = (count + rows - 1) / rows, h = std::min<int>(76, (g.height() - p.foot - 4) / rows), W = std::min<int>(g.width(), 300), x0 = (g.width() - W) / 2;
-    int x = x0 + i % cols * W / cols, e = x0 + (i % cols + 1) * W / cols;
-    return {ActAllow, "", x + 2, p.foot + 4 + i / cols * h, e - x - 4, h - 4};
-  }
+  if (frameNow != Frame::None) return frameBox(g, count, i);
   if (p.wide) { int top = p.y + 21, h = std::min(big(g) ? 48 : 44, (p.rows - 24) / count); return {ActAllow, "", p.x + 3, top + i * h, p.w - 6, h - 4}; }
   int x = p.px + i * 240 / count, e = p.px + (i + 1) * 240 / count;
   return {ActAllow, "", x + 1, p.foot + 3, e - x - 2, 39};
@@ -258,25 +272,39 @@ static Button knobBox(Gfx& g, int count, int i) {
 void knobs(Gfx& g, const char* head, Icon icon, const Knob* k, int count, bool full) {
   HomePlan p = homePlan(g);
   g.startWrite();
+  const bool framed = frameNow != Frame::None;
   if (full) g.fillScreen(kBg);
+  else if (framed) {
+    const int W = g.width(), H = g.height();
+    g.fillRect(0, 0, W, p.py, kBg); g.fillRect(0, p.py + kSmallH, W, H - p.py - kSmallH, kBg);
+    g.fillRect(0, p.py, p.px, kSmallH, kBg); g.fillRect(p.px + kSmallW, p.py, W - p.px - kSmallW, kSmallH, kBg);
+  }
   else if (p.wide) g.fillRect(p.x, p.py, p.w, p.rows, kBg);
-  else { g.fillRect(p.px, p.y - 2, 240, 22, kBg); if (roomyNow) g.fillRect(0, p.foot, g.width(), g.height() - p.foot, kBg); else g.fillRect(p.px, p.foot, 240, 44, kBg); }
+  else { g.fillRect(p.px, p.y - 2, 240, 22, kBg); g.fillRect(p.px, p.foot, 240, 44, kBg); }
   g.setTextDatum(top_left);
-  const bool slim = roomyNow && p.w < 100;  // no room for a picture beside the word
-  if (!slim) type::icon(g, icon, p.x + 10, p.y + 9, 14, kGold, kBg);
+  if (framed && frameNow == Frame::Around && p.wide) {
+    ink(g, &type::Head16, kText);
+    fitString(g, head, p.px + 4, 4, kSmallW - 46);
+  } else if (!framed) {
+  type::icon(g, icon, p.x + 10, p.y + 9, 14, kGold, kBg);
   const type::Font* hf = p.wide && p.w < 100 ? &type::Body14 : &type::Head16;
   ink(g, hf, kText);
-  fitString(g, head, p.x + (slim ? 3 : 20), p.y + 9 - g.fontHeight() / 2, p.w - (slim ? 30 : roomyNow ? 50 : 22));
+  fitString(g, head, p.x + 20, p.y + 9 - g.fontHeight() / 2, p.w - 22);
+  }
   for (int i = 0; i < count; i++) {
     Button b = knobBox(g, count, i);
     uint32_t fill = k[i].hot ? kGold : k[i].off ? mix(kBg, kPanel, 60) : kPanel, col = k[i].hot ? kInk : k[i].off ? mix(kDim, kBg, 50) : kText;
-    if (roomyNow && i == count - 1) { type::box(g, b.x, b.y, b.w, b.h, 7, kRaise, kBg); type::icon(g, k[i].icon == Icon::Back ? Icon::Back : Icon::Close, b.x + b.w / 2, b.y + b.h / 2, 14, kText, kRaise); continue; }
+    const bool bare = framed && (b.w < 50 || b.h < 44);  // only a picture
+    if (framed && i == count - 1) fill = kRaise, col = kText;
     card(g, b.x, b.y, b.w, b.h, 8, fill, kBg, k[i].hot ? mix(kGold, 0xFFFFFFu, 40) : mix(fill, kTeal, 30));
     ink(g, &type::Body14, col, fill);
     uint32_t ic = k[i].hot ? kInk : k[i].off ? col : kTeal;
-    if (roomyNow && b.h >= 40) {
-      int is = b.h >= 90 ? 40 : b.h >= 44 ? 28 : 20, lh = g.fontHeight(), y = b.y + (b.h - is - lh) / 2;
+    if (bare) type::icon(g, k[i].icon, b.x + b.w / 2, b.y + b.h / 2, 28, framed && i == count - 1 ? kText : ic, fill);
+    else if (framed) {
+      if (b.h >= 66 && b.w >= 70) ink(g, &type::Head16, col, fill);
+      int is = b.h >= 62 ? 40 : 28, lh = g.fontHeight(), y = b.y + (b.h - is - lh) / 2;
       type::icon(g, k[i].icon, b.x + b.w / 2, y + is / 2, is, ic, fill);
+      if (int(g.textWidth(k[i].label)) > b.w - 6) g.setFont(&type::Body14);
       if (int(g.textWidth(k[i].label)) > b.w - 4) g.setFont(&type::Body11);
       g.setTextDatum(top_center);
       g.drawString(k[i].label, b.x + b.w / 2, y + is);
@@ -310,12 +338,13 @@ static const type::Font* speech(Gfx& g, const char* text, int w, int& h) {
   return f;
 }
 Box bubbleBox(Gfx& g, const char* text, bool low) {
-  int h, w = 204;
+  const int W = frameNow == Frame::None ? 240 : kSmallW;
+  int h, w = W - 36 + (W < 240 ? 10 : 0);
   g.setFont(&type::Body18);
   if (int(g.textWidth(text)) < w) w = std::max<int>(90, g.textWidth(text));
   speech(g, text, w, h);
   Box b;
-  b.w = int16_t(w + 22); b.h = int16_t(h + 12); b.x = int16_t((240 - b.w) / 2); b.y = int16_t(low ? 240 - b.h : hidden + 12); b.r = 11;
+  b.w = int16_t(w + 22); b.h = int16_t(h + 12); b.x = int16_t((W - b.w) / 2); b.y = int16_t(W < 240 ? 3 : low ? 240 - b.h : 12); b.r = 11;
   return b;
 }
 void bubble(Gfx& g, const Box& b, const char* text) {
@@ -332,7 +361,7 @@ void bubble(Gfx& g, const Box& b, const char* text) {
   g.endWrite();
 }
 
-Box captionBox(bool line, bool low) { Box b; b.x = 10; b.w = 220; b.h = int16_t(line ? 50 : 32); b.y = int16_t(low ? 240 - b.h : hidden + (hidden ? 5 : 11)); b.r = 10; return b; }
+Box captionBox(bool line, bool low) { Box b; b.x = 10; b.w = 220; b.h = int16_t(line ? 50 : 32); b.y = int16_t(low ? 240 - b.h : 11); b.r = 10; return b; }
 void caption(Gfx& g, const Box& b, const char* head, const char* line, uint32_t colour, int percent) {
   int x, y;
   screenBox(g, b, x, y);
@@ -356,7 +385,51 @@ void caption(Gfx& g, const Box& b, const char* head, const char* line, uint32_t 
   g.endWrite();
 }
 
-Box needsBox() { Box b; b.x = 6; b.y = int16_t(hidden + (hidden ? 4 : 10)); b.w = 228; b.h = 44; b.r = 10; return b; }
+static const Icon kNeedIcon[] = {Icon::Food, Icon::Shower, Icon::Heart, Icon::Moon};
+static const uint32_t kNeedHue[] = {0xFFB454u, 0x6CB8FFu, 0xFF7BB0u, 0xA98CFFu};
+void frameNeeds(Gfx& g, const int v[4], int growth) {
+  const int W = g.width(), H = g.height(), sx = (W - kSmallW) / 2, sy = (H - kSmallH) / 2;
+  const bool wide = W > H;
+  g.startWrite();
+  for (int i = 0; i < 4; i++) {  // a picture each, with two rows of five blocks under it
+    const int cw = wide ? kSmallW / 4 : sx, ch = wide ? sy : kSmallH / 4, x = wide ? sx + i * cw : 0, y = wide ? H - sy : sy + i * ch, s = std::min(9, (cw - 5) / 5);
+    const uint32_t c = v[i] <= 3 ? kCoral : kNeedHue[i];
+    const int is = ch >= 42 ? 20 : 14, x0 = x + (cw - 5 * s + 1) / 2, y0 = y + (ch - is - 15) / 2;
+    type::icon(g, kNeedIcon[i], x + cw / 2, y0 + is / 2, is, c, kBg);
+    for (int k = 0; k < 10; k++) g.fillRect(x0 + k % 5 * s, y0 + is + 2 + k / 5 * 7, s - 1, 6, k < v[i] ? c : kRaise);
+  }
+  // How far it has grown towards the next stage.
+  if (growth < 0) growth = 100;
+  if (wide) { type::icon(g, Icon::Star, sx + 11, sy - 8, 14, kGold, kBg); bar(g, sx + 22, sy - 11, kSmallW - 64, 6, growth, kGold); }
+  else {
+    const int x = W - sx / 2, y = sy + 50, h = sy + kSmallH - 6 - y - 26;
+    type::icon(g, Icon::Star, x, y + 10, 20, kGold, kBg);
+    type::box(g, x - 5, y + 24, 10, h, 5, kRaise, kBg);
+    if (growth > 0) { const int f = std::max(10, h * growth / 100); type::box(g, x - 5, y + 24 + h - f, 10, f, 5, kGold, kRaise); }
+  }
+  g.endWrite();
+}
+void frameCaption(Gfx& g, const char* head, const char* line, uint32_t colour) {
+  const int W = g.width(), H = g.height(), sx = (W - kSmallW) / 2, sy = (H - kSmallH) / 2;
+  const bool wide = W > H;
+  const int x = wide ? sx : 4, w = wide ? kSmallW : W - 58, mid = x + w / 2;
+  g.startWrite();
+  g.fillRect(x, 0, w, sy, kBg);
+  if (wide) g.fillRect(x, H - sy, w, sy, kBg);
+  g.setTextDatum(top_center);
+  ink(g, &type::Head21, colour ? mix(colour, 0xFFFFFFu, 35) : kText);
+  if (int(g.textWidth(head)) > w - 4) g.setFont(&type::Head16);
+  if (int(g.textWidth(head)) > w - 4) g.setFont(&type::Body14);
+  const int hh = g.fontHeight();
+  g.drawString(head, mid, wide ? (sy - hh) / 2 : (sy - hh - 24) / 2);
+  ink(g, &type::Body14, kDim);
+  if (int(g.textWidth(line)) > w - 2) g.setFont(&type::Body11);
+  g.drawString(line, mid, wide ? H - sy + (sy - g.fontHeight()) / 2 : (sy - hh - 24) / 2 + hh + 4);
+  g.setTextDatum(top_left);
+  g.endWrite();
+}
+
+Box needsBox() { Box b; b.x = 6; b.y = 10; b.w = 228; b.h = 44; b.r = 10; return b; }
 void needs(Gfx& g, const Box& b, const int v[4]) {
   static const Icon ic[] = {Icon::Food, Icon::Shower, Icon::Heart, Icon::Moon};
   static const uint32_t hue[] = {0xFFB454u, 0x6CB8FFu, 0xFF7BB0u, 0xA98CFFu};

@@ -833,7 +833,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 23);
+  CHECK(firmwareVersion() == 24);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -1263,6 +1263,38 @@ static void testStage() {
       if (r == Stage::Step::Failed || !l.next(1)) break;
     }
   }
+  // The small picture only sends what moved, and has to end up the same as one drawn afresh.
+  struct Screen : Stage::Canvas { uint16_t px[168][160] = {}; void line(int x, int y, int n, const uint16_t* p) override { CHECK(x >= 0 && y >= 0 && x + n <= 160 && y < 168); memcpy(&px[y][x], p, size_t(n) * 2); } };
+  static Screen kept, fresh;
+  std::vector<int> clip = {40, 31, 8, 20, 1, 15, 2, 0, 6, 0, 0, 0, int(start & 255), int(start >> 8), 0, 0}, body;
+  for (int pic = 0; pic < 6; pic++) {  // a bar that moves one pixel to the right each time, over 20 rows
+    std::vector<int> rows; int second = 0;
+    for (int y = 0; y < 20; y++) { if (y == 16) second = int(rows.size()); rows.insert(rows.end(), {0, 7}); for (int x = 0; x < 8; x++) { if (!x) rows.push_back(0x47); rows.push_back(x == pic || x == pic + 1 ? 0 : 255); } }
+    int len = int(rows.size()) + 6;
+    body.insert(body.end(), {len & 255, len >> 8, 0, 3, 0, 0, 0, second & 255, second >> 8});
+    body.insert(body.end(), rows.begin(), rows.end());
+  }
+  card.d.resize(at + body.size() + 2048);
+  for (size_t i = 0; i < clip.size(); i++) card.d[1024 + i] = uint8_t(clip[i]);
+  card.d[1040] = 0x12; card.d[1041] = 0x34;
+  for (size_t i = 0; i < body.size(); i++) card.d[at + i] = uint8_t(body[i]);
+  CHECK(l.open(card, 2, 0, Tint()));
+  l.put(0, 0, false);
+  Stage s;
+  s.small = true; s.layer[0] = &l;
+  for (int pic = 0; pic < 13; pic++) {
+    if (pic) CHECK(l.next(1));
+    s.begin();
+    Stage::Step r;
+    while ((r = s.step(kept)) == Stage::Step::More) {}
+    CHECK(r == Stage::Step::Done);
+    uint8_t buf2[1024]; Layer l2(buf2, 2); CHECK(l2.open(card, 2, 0, Tint(), pic % 6));
+    Stage t; t.small = true; t.layer[0] = &l2; t.begin();
+    while (t.step(fresh) == Stage::Step::More) {}
+    CHECK(!memcmp(kept.px, fresh.px, sizeof(kept.px)));
+  }
+  int lit = 0; for (auto& row : kept.px) for (uint16_t v : row) lit += v != 0;
+  CHECK(lit >= 13 && lit <= 45);
   CHECK(crc32(0, reinterpret_cast<const uint8_t*>("123456789"), 9) == 0xCBF43926u);
   Tint night{20, 22, 30, 0, 0};
   CHECK(Tint().on(0xFFFF) == 0xFFFF && night.on(0xFFFF) != 0xFFFF && night.on(0) == 0);

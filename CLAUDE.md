@@ -33,7 +33,7 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 ## Other
 
 - Memory is the tight spot: with WiFi and Bluetooth on, test 1 had 23 KB free and 4 KB at the lowest. `__wrap_esp_wifi_init` in `src/radio.cpp` holds WiFi to 14 buffers. Put big things on the heap for a moment, not in static memory.
-- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23.
+- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23, the care screen with buttons all around and 51 idle moments 24.
 - A tap or `enter()` can be newer than the `now` of the round. Compare as `int32_t(now - then)`, never as a plain unsigned difference: that closed every cat screen at once in build 19. The simulator's clock runs during a round to catch it.
 - `TrackerFound` shows a tag at its first message, one alert for all, gone after 40 seconds. `successor()` keeps a hunt on a tag that changed address. `freshScan()` empties the lists, never the detectors.
 - `src/core/motion`: a strong network that is gone within 25 seconds was passed at speed, six in a minute is a car. Its clock only runs while all channels are walked through (`radio::roaming`). `ride()` in `main.cpp` does the rest. Nobody may ever have to tap something in a car.
@@ -42,13 +42,14 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - A new card file has its own `kArt`. `player::test` skips files whose number differs, and `player::load` looks for places and props only in the first file. Both need a change when sentry9.pak is made, so that the old eight stay valid. Only ever add to the ends of the lists in `art.h`.
 - `src/core/warmth`: the steps of a hunt, set from a film of a real board (Flipper Zero: -70 to -74 dBm at 2 feet, -46 to -52 beside it). Everything else gets a guessed offset for sending louder, in `App::startHunt`.
 - Tags speak every 2 seconds (AirTag, Samsung, Google), Tile about every 4, some up to 5. So `Warmth` keeps the last three messages for them and works by time, not by message. `loudness()` holds the guesses for each
-  kind: better too low than too high, because `kTouch` lifts a louder one by itself once it is close. Not yet checked against real tags.
+  kind: better too low than too high, because `kTouch` lifts a louder one by itself once it is close. On the person's board a tag behind a wall was hunted down to about 2 feet (build 23). Other tags not checked yet.
 - Addresses: Samsung tags change every 15 minutes, also when lost. After a day lost they keep the same number inside (`BleInfo::mark`). Google and Apple tags change once a day away from their owner. `follow()` also
   looks at a new tag again after some seconds, because the old one is only missed then, and `perhapsMoved()` holds back the pop-up for such a tag for up to 8 seconds.
 - `src/core/places`: which WiFi networks were around when a tag was heard, for ten tags, saved. `lead()` in `main.cpp` compares it with now, once a hunt has gone quiet and the person pressed Take me there. It gives an area, never a
   direction, needs two networks or more, and a new blip moves the place along. Nothing is noted in a car.
 - `src/fat.h`: FatFs with cut down buffers. Writing the card log took 9 KB for a moment before, very likely the 4 to 5 KB low points of test 1 and build 21. Never go back to `SD.h` or `esp_vfs_fat`. `test/fat/card_test.cpp` runs `card.cpp` against the real FatFs. `watchMemory` in `main.cpp` tells on the Board page what caused the lowest point.
-- `ui::roomy`: large buttons for the cat's own screens. The picture loses its top rows, so words on it are placed from `hidden` down. In the bath and at the doctor's the whole picture shows, without buttons.
+- `ui::Frame`: the cat's own screens. The picture shrinks to two thirds (`Stage::small`, three rows and pixels become two) and stands in the middle, with large buttons around it. `Around` is Care and Style, `Pick` the choosers. Words stand beside it, only what the cat says is on it. In the bath and at the doctor's the whole picture shows, without buttons.
+- Idle moments (`kIdle` in `yoru.cpp`): each one comes by once before any comes back. New ones may use any act with any prop on the card.
 - Double tap always opens the guard menu. The Play menu is the same one from the cat's Play button (`yoru::wantsPlay`). Only a tap on the cat itself (`yoru::onCat`) opens Care.
 - Keep the board simple: cat, name, outfit and theme all in Style. The portal is for fine tuning.
 - Known fault in 17, fixed here: the stuck check in `bootguard::watch` could, very rarely, restart a healthy board.

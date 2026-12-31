@@ -176,6 +176,35 @@ void Stage::send(Canvas& c, int y, int a, int b) {
   if (a <= b) c.line(a, y, b - a + 1, out_ + a);
 }
 
+// Two parts of a and one of b.
+static inline uint16_t twoOne(uint16_t p, uint16_t q) {
+  uint32_t a = (p | uint32_t(p) << 16) & 0x07E0F81F, b = (q | uint32_t(q) << 16) & 0x07E0F81F;
+  a = ((a * 21 + b * 11) >> 5) & 0x07E0F81F;
+  return uint16_t(a | a >> 16);
+}
+// Every three rows become two, and every three pixels too. The whole row y is in out_, and a to b of it changed.
+void Stage::shrink(Canvas& c, int y, int a, int b) {
+  const int part = y % 3;
+  uint16_t row[Layer::kWidth * 2 / 3];
+  for (int x = 0, i = 0; x < Layer::kWidth; x += 3) { row[i++] = twoOne(out_[x], out_[x + 1]); row[i++] = twoOne(out_[x + 2], out_[x + 1]); }
+  a = a > b ? 160 : a / 3 * 2; b = b < 0 ? -1 : b / 3 * 2 + 1;
+  if (part) {
+    const int l = a < a_ ? a : a_, r = b > b_ ? b : b_;
+    for (int x = l; x <= r; x++) out_[x] = part == 1 ? twoOne(third_[x], row[x]) : twoOne(row[x], third_[x]);
+    if (l <= r) send(c, y / 3 * 2 + part - 1, l, r);
+  }
+  memcpy(third_, row, sizeof(row));
+  a_ = a; b_ = b;
+}
+bool Stage::moves(int y) const {
+  for (const Layer* l : layer) {
+    if (!l || !l->src_ || !l->steps_) continue;
+    const int own = y - l->top();
+    if (own >= 0 && own < l->h_ && (l->steps_ > 1 || l->bandMoved(own))) return true;
+  }
+  return false;
+}
+
 Stage::Step Stage::step(Canvas& c) {
   for (; y_ < to; y_++) {
     const int y = y_;
@@ -192,6 +221,7 @@ Stage::Step Stage::step(Canvas& c) {
         if (l->left() + l->w_ - 1 > b) b = l->left() + l->w_ - 1;
       } else if (l->bandMoved(own)) look = true;
     }
+    if (small && !look) look = moves(y / 3 * 3) || moves(y / 3 * 3 + 1) || moves(y / 3 * 3 + 2);  // three rows go together
     if (!look) continue;
     for (Layer* l : layer) {
       if (!l || !l->src_) continue;
@@ -206,6 +236,8 @@ Stage::Step Stage::step(Canvas& c) {
     }
     if (a < 0) a = 0;
     if (b > 239) b = 239;
+    const int from = a, till = b;
+    if (small) { a = 0; b = 239; }
     if (a > b) continue;
     bool empty = true;
     for (Layer* l : layer) {
@@ -227,7 +259,7 @@ Stage::Step Stage::step(Canvas& c) {
       }
     }
     if (empty) memset(out_ + a, 0, size_t(b - a + 1) * 2);
-    send(c, y, a, b);
+    if (small) shrink(c, y, from, till); else send(c, y, a, b);
     y_++;
     return Step::More;
   }

@@ -20,6 +20,7 @@ static int files = 0;
 static State now_ = State::NoCard;
 static Stats st = {};
 static int px = 0, py = 0, cropFrom = 0, cropRows = 252;
+static bool small = false;
 
 struct Playing { std::unique_ptr<uint8_t[]> buffer; std::unique_ptr<Layer> layer; uint32_t nextAt = 0; };
 static Playing slot[Slots];
@@ -98,7 +99,7 @@ State test() {
 State state() { return now_; }
 bool ready() { return now_ == State::Ready; }
 bool hasFit(int f) { for (int i = 0; i < files; i++) if (pack[i].fit(f)) return true; return false; }
-void place(int x, int y, int crop, int rows) { px = x; py = y; cropFrom = crop; cropRows = rows; }
+void place(int x, int y, int crop, int rows, bool s) { px = x; py = y; cropFrom = crop; cropRows = rows; small = s; }
 const Stats& stats() { return st; }
 
 static void fail() {
@@ -173,6 +174,7 @@ void start() {
     windowAt = millis(); windowPics = 0; windowBytes = card::bytesRead;
   }
   stage->from = cropFrom; stage->to = cropFrom + cropRows;
+  stage->small = small;
   stage->all();
   drawing = false;
   dueAt = millis();

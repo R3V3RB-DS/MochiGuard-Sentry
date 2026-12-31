@@ -3,6 +3,7 @@
 #pragma once
 #include "core/pet.h"
 #include "core/types.h"
+#include "ui.h"
 
 namespace yoru {
 
@@ -13,7 +14,7 @@ void begin();                    // after the settings were read
 void tick(uint32_t now);         // time goes by for it, whatever is on the screen
 void enter(Scr s);
 Scr at();
-bool roomy();                    // the cat's own buttons, which are large, see ui::roomy
+ui::Frame around();              // its own screens have a smaller picture with buttons around it
 bool busy();                     // a scene is playing, which a tap ends
 void draw(bool full);            // the buttons beside the picture. The home screen has counters there instead, see main.cpp
 void frame(uint32_t now);        // moves the picture on. Call it as often as possible while it is on screen
