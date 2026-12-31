@@ -26,7 +26,7 @@ static uint8_t failures = 0;
 static uint32_t nextTry = 0, tryStarted = 0, nextHop = 0, nextScan = 60000, scanStarted = 0;
 static bool trying = false;
 static uint8_t hop = 1, liked = 0;
-static bool atLiked = false, road = false;
+static bool atLiked = false;
 static uint32_t lastLinger = 0;
 static bool gentle = false;
 
@@ -162,8 +162,7 @@ void tick() {
 
   // With no network to stay on, walk through the channels.
   if (!gotIp && !trying && !apOpen && !scanBusy && int32_t(now - nextHop) >= 0) {
-    atLiked = (liked || road) && !atLiked;
-    if (road && atLiked) liked = liked == 1 ? 6 : liked == 6 ? 11 : 1;
+    atLiked = liked && !atLiked;
     if (!atLiked) hop = uint8_t(hop % 13 + 1);
     esp_wifi_set_channel(atLiked ? liked : hop, WIFI_SECOND_CHAN_NONE);
     nextHop = now + 350;
@@ -220,8 +219,7 @@ void follow(const Mac& m) {
 }
 int8_t followed() { int8_t r = heardPrey; heardPrey = 0; return r; }
 void allowBackgroundScan(bool on) { bgScan = on; }
-void favourite(uint8_t ch) { if (!road) liked = ch <= 13 ? ch : 0; }
-void roadside(bool on) { if (road && !on) liked = 0; road = on; }
+void favourite(uint8_t ch) { liked = ch <= 13 ? ch : 0; }
 bool roaming() { return !gotIp && !trying && !apOpen && !scanBusy; }
 void linger() {
   uint32_t now = millis();

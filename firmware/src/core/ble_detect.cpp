@@ -449,11 +449,11 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
   }
   // A tracker is told at its first message, so that it can be hunted before it changes address. With its owner around it only
   // counts close by, because a street is full of those. Five a minute is plenty: made-up tags come in floods.
-  if (!road_ && isTracker(r.kind) && !r.announced && (!ownerNear(r.kind) || !r.strength.far())) {
+  if (isTracker(r.kind) && !r.announced && (!ownerNear(r.kind) || !r.strength.far())) {
     if (perhapsMoved(r, now)) r.held = true; else announce(r, now);
   }
   // One that spoke only once still gets told.
-  if (now - heldAt_ > 1000) { heldAt_ = now; for (BleRecord& h : rec_) if (h.used && h.held && !h.announced && !road_ && now - h.born > 8000) announce(h, now); }
+  if (now - heldAt_ > 1000) { heldAt_ = now; for (BleRecord& h : rec_) if (h.used && h.held && !h.announced && now - h.born > 8000) announce(h, now); }
   if (r.hits == 3 && r.changing() && !r.notable()) recognise(r, now);
   suspect(r, info.keyboard, now);
 
@@ -474,7 +474,7 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
     snprintf(d, sizeof(d), "%s", r.name[0] ? r.name : "No name given");
     r.reported = true;
     emit(Threat::Flipper, r, d);
-  } else if (isCamera(r.kind) && (!maybeCamera(r.kind) || (road_ && r.kind == BleKind::BodyCamera))) {
+  } else if (isCamera(r.kind) && !maybeCamera(r.kind)) {
     snprintf(d, sizeof(d), "%s%s%s", bleKindName(r.kind), r.name[0] ? ", " : "", r.name);
     r.reported = true;
     emit(Threat::Camera, r, d);

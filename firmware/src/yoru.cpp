@@ -61,9 +61,7 @@ static int themeFor(int t) {
   int day, month = localMonth(clockNow(), app.settings.v4.tzMinutes, day);
   return seasonTheme(month, day, hour());
 }
-static bool driving = false;
-static int carTheme() { for (int i = 0; i < cast::kThemes; i++) if (!strcmp(cast::kTheme[i].name, "Road trip")) return i; return 0; }
-static int placeNow() { return driving ? carTheme() : themeFor(pet.theme()); }
+static int placeNow() { return themeFor(pet.theme()); }
 static int fitFor(int f) {
   f = fitForStage(f, pet.stage(), themeNow);
   return f > 1 && !player::hasFit(f) ? 1 : f;
@@ -423,7 +421,7 @@ static void wishes(uint32_t now) {
   if (int32_t(now - wishAt) < 0) return;
   wishAt = (now + 240000 + rnd(240000)) | 1;
   const Feeling f = pet.feeling();
-  if (driving || quietHours() || friends::near() || (f != Feeling::Fine && f != Feeling::Glad)) return;
+  if (quietHours() || friends::near() || (f != Feeling::Fine && f != Feeling::Glad)) return;
   const bool daily = toAsk();
   static char how[48];
   wish = daily ? kWishes : int(rnd(kWishes));
@@ -488,7 +486,7 @@ static Look idleLook(uint32_t now) {
   if (!doneAt) doneAt = (now + 9000) | 1;
   if (!breakAt) breakAt = (now + 15 * 60000u) | 1;
   if (int32_t(now - doneAt) >= 0) {
-    if (doing.on && !driving && int32_t(now - breakAt) >= 0) {
+    if (doing.on && int32_t(now - breakAt) >= 0) {
       for (int i = 0; i < kBreakables; i++) if (int(kBreaks[i].with) == doing.front && kBreaks[i].act == doing.act) {
         // Kittens are the clumsiest: about every two hours, and less often with every stage.
         breakAt = (now + uint32_t(90 + rnd(60)) * 60000u * uint32_t(1 + pet.stage())) | 1;
@@ -894,7 +892,6 @@ void enter(Scr s) {
 }
 Scr at() { return scr; }
 
-void drive(bool on) { driving = on; }
 void paint() { themeNow = scr == Scr::Themes ? themeFor(choice ? choice - 1 : Pet::kAuto) : placeNow(); ui::paint(cast::kTheme[themeNow].colour); }
 
 struct Panel { const char* head; Icon icon; ui::Knob k[7]; int n; };
@@ -1238,7 +1235,7 @@ void frame(uint32_t now) {
     talkAt = std::max(talkAt, now + 6000);
   }
   // Once, for a board that was set up before the cat could ask: who am I talking to, and shall I keep a diary?
-  if (auto& v = app.settings.v27; !v.asked && (!v.age || !v.diary) && scr == Scr::Home && !busy() && pet.named() && !pet.asleep() && app.settings.setupDone && !driving && now > 20000 && mc::words::open()) { v.asked = 1; store::saveSettings(app.settings); about(); }
+  if (auto& v = app.settings.v27; !v.asked && (!v.age || !v.diary) && scr == Scr::Home && !busy() && pet.named() && !pet.asleep() && app.settings.setupDone && now > 20000 && mc::words::open()) { v.asked = 1; store::saveSettings(app.settings); about(); }
   if (scr != Scr::Home && scr != Scr::Friends && training < 0 && int32_t(now - touchedAt) > (scr >= Scr::Duel ? 180000 : 90000)) { if (scr == Scr::Names && !pet.named()) pet.rename(pet.nameIndex()); enter(Scr::Home); }
   if (scr == Scr::Home || scr == Scr::Train) startWaiting();
   if (scr == Scr::Home && !busy()) wishes(now); else wish = -1;

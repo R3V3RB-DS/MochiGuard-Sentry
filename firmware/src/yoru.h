@@ -30,7 +30,6 @@ void here();                     // someone touched the board. After a long time
 void attackSeen();               // counted for that
 bool wantsPlay();                // Play was pressed beside the cat, or left its toys: open the Play menu. True once
 void say(const char* text, uint32_t ms = 6000);
-void drive(bool on);             // it sits in the car, whatever place was chosen
 void paint();                    // gives every screen the colours of the theme
 
 // Things that happened.

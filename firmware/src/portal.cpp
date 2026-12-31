@@ -456,7 +456,7 @@ static void getCat() {
   j.stream();
   j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
    .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit() < cast::kFits && !fitsStage(c.fit(), c.stage()) ? 1 : c.fit()).num("theme", c.theme())
-   .yes("always", c.always()).str("owner", app.settings.v25.owner).num("age", app.settings.v27.age).num("diary", app.settings.v27.diary).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("card", player::ready())
+   .yes("always", c.always()).str("owner", app.settings.v25.owner).num("age", app.settings.v27.age).num("diary", app.settings.v27.diary).yes("hidden", app.settings.v18.hidden).yes("card", player::ready())
    .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
   for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
   j.close(']').list("names");
@@ -486,7 +486,6 @@ static void postCat() {
   else if (what == "diary") { setDiary(v); store::saveSettings(app.settings); text = !v ? "The diary is off" : app.settings.v27.diary ? "The diary is on" : "The cat will explain it and ask"; }
   else if (what == "forget") { if (!card::eraseDiary()) return reply(false, "The memory card can't be read right now"); text = "The diary is deleted"; }
   else if (what == "hidden") { app.settings.v18.hidden = v; store::saveSettings(app.settings); text = v ? "Other Sentries can't see it" : "Other Sentries can see it"; }
-  else if (what == "car") { app.settings.v18.noCar = !v; store::saveSettings(app.settings); text = v ? "It asks when it notices a ride" : "It never switches to driving mode"; }
   else return reply(false, "Unknown choice");
   yoru::save();
   reply(true, text);

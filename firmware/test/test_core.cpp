@@ -1,6 +1,5 @@
 // Runs on a normal computer: see tools/test.sh
 #include <cmath>
-#include "../src/core/motion.h"
 #include "../src/core/places.h"
 #include "../src/core/warmth.h"
 #include <cstdlib>
@@ -1531,46 +1530,11 @@ static void testPlayDate() {
   CHECK(!q.hear(reinterpret_cast<const uint8_t*>("MS"), 2, 0, 0));
 }
 
-// Houses with a router every 15 metres along a road, heard while walking through the channels.
-static int rides(double speed, int seconds, Motion& m, double& along, bool steady = false) {
-  int first = 0; static int ch = 0; static uint32_t noise = 1;
-  for (int t = 0; t < seconds * 1000; t += 350) {
-    ch = ch % 13 + 1; along += speed * 0.35;
-    for (int k = int(along / 15) - 8; k <= int(along / 15) + 8; k++) {
-      if (((k * 5) % 13 + 13) % 13 + 1 != ch) continue;
-      double x = k * 15 - along, d = std::sqrt(x * x + 144 + (k & 3) * 200);
-      noise = noise * 1103515245u + 12345u;
-      int r = int(-37 - 30 * std::log10(d)) - int(noise >> 16) % 8;
-      if (r < -92 || (noise >> 24) % 10 == 0) continue;  // one in ten is missed
-      const uint8_t b[6] = {2, uint8_t(k * 7), 9, uint8_t(k >> 8), uint8_t(k), 0};
-      m.hear(Mac(b), int8_t(r));
-    }
-    if (steady) for (int k = 0; k < 2; k++) { const uint8_t b[6] = {2, 1, 1, 1, uint8_t(k), 0}; m.hear(Mac(b), -40); }  // a phone and the car's own WiFi
-    m.tick(350);
-    if (!first && m.fast()) first = t / 1000 + 1;
-  }
-  return first;
-}
-static void test_motion() {
-  for (double v : {0.0, 1.4, 3.0}) { Motion m; double at = 0; CHECK(!rides(v, 1800, m, at)); }  // still, walking, running
-  for (double v : {9.0, 13.0, 20.0, 31.0}) {  // 20 to 70 miles an hour
-    Motion m; double at = 0; int s = rides(v, 300, m, at, true);
-    printf("  %.0f metres a second: noticed after %d s\n", v, s);
-    CHECK(s > 0 && s < 180);
-    m.depart(); CHECK(!m.settled());
-    rides(v, 900, m, at, true); CHECK(!m.settled());
-    rides(0, 120, m, at, true); CHECK(!m.settled());   // a red light
-    rides(v, 120, m, at, true); CHECK(!m.settled());
-    rides(1.4, 420, m, at); bool walked = m.settled(); rides(1.4, 180, m, at); CHECK(walked || m.settled());
-  }
-  { Motion m; double at = 0; rides(13, 300, m, at); m.depart(); rides(13, 60, m, at); rides(0, 330, m, at); CHECK(m.settled()); }  // parked
-  // A cafe beside a busy road: cars with WiFi of their own rush by, but the neighbours stay.
-  { Motion m; for (int s = 0; s < 3600; s++) { for (int k = 0; k < 6; k++) { const uint8_t b[6] = {2, 1, 1, 1, uint8_t(k), 0}; m.hear(Mac(b), int8_t(-60 - k * 4)); } if (s % 5 == 0) { const uint8_t b[6] = {2, 3, 3, uint8_t(s >> 8), uint8_t(s), 0}; m.hear(Mac(b), -60); } m.tick(1000); if (s > 100) CHECK(!m.fast()); } }
+static void test_roadside() {
   CHECK(flockWifi(Mac(), "Flock") && !flockWifi(Mac(), "Flock of sheep"));
   const uint8_t pack[] = {4, 0xFF, 0xC8, 0x09, 1}, named[] = {4, 0xFF, 0xC8, 0x09, 1, 11, 9, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'}, axon[] = {5, 0xFF, 0x4D, 0x03, 1, 2};
   CHECK(parseAdv(pack, sizeof(pack)).kind == BleKind::Other && parseAdv(named, sizeof(named)).kind == BleKind::FlockGear);
   Capture sink; BleDetector d(sink); d.onAdv(Mac(axon), axon, sizeof(axon), -50, 1000, false); CHECK(!sink.count(Threat::Camera));
-  d.road(true); d.onAdv(Mac(axon), axon, sizeof(axon), -50, 2000, false); CHECK(sink.count(Threat::Camera) == 1);
 }
 
 // The levels come from a film of a hunt on a real board: -70 to -74 with the Flipper at 2 feet, -46 to -52 right beside it.
@@ -1712,7 +1676,7 @@ static void test_words(const char* path) {
 int main(int argc, char** argv) {
   test_words(argc > 1 ? argv[1] : "");
   test_warmth(); test_slow_tags(); test_phone_hunt(); test_tags_that_move(); test_places();
-  test_motion();
+  test_roadside();
   testStage();
   testPet();
   testFun();

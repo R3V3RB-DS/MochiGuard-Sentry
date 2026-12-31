@@ -38,5 +38,4 @@ void allowBackgroundScan(bool on);
 // step, and stays a little longer where an attack was heard.
 void favourite(uint8_t ch);
 void linger();
-void roadside(bool on);    // every other step where roadside cameras speak: channels 1, 6 and 11
 }

@@ -53,7 +53,7 @@ struct Settings {
   struct alignas(4) V18 {     // Sentry
     bool cat = true;          // the cat's own sounds. Off is "Alerts only"
     bool hidden = false;      // not seen by other Sentries
-    bool noCar = false;       // never asks whether it is in a car
+    bool noCar = false;       // from builds 21 to 28, not used any more
     uint8_t spare[5] = {0};
   } v18;
   struct alignas(4) V25 {

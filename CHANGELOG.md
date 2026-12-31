@@ -4,8 +4,8 @@
 
 The card files are those of build 28.
 
-Fixed
-- "Are you in a car?" could come back at once after every answer, until a restart. It happened when the board was connected to WiFi again shortly after a drive. It is now only asked while driving without WiFi, only for a new ride, and never twice within five minutes.
+Removed
+- Driving mode, with its question, car scene and setting. The question could come back after every answer. Flock Safety cameras and other cameras are still found and told as before.
 
 ## Build 28
 

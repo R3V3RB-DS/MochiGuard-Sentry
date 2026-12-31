@@ -23,10 +23,8 @@ class AlertCenter : public EventSink {
   void tick(uint32_t now, uint32_t clock = 0) {
     now_ = now; clock_ = clock;
     // A tracker that was just found is only news for a moment. It stays in the log and the lists.
-    // In a car the same goes for cameras, so that nobody has to tap the screen on the road.
-    for (Alert& a : a_) if (a.open && (a.ev.threat == Threat::TrackerFound || (road_ && a.ev.threat == Threat::Camera)) && now - a.at > kNewsMs && now - a.at < 0x80000000u) a.open = false;
+    for (Alert& a : a_) if (a.open && a.ev.threat == Threat::TrackerFound && now - a.at > kNewsMs && now - a.at < 0x80000000u) a.open = false;
   }
-  void road(bool on) { road_ = on; }
   static constexpr uint32_t kNewsMs = 40000;
   void setMuted(uint32_t mask) { muted_ = mask; }  // one bit per Threat
   uint32_t muted() const { return muted_; }
@@ -60,7 +58,6 @@ class AlertCenter : public EventSink {
   void clearClosed();  // forgets everything that no longer waits for an answer
 
  private:
-  bool road_ = false;
   const DeviceLists& lists_;
   LogBook& log_;
   Journal& journal_;

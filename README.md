@@ -27,8 +27,6 @@ The card also gets two logs: `mochiguard-log.csv` with the alerts, and `mochigua
 
 **Talking and the diary.** Setup asks for an age group and whether to keep a diary, and both can be changed later on the board under Settings, About you, or on the Cat page of the portal. The diary is a file on the memory card, `mochiguard-feelings.csv`, with the date, the time, the feeling and what was chosen, so a parent can read it on a computer. It is never sent anywhere. The cat tells a child or a teenager that a grown-up can read it before it starts. Whoever chooses that they are not safe is never written down, and gets the numbers of people who can help (in the UK). The cat is a toy: it can't understand speech, can't call anyone, and says so.
 
-**Driving mode.** It notices a ride in a car from how quickly networks come and go, and asks. Nobody has to tap: without an answer it starts by itself, the cat gets in the car, and it ends once networks stay around again. Tags in passing cars stay quiet, and Flock Safety cameras and Axon police gear are told at once. Every other alert carries on. It only finds what gives off a WiFi or Bluetooth signal, which many road cameras do not, so silence never means a road has no cameras.
-
 **New card files** can be put on the memory card through the portal, under Settings. The card stays in.
 
 ## Build
