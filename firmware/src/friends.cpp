@@ -10,6 +10,7 @@
 #include "core/names.h"
 #include "core/playdate.h"
 #include "radio.h"
+#include "sound.h"
 #include "yoru.h"
 
 namespace friends {
@@ -133,6 +134,10 @@ void tick(uint32_t now) {
       if (it.ago < 1500 && it.rssi > -47) { if (++hits >= 3) date.reached(now); } else hits = 0;
     }
   }
+  if (s == State::On && date.hider() && date.since(now) > PlayDate::kTossMs + PlayDate::kHideMs) {  // a meow now and then, to give a hint
+    static uint32_t pip = 0;
+    if (int32_t(now - pip) >= 0) { pip = now + 15000 + esp_random() % 15000; if (app.settings.v4.sound && app.settings.v18.cat) sound::play(sound::Tune::Meow, app.settings.v4.loud); }
+  }
   if (s == State::On && date.game() == Date::Hide && !date.hider() && date.since(now) > PlayDate::kTossMs + PlayDate::kHideMs) {
     static int hits = 0;
     const Buddy* h = date.find(date.target());
@@ -163,11 +168,12 @@ const char* asks() {
 
 static struct { uint16_t id; uint32_t at; } told[6];
 static uint16_t inviting = 0;
+static uint32_t refusedAt = 0;   // after a no there is peace for ten minutes, whoever turns up
 static bool askedAlready(uint16_t id) { for (auto& t : told) if (t.id == id && t.at && millis() - t.at < 10800000u) return true; return false; }
 const char* invite() {
   static char t[96];
   char n[24];
-  if (date.isOpen() || app.settings.v18.hidden || !app.settings.setupDone || yoru::pet.asleep()) return nullptr;
+  if (date.isOpen() || app.settings.v18.hidden || !app.settings.setupDone || yoru::pet.asleep() || (refusedAt && millis() - refusedAt < 600000)) return nullptr;
   uint16_t who;
   if (date.ask(who) != Ask::None) { inviting = 0; return asks(); }
   for (int i = 0; i < PlayDate::kBuddies; i++) {
@@ -188,6 +194,7 @@ void invited(bool yes) {
   for (int i = 0; i < 6; i++) { if (told[i].id == inviting) { old = i; break; } if (int32_t(told[i].at - told[old].at) < 0) old = i; }
   told[old] = {inviting, std::max<uint32_t>(1, millis())};
   agreed = yes ? inviting : 0;
+  refusedAt = yes ? 0 : std::max<uint32_t>(1, millis());
   inviting = 0;
 }
 

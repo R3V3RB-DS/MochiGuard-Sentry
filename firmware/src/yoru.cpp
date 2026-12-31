@@ -144,7 +144,7 @@ bool busy() { return beats > 0; }
 struct Waiting { uint8_t kind = 0; int a = 0; };
 static Waiting queue_[4];
 static int queued = 0;
-enum : uint8_t { QGrew = 1, QLevel, QMission, QFoe, QFight, QFound, QFriend };
+enum : uint8_t { QGrew = 1, QLevel, QMission, QFoe, QFight, QFound, QFriend, QWarn, QCross, QBack };
 static void later(uint8_t kind, int a) {
   for (int i = 0; i < queued; i++) if (queue_[i].kind == kind && queue_[i].a == a) return;
   if (queued < 4) queue_[queued++] = {kind, a};
@@ -198,6 +198,9 @@ static void startWaiting() {
       Beat& b = add(w.a == 0 || w.a == 3 ? Act::Alert : Act::Look, 2600, cast::set(f.set), w.a == 1 ? int(Fx::Magnify) : -1, int(f.sign)); b.head = f.head; b.line = f.line; b.hue = f.hue; b.tune = sound::Tune::Meow;
       break;
     }
+    case QWarn: { Beat& b = add(Act::Sad, 5000, 0, int(Fx::Sweat)); b.head = "Don't forget me!"; b.line = "Soon I'll stop guarding"; b.hue = 0xE8A33Du; b.tune = sound::Tune::Meow; break; }
+    case QCross: { Beat& b = add(Act::Angry, 7000, 0, int(Fx::Puffs)); b.head = "I'm off duty!"; b.line = "Feed, wash and play with me"; b.hue = 0xFF6B5Eu; b.tune = sound::Tune::Hiss; break; }
+    case QBack: { Beat& b = add(Act::Cheer, 4000, 0, int(Fx::Confetti)); b.head = "Back on guard!"; b.line = "Thank you for looking after me"; b.hue = 0x3DD68Cu; b.tune = sound::Tune::Win; break; }
     case QFriend: {
       Beat& b = add(Act::Wave, 3500, cast::set(cast::Set::BurstGold), int(Fx::Hearts), int(Fx::SignFriends)); b.head = "A new friend!"; snprintf(lineText, sizeof(lineText), "%s says hello", kNames[size_t(w.a) < size_t(kNameCount) ? w.a : 0]); b.line = lineText; b.hue = 0xFF7BB0u; b.tune = sound::Tune::Happy;
       break;
@@ -242,6 +245,7 @@ static void chat() {
     case Feeling::Tired: say(any(kTired)); return;
     default: break;
   }
+  if (pet.warned()) { say("I feel forgotten. Soon I'll stop guarding."); return; }
   int h = hour(), b, n;
   switch (rnd(6)) {
     case 0: say(cast::kTheme[themeNow].line); return;
@@ -717,6 +721,9 @@ void tick(uint32_t now) {
   if (pet.grew()) later(QGrew, pet.stage());
   if (int m = pet.justFinished(); m >= 0) later(QMission, m);
   if (now - savedAt > 120000 && pet.changed()) save();
+  static bool guards = true, warns = false;
+  if (guards != pet.guarding()) { guards = !guards; later(guards ? QBack : QCross, 0); }
+  if (warns != pet.warned()) { warns = !warns; if (warns) later(QWarn, 0); }
   static int theme = -1;
   int want = themeFor(pet.theme());
   if (theme != want && scr != Scr::Themes) { theme = want; paint(); knobsStale = true; }

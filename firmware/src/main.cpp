@@ -1490,7 +1490,7 @@ static void updateScreen(uint32_t now) {
   if (view == View::Menu && int32_t(now - menuUntil) >= 0) { if (page == Page::Invite) friends::invited(false); show(View::Home); }
   if (view != View::Menu) learningAlert = 0;
   // Alerts take over the screen, except while someone is hunting or setting up. Only red ones interrupt the menu.
-  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game);
+  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game || page == Page::Invite);
   // An alert puts the game on hold. It carries on once the alert has been dealt with.
   if (gameShown && (view != View::Menu || page != Page::Game || urgent)) game.hold(now);
   if (gameShown && view == View::Home && !a) { openMenu(Page::Game); game.resume(now); }
