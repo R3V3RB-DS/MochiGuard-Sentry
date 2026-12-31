@@ -1,12 +1,14 @@
 # Unpacks clips for a look: view.py OUT.png scale background clip:coat:picture ...
 import sys,struct,numpy as np
 from PIL import Image
+OPAQUE=lambda p:'bg_' in p or 'sp_' in p
 def load(p):
     b=open(p,'rb').read();x,y,w,h,n,r,k,l=struct.unpack('<8i',b[:32]);pal=np.frombuffer(b,'>u2',242*k,32).reshape(k,242);d=b[32+484*k:];assert len(d)==l
     fr=[];at=0
     for i in range(n):
-        L=d[at]|d[at+1]<<8|d[at+2]<<16;at+=3;e=at+L;im=np.zeros((h,w),np.uint8);ab=np.full(w,0 if w==240 and h==252 and not (x or y) else 255,np.uint8)
+        L=d[at]|d[at+1]<<8|d[at+2]<<16;at+=3;e=at+L;at+=2+2*((h+15)//16);im=np.zeros((h,w),np.uint8)
         for yy in range(h):
+            if yy%16==0:ab=np.full(w,0 if OPAQUE(p) else 255,np.uint8)
             c=d[at];at+=1
             if c!=255:at+=1
             q=0;row=ab.copy()

@@ -1,0 +1,18 @@
+// Renders everything that goes on the card, one file for each clip, in OUT. node build.js OUT PART PARTS [name...]
+// Names: bg_THEME, ov_THEME, sp_SCENE, so_SCENE, fx_NAME_STAGE, cat_OUTFIT_STAGE_ACTION. What is there already is left alone.
+const fs=require('fs');const {raw,pack,cat}=require('./clip.js');const {wear,COATS,g}=require('./rig.js');const {put,SCALE}=require('./rig2.js');
+const {FITS}=require('./fits.js');const AC=require('./acts.js').X;const {T,SP,fix}=require('./scenes.js');const FX=require('./fx.js').X;
+const [,,out,part,parts,...only]=process.argv;
+const pic=(s,y=34)=>raw(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="252" viewBox="0 ${y} 240 252">${fix(s)}</svg>`);
+const mix=(a,b,w)=>{const o=Buffer.alloc(a.length);for(let i=0;i<a.length;i++)o[i]=Math.round(a[i]*(1-w)+b[i]*w);return o};
+const loop=(f,rate,secs)=>{const n=Math.round(rate*secs),X=rate,fr=[];for(let i=0;i<n;i++){const p=pic(f(20+i/rate)),k=i-(n-X)+1;fr.push(k>0?mix(p,pic(f(20+i/rate-secs)),k/(X+1)):p)}return fr};
+const J=[];
+for(const [k,t] of Object.entries(T)){J.push(['bg_'+k,()=>pack(loop(t.bg,8,10),240,252,1,8,1)]);if(t.over(20.5)||t.over(23))J.push(['ov_'+k,()=>pack(loop(t.over,8,10),240,252,1,8,0)])}
+for(const [k,t] of Object.entries(SP)){const s=/burst|arena/.test(k)?4:5;J.push(['sp_'+k,()=>pack(loop(t.bg,8,s),240,252,1,8,1)]);if(t.over(20.5))J.push(['so_'+k,()=>pack(loop(t.over,8,s),240,252,1,8,0)])}
+for(const [k,a] of Object.entries(FX))for(const s of a.fit?[0,1,2]:[0]){const n=Math.round(a.d*a.r);J.push([`fx_${k}_${s}`,()=>pack([...Array(n)].map((_,i)=>pic(a.fit?put(s,a.f(i/a.r)):a.f(i/a.r),0)),240,252,1,a.r,0)])}
+for(const [f] of [['bare'],...FITS])for(const s of [0,1,2])for(const [k,a] of Object.entries(AC))if(!!a.bare==(f=='bare'))J.push([`cat_${f}_${s}_${k}`,()=>cat(f,s,k)]);
+module.exports={J};
+if(require.main===module){fs.mkdirSync(out,{recursive:true});let n=0;const t0=Date.now();
+ J.forEach(([k,f],i)=>{if(only.length?!only.some(o=>k.startsWith(o)):i%parts!=part)return;const p=`${out}/${k}.clip`;if(fs.existsSync(p)&&!only.length)return;
+  const r=f();fs.writeFileSync(p+'.tmp',r.out);fs.renameSync(p+'.tmp',p);n++;fs.appendFileSync(out+'/log.txt',`${k} ${r.out.length} ${r.log.trim()}\n`)});
+ console.log('done',part,n,((Date.now()-t0)/1000|0)+' s')}

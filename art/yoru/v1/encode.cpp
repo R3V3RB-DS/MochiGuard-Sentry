@@ -65,14 +65,15 @@ int main(){if(getenv("COL"))kColours=atoi(getenv("COL"));
   if(bg){x0=y0=0;x1=W-1;y1=H-1;}if(x1<0){x0=x1=y0=y1=0;}
   int w=x1-x0+1,hh=y1-y0+1;vector<u8> out;
   vector<u8> above(w);
+  int nb=(hh+15)/16,top=0;  // bands of 16 rows, so the board can leave out those where nothing moved
   for(int n=0;n<N;n++){
-    size_t at=out.size();out.resize(at+3);
+    size_t at=out.size();out.resize(at+5+2*nb);uint32_t moved=0;
     const vector<u8>&now=ix[n],&old=ix[(n+N-1)%N];
-    fill(above.begin(),above.end(),bg?0:255);
     for(int y=0;y<hh;y++){
+      if(y%16==0){fill(above.begin(),above.end(),bg?0:255);size_t p=out.size()-at-5-2*nb;if(p>65535)return 3;out[at+5+y/8]=p;out[at+6+y/8]=p>>8;}
       const u8*r=&now[size_t(y+y0)*W+x0],*o=&old[size_t(y+y0)*W+x0];
       int a=0,b=w-1;while(a<w&&r[a]==o[a])a++;while(b>a&&r[b]==o[b])b--;
-      if(a>=w||N==1)out.push_back(255);else{out.push_back(a);out.push_back(b);}
+      if(a>=w||N==1)out.push_back(255);else{out.push_back(a);out.push_back(b);moved|=1u<<(y/16);}
       int x=0;
       auto same=[&](int p){int k=0;while(p+k<w&&r[p+k]==above[p+k])k++;return k;};
       auto run=[&](int p){int k=1;while(p+k<w&&r[p+k]==r[p])k++;return k;};
@@ -86,11 +87,11 @@ int main(){if(getenv("COL"))kColours=atoi(getenv("COL"));
       }
       memcpy(above.data(),r,w);
     }
-    size_t len=out.size()-at-3;out[at]=len;out[at+1]=len>>8;out[at+2]=len>>16;
+    size_t len=out.size()-at-3;out[at]=len;out[at+1]=len>>8;out[at+2]=len>>16;out[at+3]=moved;out[at+4]=moved>>8;top=max(top,int(len));
   }
   int o[8]={x0,y0,w,hh,N,rate,K,int(out.size())};fwrite(o,4,8,stdout);
   for(int k=0;k<K;k++)for(int m=0;m<242;m++){double c[3]={0,0,0};if(m<M)for(int d=0;d<3;d++)c[d]=C[size_t(m)*DP+k*3+d];else if(m==241&&gw>0)for(int d=0;d<3;d++)c[d]=min(255.,glow[k*3+d]/gw);
     int p=(int(min(31.,c[0]*31/255+.5))<<11)|(int(min(63.,c[1]*63/255+.5))<<5)|int(min(31.,c[2]*31/255+.5));fputc(p>>8,stdout);fputc(p&255,stdout);}
   fwrite(out.data(),1,out.size(),stdout);
-  fprintf(stderr,"%d vectors, %d x %d at %d,%d, %.0f bytes a picture\n",U,w,hh,x0,y0,double(out.size())/N);
+  fprintf(stderr,"%d vectors, %d x %d at %d,%d, %.0f bytes a picture, %d at most\n",U,w,hh,x0,y0,double(out.size())/N,top);
 }
