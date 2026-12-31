@@ -108,7 +108,7 @@ State test() {
 
 State state() { return now_; }
 bool ready() { return now_ == State::Ready; }
-bool hasGuest(int kind) { return guest && guest->pack.find(cast::guest(kind, 1, 1, cast::Act::Idle)); }
+bool hasGuest(int kind) { return guest && guest->pack.find(cast::guest(kind, 1, 1, 1, cast::Act::Idle)); }
 bool hasFit(int f) { for (int i = 0; i < files; i++) if (held[i]->pack.fit(f)) return true; return false; }
 void place(int x, int y, int crop, int rows, bool s) { px = x; py = y; cropFrom = crop; cropRows = rows; small = s; }
 const Stats& stats() { return st; }
@@ -137,10 +137,12 @@ static void load(int i) {
   for (; from < files && !at; from++) if (cat ? held[from]->pack.fit(int(p.id >> 16 & 255)) : !from) at = held[from]->pack.find(p.id);
   if (!at && cat && files) { from = 1; at = held[0]->pack.find((p.id & 0xFF00FFFF) | 0x10000); }  // rather no clothes than no cat
   Held* in = from ? held[from - 1].get() : nullptr;
-  if (!at && p.id >> 24 > 4 && guest) {  // rather another outfit or move than nobody
+  if (!at && p.id >> 24 > 4 && guest) {  // rather its bandana, another move or another breed than nobody
     in = guest.get();
-    const uint32_t bare = (p.id & 0xFF00FFFF) | 0x10000;
-    if (!(at = in->pack.find(p.id)) && !(at = in->pack.find(bare))) at = in->pack.find(bare & 0xFFFFFF00);
+    at = in->pack.find(p.id);
+    if (!at) at = in->pack.find((p.id & 0xFFFF01FF) | 0x200);
+    if (!at) at = in->pack.find((p.id & 0xFFFF0100) | 0x200);
+    if (!at) at = in->pack.find((p.id & 0xFF000100) | 0x200);
   }
   if (!at || !in) return;
   int sectors = i == Place ? 3 : 2;

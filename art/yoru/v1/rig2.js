@@ -1,6 +1,6 @@
 // Draws the puppet. fit: an outfit from fits.js. stage: 0 kitten, 1 young, 2 grown, 3 legendary. q: the pose. Each stage has a build of its own.
 const {A,G,Y,COATS,wear,F,g,op,sin,cos,abs,TAU}=require('./rig.js');
-const {INK,S,P,L,O,both,cel,star,NOSE,MOUTH,whisk,EARS,HEADS,BODY,raised,eye,shine}=A;
+const DOG=A.DOG;const {INK,S,P,L,O,both,cel,star,NOSE,MOUTH,whisk,EARS,HEADS,BODY,raised,eye,shine}=A;
 const swirl=(x,r)=>{let d='';for(let i=0;i<=40;i++){const q=i/40*TAU*2.2+r,m=i/40*12;d+=(i?'L':'M')+(x+cos(q)*m).toFixed(1)+' '+(96+sin(q)*m).toFixed(1)}return O(x,96,15,15.5,'#fff')+L(d,3)+`<ellipse cx="${x}" cy="96" rx="15" ry="15.5" fill="none" stroke="${INK}" stroke-width="3.6"/>`};
 const eyes=(o)=>{const f=Y.lid||Y.fur;return eye(Y.eye,f,o)+`<g transform="translate(200 0) scale(-1 1)">${eye(Y.eye,f,Object.assign({},o,{look:-(o.look||0)}))}</g>`+shine(74,o)+shine(126,o)};
 const KEAR=['M40 84C27 66 30 47 43 41C58 43 73 52 82 64Z','M46 73C38 63 39 54 46 50C55 52 64 58 70 65Z'];          // a kitten: small, round and wide apart
@@ -17,7 +17,7 @@ function draw(fit,stage,q0){
  const {o,c}=F[fit]();const Y0=c.fur&&Y.n=='Yoru'?Object.assign({},Y):null;if(Y0)Object.assign(Y,c);
   const kit=stage==0,yng=stage==1,leg=stage==3,K0=kit?{fur:Y.fur,belly:Y.belly}:null;
   if(kit){Y.fur=light(Y.fur,.12);Y.belly=light(Y.belly,.2)}
-  const hs=kit?1.24:yng?1.02:1,bs=kit?.68:yng?.94:1,bw=yng?.84:1,ts=kit?.44:yng?.94:1;
+  const hs=kit?1.24:yng?1.02:1,bs=kit?.68:yng?.94:1,bw=(yng?.84:1)*(Y.bw||1),bh=Y.bh||1,ts=kit?.44:yng?.94:1;
  // tail
  let tl=o.tail||A.SITC();
  tl=g(`translate(130 182) rotate(${(q.ty*q.tq).toFixed(2)}) scale(${(ts*(1+q.puff*.18)).toFixed(3)}) translate(-130 -182)`,tl);
@@ -29,24 +29,26 @@ function draw(fit,stage,q0){
  const stand=o.stand;
  let body=(stand?legs:sit)+(kit&&!stand?O(100,150,20,15,Y.belly):'')+(o.body||'')+(leg&&!stand?ruff(Y.tail[1],light(Y.tail[1],.5)):'')+(stand?'':q.r2?'':q.raise?pawL:pawL+pawR);
  let armS=o.arms||'';  // arms() saw G when the outfit was made
- const kx=(bs*bw*(1+q.br*.006+q.puff*.07)).toFixed(4),ky=(bs*(1+q.br*.014)).toFixed(4);
+ const kx=(bs*bw*(1+q.br*.006+q.puff*.07)).toFixed(4),ky=(bs*bh*(1+q.br*.014)).toFixed(4);
  const bt=`translate(100 184) scale(${kx} ${ky}) translate(-100 -184)`;
- const e=o.ears?EARS[o.ears]:kit?KEAR:yng?YEAR:leg?LEAR:EARS.normal,ear=cel(e[0],Y.ear||Y.fur,P(e[1],Y.inear)+(o.eartip||''));
+ const e=o.ears?EARS[o.ears]:kit?KEAR:yng?YEAR:leg?LEAR:EARS.normal,ear=Y.dog?DOG.ear(stage):cel(e[0],Y.ear||Y.fur,P(e[1],Y.inear)+(o.eartip||''));
  const ears=o.noears?'':g(`rotate(${-q.eL} 62 70)`,ear)+`<g transform="translate(200 0) scale(-1 1) rotate(${-q.eR} 62 70)">${ear}</g>`;
  const mark=o.mark===''?(Y.n=='Yoru'?'':Y.mark):o.mark&&Y.n=='Yoru'?o.mark:Y.mark;
  const lidc=Y.lid||Y.fur;
  const closed=(q.shut||q.joy)?both(O(74,95,kit?23:21,kit?24:20,lidc)+(q.joy?L('M60 100Q73 82 86 100',4.5):L('M59 97Q73 108 87 97',4.5))):'';
  const sw=q.sw===undefined?'':both(O(74,93,21,20,lidc))+swirl(73,q.sw)+swirl(127,-q.sw);
  const ex=o.eye||{};
- const eo={lid:q.lid,tilt:q.tilt,look:q.look,rx:(q.rx||ex.rx||14)+(kit?4.6:yng?1:0),ry:(q.ry||ex.ry||15)+(kit?5:yng?1:0),slit:q.slit||(kit?8.5:4)};
+ const eo={lid:q.lid,tilt:q.tilt,look:q.look,rx:(q.rx||ex.rx||14)+(kit?4.6:yng?1:0),ry:(q.ry||ex.ry||15)+(kit?5:yng?1:0),slit:q.slit||(kit?8.5:Y.dog?8:4)};
  if(kit){eo.lid=Math.max(0,eo.lid-9);eo.tilt=eo.tilt>7?3:Math.min(-5,eo.tilt-8)}else if(yng){eo.lid+=2;eo.tilt-=2}
+ if(Y.dog){if(!Y.fierce&&q.tilt==4&&!kit){eo.tilt-=3.5;eo.lid-=2}eo.rx+=Y.big||0;eo.ry+=Y.big||0}
  const mouth=q.mouth||(kit&&(o.mouth||'smirk')=='smirk'?'calm':o.mouth)||'smirk';
- const head=(o.preEar||'')+ears+cel(HEADS[o.head||'round'],Y.fur,(kit&&mark?g('translate(100 60) scale(.72) translate(-100 -60)',mark):mark||'')+P('M26 110Q100 152 174 110V142H26Z',Y.sh)+O(74,60,15,5,'#fff','opacity=".28" transform="rotate(-18 74 60)"'))
-  +(o.under||'')+(q.glow?both(O(73,96,24,23,Y.eye[1],'opacity=".35"')):'')+eyes(eo)+(kit&&!q.shut&&!q.joy&&q.sw===undefined?O(69,89,6,7,'#fff')+O(121,89,6,7,'#fff')+O(80,107,3,3,'#fff')+O(132,107,3,3,'#fff'):'')+closed+sw
-  +(o.noface&&!q.face?'':NOSE(Y.nose)+(MOUTH[mouth]||MOUTH.calm)()+(kit||Y.n=='Goma'||Y.n=='Sakura'?both(O(54,115,7,3.6,'#ff8fb8','opacity=".6"')):''))
-  +(o.nowhisk?'':whisk(Y.whisk||'#cdbfff'))+(yng&&!o.noears&&!o.hair?fringe(Y.tail[1]=='#ffffff'?Y.eye[0]:Y.tail[1]):'')+(o.front||'')+(kit&&!o.noears&&!o.hair?g('translate(0 13)',fluff(Y.fur)+P('M89 34H111V40H89Z',Y.fur)):'')+(leg&&o.crest!==0?S('M100 40L108 54L100 74L92 54Z','#fff6c8',2.4)+P('M100 44L105 54L100 69Z','#ffc93c')+both(P('M76 50L81 58L76 68L71 58Z','#ffd86b')):'')+q.hf;
- const hd=(1-bs)*50;  // a smaller body, so the head sits lower
- const ht=`translate(${(q.hx).toFixed(2)} ${(q.br*1.2+q.hy+hd).toFixed(2)}) rotate(${q.hr.toFixed(2)} 100 130) translate(100 130) scale(${kit?1.16:hs} ${hs}) translate(-100 -130)`;
+ const flop=Y.dog&&DOG.LOW[Y.ears];
+ const head=(o.preEar||'')+(flop?'':ears)+cel(Y.dog&&DOG.HEAD[Y.head]||HEADS[o.head||'round'],Y.fur,(kit&&mark?g('translate(100 60) scale(.72) translate(-100 -60)',mark):mark||'')+P('M26 110Q100 152 174 110V142H26Z',Y.sh)+O(74,60,15,5,'#fff','opacity=".28" transform="rotate(-18 74 60)"'))
+  +(Y.dog?DOG.brows():'')+(flop?ears:'')+(Y.topk&&!o.noears?DOG.top(stage):'')+(Y.dog&&!o.noears&&!o.hair?DOG.extra():'')+(Y.dog&&!o.noface?DOG.muzzle():'')+(o.under||'')+(q.glow?both(O(73,96,24,23,Y.eye[1],'opacity=".35"')):'')+eyes(eo)+(kit&&!q.shut&&!q.joy&&q.sw===undefined?O(69,89,6,7,'#fff')+O(121,89,6,7,'#fff')+O(80,107,3,3,'#fff')+O(132,107,3,3,'#fff'):'')+closed+sw
+  +(o.noface&&!q.face?'':(Y.dog?DOG.NOSE(Y.nose)+DOG.mouth(mouth):NOSE(Y.nose)+(MOUTH[mouth]||MOUTH.calm)())+(kit||Y.n=='Goma'||Y.n=='Sakura'?both(O(54,115,7,3.6,'#ff8fb8','opacity=".6"')):''))
+  +(o.nowhisk||Y.dog?'':whisk(Y.whisk||'#cdbfff'))+(yng&&!o.noears&&!o.hair&&!Y.dog?fringe(Y.tail[1]=='#ffffff'?Y.eye[0]:Y.tail[1]):'')+(o.front||'')+(kit&&!o.noears&&!o.hair&&!Y.topk?g('translate(0 13)',fluff(Y.fur)+P('M89 34H111V40H89Z',Y.fur)):'')+(leg&&o.crest!==0?S('M100 40L108 54L100 74L92 54Z','#fff6c8',2.4)+P('M100 44L105 54L100 69Z','#ffc93c')+both(P('M76 50L81 58L76 68L71 58Z','#ffd86b')):'')+q.hf;
+ const hd=(1-bs*bh)*50;  // a smaller body, so the head sits lower
+ const ht=`translate(${(q.hx).toFixed(2)} ${(q.br*1.2+q.hy+hd).toFixed(2)}) rotate(${q.hr.toFixed(2)} 100 130) translate(100 130) scale(${((kit?1.16:hs)*(Y.hw||1)).toFixed(4)} ${(hs*(Y.hh||1)).toFixed(4)}) translate(-100 -130)`;
  const arm=(ang,m)=>g(`translate(0 ${hd*.6})`+(m?' translate(200 0) scale(-1 1)':''),kit?g('translate(100 150) scale(.74) translate(-100 -150)'+(bs<1?' translate(-8 10)':''),raised(stand?G.arm:null,ang)):raised(stand?G.arm:null,ang));
  let up='';if(q.r2)up=arm(q.r2,0)+arm(q.r3===undefined?q.r2:q.r3,1);else if(q.raise)up=arm(q.raise,0);
  const beh=o.behind?g(`translate(${(q.hx*.4).toFixed(2)} ${(q.br*.8+hd*.8).toFixed(2)})`,o.behind):'';

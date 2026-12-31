@@ -21,7 +21,7 @@ int ff_mutex_create(int){return 1;} void ff_mutex_delete(int){} int ff_mutex_tak
 }
 PARTITION VolToPart[2]={{0,0},{1,0}}; static FATFS fs;
 static void on(){assert(f_mount(&fs,"0:",1)==FR_OK);} static void off(){f_mount(nullptr,"0:",0);}
-static std::vector<uint8_t> file(size_t kb,uint32_t art,int seed){std::vector<uint8_t>v(kb*1024);srand(seed);for(auto&x:v)x=rand();memcpy(&v[0],"SNTRYPK2",8);uint32_t s=v.size()/512;memcpy(&v[24],&s,4);memcpy(&v[28],&art,4);return v;}
+static std::vector<uint8_t> file(size_t kb,uint32_t art,int seed){std::vector<uint8_t>v(kb*1024);srand(seed);for(auto&x:v)x=rand();memcpy(&v[0],"SNTRYPK3",8);uint32_t s=v.size()/512;memcpy(&v[24],&s,4);memcpy(&v[28],&art,4);return v;}
 static std::vector<uint8_t> get(const char*n){on();FIL f;std::vector<uint8_t>v;if(f_open(&f,n,FA_READ)==FR_OK){v.resize(f_size(&f));UINT g;f_read(&f,v.data(),v.size(),&g);f_close(&f);}off();return v;}
 static const char* piece(int n,const std::vector<uint8_t>&v,uint32_t at,bool&done,size_t most=131072){done=false;on();const char*w=packin::start('0',n,at,v.size(),0xA1);if(!w){size_t e=std::min(v.size(),at+most);for(size_t i=at;i<e;i+=1436)packin::feed(&v[i],std::min<size_t>(1436,e-i));w=packin::finish(done);}off();return w;}
 static const char* all(int n,const std::vector<uint8_t>&v){bool done=false;const char*w;uint32_t at=0;while(!done){w=piece(n,v,at,done);if(w)return w;at=packin::have();

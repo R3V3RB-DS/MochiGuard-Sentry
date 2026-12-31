@@ -2,12 +2,12 @@
 
 ## Build 28
 
-No new card files are needed.
+All card files are new: delete the old ones first. With the dogs they take 1.79 GB instead of 1.97 GB, so everything fits a 2 GB card. No animation was left out, a picture part that comes back is now stored once.
 
 Added
 - A list of friends under Friends: who it has met, how often, how many games, and when last. Add friend is one tap during a play date.
 - When the memory card is nearly full it asks to clear its log. Yes deletes the card's lists of alerts and finds, never the diary. No asks again after a day, and guarding carries on either way.
-- Ready for the dog version: a dog on a play date hides in a box until its pictures (`guests.pak`) are on the card.
+- Dogs on play dates: 24 dogs, from bulldog to robot dog, are in `guests.pak`. They wear a bandana, one of 14 collars, a headset, sunglasses, a crown, a bobble hat, a pirate's or a superhero's outfit.
 
 Changed
 - Play dates have large buttons around the cats: Talk, Play, Add friend and Bye. Asking "Shall we play?" opens the games. Also when the board is held sideways.

@@ -4,8 +4,12 @@ const T=Object.assign({},require('../themes.js').T,require('../themes2.js').T);
 const FITS=[['plain','No outfit'],['thunder','Thunder'],['ninja','Shadow ninja'],['hacker','Hacker'],['galaxy','Galaxy'],['ronin','Ronin'],['boba','Boba barista'],['samurai','Samurai'],['shrine','Shrine guardian'],['astronaut','Astronaut'],['detective','Detective'],['dragon','Dragon onesie']];
 const add=(k,n,f)=>{F[k]=f;FITS.push([k,n])};
 const PB=()=>cel('M62 132Q100 152 138 132L134 146L100 170L66 146Z','#241a5e',st([[86,149,4,'#ffd86b'],[114,149,4,'#ffd86b'],[100,157,5]]),3);
-F.plain=()=>yo({tail:SITC(),body:Y.n=='Yoru'?PB():cel('M62 132Q100 152 138 132L134 146L100 170L66 146Z',Y.tail[1]=='#ffffff'||Y.n=='Kin'||Y.n=='Kuro'?Y.eye[0]:Y.tail[1],P('M62 146Q100 176 138 146V172H62Z','rgba(20,0,50,.22)')+star(100,153,7,'#fff'),3)});
+F.plain=()=>yo({tail:SITC(),body:Y.n=='Yoru'?PB():cel('M62 132Q100 152 138 132L134 146L100 170L66 146Z',Y.scarf?Y.scarf:Y.tail[1]=='#ffffff'||Y.n=='Kin'||Y.n=='Kuro'?Y.eye[0]:Y.tail[1],P('M62 146Q100 176 138 146V172H62Z','rgba(20,0,50,.22)')+star(100,153,7,'#fff'),3)});
 F.bare=()=>yo({tail:SITC()});
+// Dog collars, in the colour Y.collar. Not in FITS, because no cat wears them: see COLLARS in dogs.js.
+const band=x=>cel('M58 130Q100 156 142 130L144 147Q100 174 56 147Z',Y.collar||'#e8324f',P('M56 143Q100 168 144 143V176H56Z','rgba(20,0,50,.24)')+(x||''),3);
+F.collar=()=>yo({tail:SITC(),body:band(both(L('M62 136Q80 148 96 149',2,'#ffffff')))+O(100,157,11,11,INK)+O(100,157,8.6,8.6,Y.tag||'#ffd86b')+star(100,157,6.4,'#fff')});
+F.spikes=()=>yo({tail:SITC(),body:both(S('M62 148L58 163L76 154ZM80 154L79 171L93 158Z','#e4e9f6',2.4))+S('M94 158L100 175L106 158Z','#e4e9f6',2.4)+band(both(O(68,144,3.6,3.6,'#e4e9f6')+O(84,151,3.6,3.6,'#e4e9f6'))+O(100,153.500,3.6,3.6,'#e4e9f6'))});
 const button=(x,y,c='#ffcf5c')=>O(x,y,2.6,2.6,c,`stroke="${INK}" stroke-width="1.4"`);
 const S1=(c,inn,ar,o)=>yo(Object.assign({stand:1,tail:STC(),body:suit(c,inn||''),arms:arms(ar||c)},o));
 add('pirate','Pirate',()=>S1('#f4f0ff',[130,142,154,166].map(y=>P(`M58 ${y}H142V${y+6}H58Z`,'#d8324f')).join('')+P('M60 156H140V165H60Z','#3a2430')+S('M92 154H108V167H92Z','#ffcf5c',2),'#f4f0ff',{noears:1,front:HATEARS()+L('M46 74L154 84',3.4)+O(127,96,17,16,INK)+cel('M32 66Q40 22 100 20Q160 22 168 66Q134 46 100 48Q66 46 32 66Z','#2a2340',P('M120 10H180V80H130Z','rgba(0,0,0,.3)')+L('M36 62Q66 42 100 44Q134 42 164 62',3,'#ffcf5c'),3.4)+O(100,34,6.5,6,'#fff')+P('M96 37H104V42H96Z','#fff')+O(97.5,34,1.6,1.8,INK)+O(102.5,34,1.6,1.8,INK)}));

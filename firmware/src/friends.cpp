@@ -364,8 +364,19 @@ void tap(int hit) {
 static player::Part guestPart(const Buddy& b, int size, Act a, int dx, int dy, bool flip) {
   if (!guestsAsked) { guestsAsked = true; guestsThere = player::hasGuest(b.kind); }
   player::Part p;
-  p.id = guestsThere ? cast::guest(b.kind, cast::bare(a) ? 0 : std::max<int>(1, b.fit), size, a) : cast::fx(Fx::Box, size);
-  p.coat = b.coat; p.dx = dx; p.dy = dy; p.flip = flip;
+  int fit = 1, colour = 0;
+  if (const int c = int(b.fit) - cast::kCollarAt; c >= 0 && c < cast::kCollars) { fit = cast::kCollar[c].drawing; colour = cast::kCollar[c].colour; }
+  else {
+    static const uint8_t likeIt[][2] = {{4, 59}, {45, 59}, {53, 59}, {82, 59}, {89, 59}, {91, 59}, {92, 59}, {93, 62}, {94, 62}, {35, 62}, {18, 70}, {96, 70}, {77, 57}, {60, 13}};
+    fit = b.fit;
+    for (auto& l : likeIt) if (l[0] == fit) fit = l[1];
+    bool there = false;
+    for (uint8_t w : cast::kDogWear) there = there || w == fit;
+    if (!there) fit = 1;
+  }
+  p.id = guestsThere ? cast::guest(b.kind, b.coat % cast::kDogs, fit, size, a) : cast::fx(Fx::Box, size);
+  p.coat = uint8_t(colour);
+  p.dx = dx; p.dy = dy; p.flip = flip;
   return p;
 }
 static player::Part catPart(uint8_t coat, uint8_t fit, uint8_t stage, Act a, int dx, int dy, bool flip) {

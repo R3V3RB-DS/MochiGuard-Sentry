@@ -1,15 +1,17 @@
 // Puts Yoru's pictures together: a background, cats and things in front of them, each a clip of its own on the memory card.
 // Any cat can wear any outfit in any place, because they only meet here. Nothing needs a whole picture in memory.
 //
-// A card file starts with a sector of its own: "SNTRYPK2", then in 32 bits, low byte first: how many clips, where the speed test
+// A card file starts with a sector of its own: "SNTRYPK3", then in 32 bits, low byte first: how many clips, where the speed test
 // starts (sector), how long it is (bytes), its CRC-32, size of the file (sectors), number of the art, then 32 bytes with one bit for
 // each outfit in it. From sector 1 on the list of clips, in order: number and first sector, 32 bits each.
 // A clip: x, y, w, h, coats, pictures a second, bands, flags (8 bits, flag 1: nothing behind it shows), pictures (16 bits), 0, 0,
 // where the pictures start (32 bits). At 16 the colours: 242 for each coat, RGB565, high byte first. The last is for glows.
 // A picture: how many bytes follow (24 bits), a bit for each band of 16 rows in which something moved (16 bits), where each band
-// starts (16 bits each), then the rows. A row: 255 when it is as before, or the first and last column that changed. Then, until
-// the row is full: 0 to 62, that many plus one as in the row above. 63, all the rest as above. 64 to 127, that many less 63 follow.
-// 128 and up, the next one, that many less 126 times. The first row of a band has 255 above it, or 0 in a clip with flag 1.
+// starts, counted from the first picture (24 bits each), for each band that moved the first and last column that changed in each four
+// rows (255 first for none), then the bands that were not in an earlier picture. A band that comes back is kept only once.
+// A row, until it is full: 0 to 63, a quarter of that as in the row above, then one to four pixels follow. 64 to 126, that many less
+// 63 as above. 127, all the rest as above. 128 to 191, that many less 127 pixels follow. 192 and up, the next one, that many less 190
+// times. The first row of a band has 255 above it, or 0 in a clip with flag 1.
 // A pixel: up to 240 a colour, 241 to 247 the glow, 248 to 254 ink, both from 1/8 to 7/8 thick, 255 nothing.
 #pragma once
 #include <cstddef>
@@ -68,8 +70,11 @@ class Layer {
   int room_;
   uint32_t sector_ = 0, held_ = 0xFFFFFFFFu;  // the clip, and which of its sectors is in the buffer
   int have_ = 0, pos_ = 0;
-  uint32_t start_ = 0, picAt_ = 0, len_ = 0, bandsAt_ = 0;
-  uint16_t band_[16] = {0}, moved_ = 0;
+  uint32_t start_ = 0, picAt_ = 0, len_ = 0;
+  uint32_t band_[16] = {0};
+  uint16_t moved_ = 0;
+  uint8_t wide_[16][8];  // which columns changed, for every four rows
+
   int16_t dx_ = 0, dy_ = 0;
   uint8_t x_ = 0, y_ = 0, w_ = 0, h_ = 0, rate_ = 1, bands_ = 0, first_ = 0, last_ = 0;
   bool flip_ = false, opaque_ = false, changed_ = false;

@@ -18,7 +18,7 @@ and needs looking after. Private while V1 is being tried out.
 
 ## Install
 
-1. Copy every `sentry*.pak` file and `words.pak` to a FAT32 memory card, straight on the card and not in a folder. Coming from an older build, delete its `sentry*.pak` files first.
+1. Copy every `sentry*.pak` file, `guests.pak` and `words.pak` to a FAT32 memory card, straight on the card and not in a folder. Coming from an older build, delete all its `.pak` files first. A 2 GB card is enough, 4 GB is recommended.
 2. Update from the portal or the update page with the program file, as with MochiGuard. Settings and lists stay.
 
 Without the card the board guards just the same, shows a still picture and has a small set of words.
@@ -35,6 +35,6 @@ The card also gets two logs: `mochiguard-log.csv` with the alerts, and `mochigua
 
 - The program: `firmware/tools/build.py OUT` or PlatformIO. Tests: `firmware/tools/test.sh`.
 - The whole program on a computer, with a script of taps and attacks: `firmware/tools/host.sh`.
-- The card files: `art/yoru/v1/run.sh CLIPS 3`, then `node art/yoru/v1/pack.js CLIPS OUT`.
+- The card files: `art/yoru/v1/run.sh CLIPS 3`, then `recode PACKED CLIPS/*.clip` (see `recode.cpp`) and `node art/yoru/v1/pack.js PACKED OUT`. The dogs: `GUESTS=1 node art/yoru/v1/pack.js PACKED OUT/guests.pak '^dog_'`.
 
 Never confirmed on a real board: see the end of `CLAUDE.md`.

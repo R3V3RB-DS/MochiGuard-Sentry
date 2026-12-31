@@ -4,11 +4,12 @@ const fs=require('fs');
 let src=fs.readFileSync(__dirname+'/../cats3.js','utf8').split('if(require.main===module)')[0].split('\n').filter(l=>!/^const (fs|svg|soft)=|^module|^const css/.test(l)).join('\n');
 src=src.replace(/const fs=require[^\n]*\n/,'\n')
  .replace(/^const yo=.*$/m,'const yo=(o,c)=>({o:Object.assign({mouth:"smirk",mark:null},o),c:c||{}});')
- .replace(/^const SITC=/m,'const SITC=()=>').replace(/^const STC=/m,'const STC=()=>').replace(/^const HATEARS=/m,'const HATEARS=()=>').replace(/^const YM=/m,'const YM=()=>Y.mark||\'\';const YM0=()=>')
+ .replace(/^const SITC=(.*);$/m,'const SITC=()=>Y.dog?out.DOG.tail():$1;').replace(/^const STC=(.*);$/m,'const STC=()=>Y.dog?out.DOG.tail():$1;').replace(/^const HATEARS=(.*);$/m,'const HATEARS=()=>Y.dog?out.DOG.hatEars():$1;').replace(/^const YM=/m,'const YM=()=>Y.mark||\'\';const YM0=()=>')
  .replace(/:SITC\b/g,':SITC()').replace(/:STC\b/g,':STC()').replace(/([+:])HATEARS/g,'$1HATEARS()').replace(/\+YM\+/g,'+YM()+')
  .replace(/const comet=.*$/m,"const comet=(d,b)=>cel(d,Y.tail[0],P('M150 60H204V'+b+'H150Z',Y.tail[1])+P(`M150 ${b-3}H204V${b+15}H150Z`,Y.tail[2])+P('M124 184Q170 186 182 130L204 200H124Z',Y.sh));")
  .replace(/^const arms=.*$/m,'const arms=(c,p)=>{G.arm=[c,p];return G.r2?"":G.raise?armL(c,p):both(armL(c,p))};');
 const A={};new Function('out','require',src+'\nObject.assign(out,{INK,S,P,L,O,OI,both,cel,star,eye,shine,NOSE,MOUTH,whisk,EARS,HEADS,BODY,G,pearl,st,bolt,Y,SITC,STC,HATEARS,armL,arms,raised,suit,cup,flame,yo,F});')(A,require);
+const DOG=require('./dogs.js')(A,A.Y,A.both);A.DOG=DOG;
 const {INK,S,P,L,O,OI,both,cel,star,NOSE,MOUTH,whisk,EARS,HEADS,BODY,G,pearl,st,Y,SITC,STC,HATEARS,arms,suit,yo,F,raised}=A;
 const sin=Math.sin,cos=Math.cos,abs=Math.abs,TAU=2*Math.PI;
 const g=(t,s)=>`<g transform="${t}">${s}</g>`,op=(o,s)=>`<g opacity="${o}">${s}</g>`;
@@ -51,6 +52,7 @@ const COATS=[
  {n:'Blade',s:'Steel street cat',fur:'#3b3f52',belly:'#d5dae8',inear:'#7a5f7c',eye:['#1f9dff','#ffe25a'],nose:'#ff8fa0',tail:['#3b3f52','#20222e','#8b93ac'],mark:P('M100 46L116 48L110 70L100 82L90 70L84 48Z','#20222e')+P('M100 54L106 58L100 74L94 58Z','#8b93ac')+both(P('M38 86L60 90L46 96ZM40 102L58 102L48 112Z','#20222e'))+O(100,116,24,14,'#d5dae8'),bm:bands('#20222e'),whisk:'#c3cade'},
 ];
 for(const c of COATS){c.sh=c.sh||N;c.paw=c.paw||c.belly}
-const wear=i=>{for(const k of Object.keys(Y))delete Y[k];Object.assign(Y,COATS[i])};
+if(process.env.DOG)COATS.splice(0,COATS.length,...DOG.D);
+const wear=i=>{for(const k of Object.keys(Y))delete Y[k];Object.assign(Y,typeof i=='object'?i:COATS[i])};
 
 module.exports={A,G,Y,COATS,wear,F,g,op,sin,cos,abs,TAU,N};

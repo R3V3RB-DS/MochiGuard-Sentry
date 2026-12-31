@@ -1,6 +1,6 @@
 // Renders everything that goes on the card, one file for each clip, in OUT. node build.js OUT PART PARTS [name...]
 // Names: bg_THEME, ov_THEME, sp_SCENE, so_SCENE, fx_NAME_STAGE, cat_OUTFIT_STAGE_ACTION. What is there already is left alone.
-const fs=require('fs');const {raw,pack,cat}=require('./clip.js');const {wear,COATS,g}=require('./rig.js');const {put,SCALE}=require('./rig2.js');
+const fs=require('fs');const {raw,pack,cat,dog}=require('./clip.js');const {wear,COATS,g}=require('./rig.js');const {put,SCALE}=require('./rig2.js');
 const {FITS}=require('./fits.js');const AC=require('./acts.js').X;const {T,SP,fix}=require('./scenes.js');const FX=require('./fx.js').X;
 const [,,out,part,parts,...only]=process.argv;
 const pic=(s,y=34)=>process.env.PAD?cut(s,y):raw(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="252" viewBox="0 ${y} 240 252">${fix(s)}</svg>`);
@@ -15,6 +15,7 @@ for(const [k,a] of Object.entries(FX))for(const s of a.fit?[0,1,2]:[0]){const n=
 // The kitten, young and legendary cat have styles of their own, the others are drawn on the grown cat. A legendary cat wears those too.
 const ST=(f,s)=>f=='bare'||f=='plain'?[0,1,2,3]:[s===undefined?2:s];
 for(const [f,,fs_] of [['bare'],...FITS])for(const s of ST(f,fs_))for(const [k,a] of Object.entries(AC))if(!!a.bare==(f=='bare'))J.push([`cat_${f}_${s}_${k}`,()=>cat(f,s,k)]);
+const {D:DOGS,MOVES,WEAR,COLLARS}=require('./rig.js').A.DOG;for(const f of ['plain',...WEAR,...COLLARS.map(c=>c[0])])DOGS.forEach((d,i)=>{for(const s of [0,1])for(const k of MOVES)J.push([`dog_${i}_${f}_${s}_${k}`,()=>dog(i,s,k,f)])});
 module.exports={J};
 if(require.main===module)(async()=>{fs.mkdirSync(out,{recursive:true});let n=0;const t0=Date.now();
  for(let i=0;i<J.length;i++){const [k,f]=J[i];if(only.length?!only.some(o=>k.startsWith(o)):i%parts!=part)continue;

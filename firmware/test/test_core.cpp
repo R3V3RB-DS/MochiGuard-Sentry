@@ -1235,7 +1235,7 @@ struct FakeCanvas : Stage::Canvas {
 static void testStage() {
   static FakeCard card;
   card.d.assign(512 * 8, 0);
-  memcpy(card.d.data(), "SNTRYPK2", 8);
+  memcpy(card.d.data(), "SNTRYPK3", 8);
   card.put(8, {1, 0, 0, 0});
   card.d[24] = 8;                                                   // sectors
   card.put(512, {7, 0, 0, 1, 2, 0, 0, 0});                          // clip 0x01000007 at sector 2
@@ -1272,10 +1272,11 @@ static void testStage() {
   static Screen kept, fresh;
   std::vector<int> clip = {40, 31, 8, 20, 1, 15, 2, 0, 6, 0, 0, 0, int(start & 255), int(start >> 8), 0, 0}, body;
   for (int pic = 0; pic < 6; pic++) {  // a bar that moves one pixel to the right each time, over 20 rows
-    std::vector<int> rows; int second = 0;
-    for (int y = 0; y < 20; y++) { if (y == 16) second = int(rows.size()); rows.insert(rows.end(), {0, 7}); for (int x = 0; x < 8; x++) { if (!x) rows.push_back(0x47); rows.push_back(x == pic || x == pic + 1 ? 0 : 255); } }
-    int len = int(rows.size()) + 6;
-    body.insert(body.end(), {len & 255, len >> 8, 0, 3, 0, 0, 0, second & 255, second >> 8});
+    std::vector<int> rows; int second = 0; const int first = int(body.size()) + 27;
+    for (int y = 0; y < 20; y++) { if (y == 16) second = first + int(rows.size()); for (int x = 0; x < 8; x++) { if (!x) rows.push_back(0x87); rows.push_back(x == pic || x == pic + 1 ? 0 : 255); } }
+    int len = int(rows.size()) + 24;
+    body.insert(body.end(), {len & 255, len >> 8, 0, 3, 0, first & 255, first >> 8, 0, second & 255, second >> 8, 0});
+    for (int i = 0; i < 8; i++) { body.push_back(0); body.push_back(7); }
     body.insert(body.end(), rows.begin(), rows.end());
   }
   card.d.resize(at + body.size() + 2048);

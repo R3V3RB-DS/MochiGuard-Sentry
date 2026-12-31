@@ -32,7 +32,8 @@ uint16_t Tint::on(uint16_t c) const {
 bool Pack::open(Source& s) {
   src_ = nullptr;
   uint8_t b[kSector];
-  if (!s.read(0, b, 1) || memcmp(b, "SNTRYPK2", 8)) return false;
+  if (!s.read(0, b, 1) || memcmp(b, "SNTRYPK", 7)) return false;
+  if (b[7] != '3') { clips = 1; art = 0; return false; }  // from before build 28
   clips = u32(b + 8); testAt = u32(b + 12); testLen = u32(b + 16); testCrc = u32(b + 20); sectors = u32(b + 24); art = u32(b + 28);
   memcpy(fits_, b + 32, sizeof(fits_));
   if (!clips || clips > 20000 || testLen % kSector || testLen > 1000000) return false;
@@ -97,8 +98,8 @@ bool Layer::head() {
   if (e < 0) return false;
   len_ = uint32_t(a | b << 8 | c << 16);
   moved_ = uint16_t(d | e << 8);
-  for (int i = 0; i < bands_; i++) { int l = byte(), h = byte(); if (h < 0) return false; band_[i] = uint16_t(l | h << 8); }
-  bandsAt_ = picAt_ + 5 + 2u * bands_;
+  for (int i = 0; i < bands_; i++) { int l = byte(), m = byte(), h = byte(); if (h < 0) return false; band_[i] = uint32_t(l | m << 8 | h << 16); }
+  for (int i = 0; i < bands_; i++) if (moved_ >> i & 1) for (uint8_t& v : wide_[i]) { int g = byte(); if (g < 0) return false; v = uint8_t(g); }
   line_ = -1;
   return len_ < 100000;
 }
@@ -123,29 +124,26 @@ bool Layer::row(int y) {
   if (y == line_) return true;
   int band = y >> 4;
   if (line_ < 0 || line_ > y || line_ >> 4 != band) {
-    if (!seek(bandsAt_ + band_[band])) return false;
+    if (!seek(start_ + band_[band])) return false;
     line_ = band * 16 - 1;
     memset(idx_, opaque_ ? 0 : 255, w_);
   }
   while (line_ < y) {
-    int a = byte();
-    if (a < 0) return false;
-    changed_ = a != 255;
-    if (changed_) { first_ = uint8_t(a); int b = byte(); if (b < a || b >= w_) return false; last_ = uint8_t(b); }
     for (int x = 0; x < w_;) {
       int o = byte();
       if (o < 0) return false;
-      if (o == 0x3F) break;
-      int n = o < 0x40 ? o + 1 : o < 0x80 ? o - 0x3F : o - 0x7E;
+      if (o == 0x7F) break;
+      int n = o < 0x40 ? (o & 3) + 1 : o < 0x7F ? o - 0x3F : o < 0xC0 ? o - 0x7F : o - 0xBE;
+      if (o < 0x40) x += o >> 2;
       if (x + n > w_) return false;
-      if (o >= 0x80) { int v = byte(); if (v < 0) return false; memset(idx_ + x, v, size_t(n)); }
-      else if (o >= 0x40) {
+      if (o >= 0xC0) { int v = byte(); if (v < 0) return false; memset(idx_ + x, v, size_t(n)); }
+      else if (o < 0x40 || o >= 0x80) {
         int left = n, to = x;
         while (left) {
           int k = have_ * Pack::kSector - pos_;
           if (k <= 0) { if (!seek(held_ * Pack::kSector + uint32_t(pos_))) return false; continue; }
           if (k > left) k = left;
-          memcpy(idx_ + to, in_ + pos_, size_t(k));
+          if (k < 5) for (int i = 0; i < k; i++) idx_[to + i] = in_[pos_ + i]; else memcpy(idx_ + to, in_ + pos_, size_t(k));
           pos_ += k; to += k; left -= k;
         }
       }
@@ -153,6 +151,9 @@ bool Layer::row(int y) {
     }
     line_++;
   }
+  const uint8_t* e = wide_[band] + (y >> 2 & 3) * 2;
+  changed_ = moved_ >> band & 1 && e[0] != 255;
+  if (changed_) { first_ = e[0]; last_ = e[1]; if (last_ < first_ || last_ >= w_) return false; }
   return true;
 }
 

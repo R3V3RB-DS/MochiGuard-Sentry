@@ -16,7 +16,7 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
   `player::test()` tries 8, 16, 20 and 25 MHz and uses the fastest that reads without a fault.
 - A clip is 240 by 252. Sideways screens leave out the top and bottom six rows.
 - `player::hole`: words on top of the picture. Setting the same part again costs nothing, but changing it twice a round loads it every round.
-- `art/yoru/v1`: `rig.js` and `rig2.js` are the cat, `acts.js` its moves, `fits.js` the outfits, `fx.js` the props and attackers, `scenes.js` and `../themes*.js` the places, `build.js` makes the clips (a few hours for all, `PAD=1` when one fails), `pack.js` the card files.
+- `art/yoru/v1`: `rig.js` and `rig2.js` are the cat, `acts.js` its moves, `fits.js` the outfits, `fx.js` the props and attackers, `scenes.js` and `../themes*.js` the places, `build.js` makes the clips (a few hours for all, `PAD=1` when one fails), `recode` packs them tighter (needed: the board only reads what it writes), `pack.js` makes the card files.
 
 ## The cat
 
@@ -26,8 +26,10 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
   Byte 8 has the kind of animal (cat, dog) in bits 4 and 5, and bit 6 when a friend code takes the place of seed and target.
 - Nobody may be able to follow a Sentry: with the den closed it sends no name or look, and its number and Bluetooth address change every 15 minutes and after each play date (`newVisit`).
   The friend code (`src/core/pals`, saved as `pals`) only goes to those it is together with. So the list can't say that a friend is nearby, only that it is here. Never send the owner's name, age group or diary.
-- Another animal is drawn from `guests.pak` on the card: numbers `cast::guest(kind, fit, size, act)`, art number `kGuests` whatever the version, made with `GUESTS=1 node pack.js`. It needs the moves of `friends.cpp` in sizes 0 and 1:
-  about 290 MB for a hundred outfits. Without the file it hides in a box. Outfits and coats are numbers in the lists of that animal, but the moves (`Act`) must be the same for both.
+- Another animal is drawn from `guests.pak` on the card: numbers `cast::guest(kind, breed, fit, size, act)`, art number `kGuests` whatever the version, made with `GUESTS=1 node pack.js CLIPS guests.pak '^dog_'`. It needs the moves of
+  `friends.cpp` in sizes 0 and 1 (`MOVES` in `dogs.js`). Without the file it hides in a box. A dog's coat number is its breed. Each breed has a shape of its own, so an outfit costs about 57 MB for all 24. That is why the card has only those of `WEAR` in `dogs.js`,
+  and two collars whose colours are palettes (`COLLARS`, outfit numbers from `cast::kCollarAt` = 112 on, which the dog version has to send). Other outfits show as the nearest one (`likeIt` in `friends.cpp`) or the bandana. The moves (`Act`) must be the same for both animals.
+- `art/yoru/v1/dogs.js`: the 24 dogs, on the bones of the cat, so every outfit and move fits. Approved by the owner on 2026-12-31. Only add breeds at the end. `DOG=1` makes the scripts draw dogs instead of cats, `dogsheet.js` shows them all.
 - `ui::Frame::Den`: words along the top, cats at full size without the ceiling, up to six buttons below. Its front page is Talk, Play, Add friend and Bye.
 - `src/sound`: tones for alerts, short recordings made by `tools/make_sounds.py` for the cat, through the DAC on pin 26. An alert always wins.
 

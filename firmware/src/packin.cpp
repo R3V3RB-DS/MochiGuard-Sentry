@@ -76,7 +76,7 @@ void feed(const uint8_t* p, size_t n) {
 static const char* place() {  // everything is there: give it its name
   uint32_t h[8];
   UINT n = 0;
-  bool ok = f_lseek(f.get(), 0) == FR_OK && f_read(f.get(), h, sizeof(h), &n) == FR_OK && n == sizeof(h) && (number_ == kWords ? !memcmp(h, "SNTRYWRD", 8) && uint64_t(h[3]) * 512 == size : !memcmp(h, "SNTRYPK2", 8) && uint64_t(h[6]) * 512 == size);
+  bool ok = f_lseek(f.get(), 0) == FR_OK && f_read(f.get(), h, sizeof(h), &n) == FR_OK && n == sizeof(h) && (number_ == kWords ? !memcmp(h, "SNTRYWRD", 8) && uint64_t(h[3]) * 512 == size : !memcmp(h, "SNTRYPK3", 8) && uint64_t(h[6]) * 512 == size);
   stop();
   got = 0;
   char now[24], name[24], old[24];

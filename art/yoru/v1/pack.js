@@ -1,15 +1,18 @@
 // Puts the clips together into card files, and writes src/core/art.h, which holds the numbers and names the program uses.
 // node pack.js names            only writes art.h
 // node pack.js CLIPS OUT        makes OUT/sentry.pak, sentry2.pak and so on
-// node pack.js CLIPS FILE small makes one small file for tests. With GUESTS=1 it is a guests.pak, with the cats in it as another animal
-const fs=require('fs');const zlib=require('zlib');const {COATS}=require('./rig.js');const {FITS}=require('./fits.js');const AC=require('./acts.js').X;const {T,SP}=require('./scenes.js');const {X:FX,FOODS,TOYS,FO}=require('./fx.js');
+// node pack.js CLIPS FILE small makes one small file for tests. With GUESTS=1 it is a guests.pak: GUESTS=1 node pack.js CLIPS guests.pak '^dog_'
+const fs=require('fs');const zlib=require('zlib');const {COATS,A:{DOG:{D:DOGS,WEAR,COLLARS}}}=require('./rig.js');const {FITS}=require('./fits.js');const AC=require('./acts.js').X;const {T,SP}=require('./scenes.js');const {X:FX,FOODS,TOYS,FO}=require('./fx.js');
 const themes=Object.keys(T),scenes=Object.keys(SP),acts=Object.keys(AC),fx=Object.keys(FX),fits=['bare',...FITS.map(f=>f[0])];
 const fitStage=['bare',...FITS].map((f,i)=>i<2?15:f[2]===undefined?12:1<<f[2]);
+const CAT=112;  // where the numbers of the collars start, with some room for more outfits before it
 const cap=s=>s.split('_').map(w=>w[0].toUpperCase()+w.slice(1)).join('');
 const guests=+process.env.GUESTS||0;let h=0;for(const c of [themes,scenes,acts,fx,fits,COATS.map(c=>c.n)].join('|'))h=(Math.imul(h,31)+c.charCodeAt(0))>>>0;
 const id=n=>{const a=n.split('_');const k=a[0];if(k=='bg'||k=='ov')return 0x02000000|themes.indexOf(a[1])<<8|(k=='ov'?1:0);
  if(k=='sp'||k=='so')return 0x03000000|scenes.indexOf(a.slice(1).join('_'))<<8|(k=='so'?1:0);
  if(k=='fx')return 0x04000000|fx.indexOf(a.slice(1,-1).join('_'))<<8|+a[a.length-1];
+ if(k=='dog'){const f=a.slice(2,-2).join('_'),i=COLLARS.findIndex(c=>c[0]==f),w=i<0?fits.indexOf(f):CAT+COLLARS.slice(0,i).reduce((n,c)=>n+c.length-1,0);
+  return 0x05000000|+a[1]<<16|w<<9|+a[a.length-2]<<8|acts.indexOf(a[a.length-1])}
  return (guests?4+guests:1)<<24|fits.indexOf(a.slice(1,-2).join('_'))<<16|+a[a.length-2]<<8|acts.indexOf(a[a.length-1])};
 const q=s=>JSON.stringify(s.replace(/<br>/g,' '));const c565=c=>{const n=parseInt(c.slice(1),16);return '0x'+((n>>19&31)<<11|(n>>10&63)<<5|n>>3&31).toString(16).toUpperCase().padStart(4,'0')};
 function names(){const L=(n,l)=>`enum class ${n} : uint8_t { ${l.map(cap).join(', ')} };\n`;
@@ -23,6 +26,8 @@ namespace cast {
 
 static constexpr uint32_t kArt = 0x${h.toString(16).toUpperCase()};
 static constexpr uint32_t kGuests = 0x47535431;  // the art number of every guests.pak
+static constexpr int kDogs = ${DOGS.length};
+static constexpr const char* kDog[kDogs] = {${DOGS.map(d=>q(d.s)).join(', ')}};
 ${L('Act',acts)}${L('Fx',fx)}${L('Set',scenes)}
 struct Coat { const char *name, *about; uint16_t fur, shine; };
 static constexpr int kCoats = ${COATS.length};
@@ -48,8 +53,14 @@ static constexpr const char* kToy[kToys] = {${toys.map(f=>q(f[1][0])).join(', ')
 static constexpr const char* kFoe[kFoes] = {${foes.map(f=>q(f[1][0])).join(', ')}};
 
 constexpr uint32_t cat(int fit, int stage, Act a) { return stage > 2 && !(kFitStage[fit] == 15 || kFitStage[fit] == 8) ? cat(fit, 2, a) : 0x01000000u | uint32_t(fit) << 16 | uint32_t(stage) << 8 | uint32_t(a); }
-// Another animal on a play date, from guests.pak. kind: 1 for a dog. Outfits by its own numbers, moves by these, size 0 or 1.
-constexpr uint32_t guest(int kind, int fit, int size, Act a) { return uint32_t(4 + kind) << 24 | uint32_t(fit) << 16 | uint32_t(size) << 8 | uint32_t(a); }
+// Another animal on a play date, from guests.pak. kind: 1 for a dog. Each breed is a drawing of its own. Outfits and moves by these numbers, size 0 or 1.
+constexpr uint32_t guest(int kind, int breed, int fit, int size, Act a) { return uint32_t(4 + kind) << 24 | uint32_t(breed) << 16 | uint32_t(fit << 1 | size) << 8 | uint32_t(a); }
+// Collars are the outfit numbers from kCollarAt on: one drawing for each kind, and its colours have a number each.
+struct Collar { const char* name; uint8_t drawing, colour; };
+static constexpr int kCollarAt = ${CAT}, kCollars = ${COLLARS.reduce((n,c)=>n+c.length-1,0)};
+static constexpr Collar kCollar[kCollars] = {${(()=>{let n=0;return COLLARS.map(c=>{const d=n+CAT;return c.slice(1).map((v,i)=>{n++;return `{${q(v[0])}, ${d}, ${i}}`}).join(', ')}).join(', ')})()}};
+// What a visiting dog can be seen in. The others show as the one that looks most like it, or as its bandana (1).
+static constexpr uint8_t kDogWear[] = {1, ${WEAR.map(f=>fits.indexOf(f)).join(', ')}};
 constexpr uint32_t place(int theme) { return 0x02000000u | uint32_t(theme) << 8; }
 constexpr uint32_t over(int theme) { return place(theme) | 1; }
 constexpr uint32_t set(Set s) { return 0x03000000u | uint32_t(s) << 8; }
@@ -70,7 +81,7 @@ function make(files,out,testLen=262144){files=files.map(f=>({n:f.n,i:id(f.n),p:f
   h[0]=v[0];h[1]=v[1];h[2]=v[2];h[3]=v[3];h[4]=v[6];h[5]=v[5];h[6]=Math.ceil(v[3]/16);h[7]=op;h.writeUInt16LE(v[4],8);h.writeUInt32LE(start,12);
   const len=up(start+b.length-32-pal)*S,o=Buffer.alloc(len);h.copy(o);b.copy(o,16,32,32+pal);b.copy(o,start,32+pal);fs.writeSync(fd,o,0,len,at*S);
   dir.writeUInt32LE(f.i>>>0,k*8);dir.writeUInt32LE(at,k*8+4);at+=len/S;if(f.i>>>24==1)fit[(f.i>>16&255)>>3]|=1<<((f.i>>16&255)&7)});
- fs.writeSync(fd,dir,0,dir.length,S);const hd=Buffer.alloc(S);hd.write('SNTRYPK2');[files.length,test,testLen,zlib.crc32(noise),at,guests?0x47535431:h].forEach((v,i)=>hd.writeUInt32LE(v>>>0,8+i*4));fit.copy(hd,32);fs.writeSync(fd,hd,0,S,0);fs.closeSync(fd);
+ fs.writeSync(fd,dir,0,dir.length,S);const hd=Buffer.alloc(S);hd.write('SNTRYPK3');[files.length,test,testLen,zlib.crc32(noise),at,guests?0x47535431:h].forEach((v,i)=>hd.writeUInt32LE(v>>>0,8+i*4));fit.copy(hd,32);fs.writeSync(fd,hd,0,S,0);fs.closeSync(fd);
  console.log(out,files.length,'clips',(at*S/1048576).toFixed(1)+' MB')}
 module.exports={id,themes,scenes,acts,fx,fits};
 if(require.main===module){names();const [,,dir,out,small]=process.argv;if(dir!='names'){
