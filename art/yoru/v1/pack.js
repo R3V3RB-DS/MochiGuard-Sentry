@@ -4,6 +4,7 @@
 // node pack.js CLIPS FILE small makes one small file for tests
 const fs=require('fs');const zlib=require('zlib');const {COATS}=require('./rig.js');const {FITS}=require('./fits.js');const AC=require('./acts.js').X;const {T,SP}=require('./scenes.js');const {X:FX,FOODS,TOYS,FO}=require('./fx.js');
 const themes=Object.keys(T),scenes=Object.keys(SP),acts=Object.keys(AC),fx=Object.keys(FX),fits=['bare',...FITS.map(f=>f[0])];
+const fitStage=['bare',...FITS].map((f,i)=>i<2?15:f[2]===undefined?12:1<<f[2]);
 const cap=s=>s.split('_').map(w=>w[0].toUpperCase()+w.slice(1)).join('');
 let h=0;for(const c of [themes,scenes,acts,fx,fits,COATS.map(c=>c.n)].join('|'))h=(Math.imul(h,31)+c.charCodeAt(0))>>>0;
 const id=n=>{const a=n.split('_');const k=a[0];if(k=='bg'||k=='ov')return 0x02000000|themes.indexOf(a[1])<<8|(k=='ov'?1:0);
@@ -30,6 +31,8 @@ ${COATS.map(c=>`    {${q(c.n)}, ${q(c.s)}, ${c565(c.fur)}, ${c565(c.eye[0])}},`)
 
 static constexpr int kFits = ${fits.length};  // 0 is no clothes at all, for sleep and the bath
 static constexpr const char* kFit[kFits] = {${[['','Nothing'],...FITS].map(f=>q(f[1])).join(', ')}};
+// Which stages of the cat wear it, a bit each. Those with both 4 and 8 are drawn on the grown cat only.
+static constexpr uint8_t kFitStage[kFits] = {${fitStage.join(', ')}};
 
 // The five colours of a theme's screens: background, card, raised card, main colour, second colour.
 struct Theme { const char *name, *line; uint16_t colour[5]; bool over; int8_t hat; };
@@ -43,7 +46,7 @@ static constexpr const char* kFood[kFoods] = {${foods.map(f=>q(f[1][0])).join(',
 static constexpr const char* kToy[kToys] = {${toys.map(f=>q(f[1][0])).join(', ')}};
 static constexpr const char* kFoe[kFoes] = {${foes.map(f=>q(f[1][0])).join(', ')}};
 
-constexpr uint32_t cat(int fit, int stage, Act a) { return 0x01000000u | uint32_t(fit) << 16 | uint32_t(stage) << 8 | uint32_t(a); }
+constexpr uint32_t cat(int fit, int stage, Act a) { return stage > 2 && !(kFitStage[fit] == 15 || kFitStage[fit] == 8) ? cat(fit, 2, a) : 0x01000000u | uint32_t(fit) << 16 | uint32_t(stage) << 8 | uint32_t(a); }
 constexpr uint32_t place(int theme) { return 0x02000000u | uint32_t(theme) << 8; }
 constexpr uint32_t over(int theme) { return place(theme) | 1; }
 constexpr uint32_t set(Set s) { return 0x03000000u | uint32_t(s) << 8; }
@@ -52,7 +55,7 @@ constexpr Fx food(int i) { return Fx(int(Fx::${cap('food_'+foods[0][0])}) + i); 
 constexpr Fx toy(int i) { return Fx(int(Fx::${cap('toy_'+toys[0][0])}) + i); }
 constexpr Fx foe(int i) { return Fx(int(Fx::${cap('foe_'+foes[0][0])}) + 2 * i); }
 constexpr Fx beaten(int i) { return Fx(int(foe(i)) + 1); }
-constexpr bool bare(Act a) { return a >= Act::${cap(acts.find(a=>AC[a].bare))}; }
+constexpr bool bare(Act a) { return a >= Act::${cap(acts.find(a=>AC[a].bare))} && a <= Act::${cap(acts.filter(a=>AC[a].bare).pop())}; }
 
 }  // namespace cast
 }  // namespace mc

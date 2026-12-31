@@ -85,3 +85,4 @@ const foe=s=>g('translate(122 78) scale(.56)',s);
 for(const k in FO){fx('foe_'+k,1.6,12,u=>O(178,238,34,5,'#000','opacity=".3"')+foe(g(`translate(0 ${-6*abs(wv(u,1.6))}) rotate(${3*wv(u,.8)} 100 180)`,FO[k][1](u))),{fit:0});
  fx('out_'+k,1.6,15,u=>{const q=Math.min(1,u/1.3),hit=u<.35;return (q>=1?'':g(`translate(${q*70} ${-150*q*(1-q)*2.2+q*20}) rotate(${q*420} 178 134)`,g(`translate(178 134) scale(${1-.55*q}) translate(-178 -134)`,foe(FO[k][1](0)))))+(hit?star(172,140,46*(1-u*1.6),'#ffd86b')+star(172,140,24*(1-u*1.6),'#fff'):'')+(q>=1?star(226,46,16*(1-(u-1.3)/.4),'#fff'):'')},{fit:0})}
 module.exports={X,FOODS,TOYS,FO,I};
+require('./fx2.js');

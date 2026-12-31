@@ -12,7 +12,9 @@ const J=[];
 for(const [k,t] of Object.entries(T)){J.push(['bg_'+k,()=>pack(loop(t.bg,8,10),240,252,1,8,1)]);if(t.over(20.5)||t.over(23))J.push(['ov_'+k,()=>pack(loop(t.over,8,10),240,252,1,8,0)])}
 for(const [k,t] of Object.entries(SP)){const s=/burst|arena/.test(k)?4:5;J.push(['sp_'+k,()=>pack(loop(t.bg,8,s),240,252,1,8,1)]);if(t.over(20.5))J.push(['so_'+k,()=>pack(loop(t.over,8,s),240,252,1,8,0)])}
 for(const [k,a] of Object.entries(FX))for(const s of a.fit?[0,1,2]:[0]){const n=Math.round(a.d*a.r);J.push([`fx_${k}_${s}`,()=>pack([...Array(n)].map((_,i)=>pic(a.fit?put(s,a.f(i/a.r)):a.f(i/a.r),0)),240,252,1,a.r,0)])}
-for(const [f] of [['bare'],...FITS])for(const s of [0,1,2])for(const [k,a] of Object.entries(AC))if(!!a.bare==(f=='bare'))J.push([`cat_${f}_${s}_${k}`,()=>cat(f,s,k)]);
+// The kitten, young and legendary cat have styles of their own, the others are drawn on the grown cat. A legendary cat wears those too.
+const ST=(f,s)=>f=='bare'||f=='plain'?[0,1,2,3]:[s===undefined?2:s];
+for(const [f,,fs_] of [['bare'],...FITS])for(const s of ST(f,fs_))for(const [k,a] of Object.entries(AC))if(!!a.bare==(f=='bare'))J.push([`cat_${f}_${s}_${k}`,()=>cat(f,s,k)]);
 module.exports={J};
 if(require.main===module)(async()=>{fs.mkdirSync(out,{recursive:true});let n=0;const t0=Date.now();
  for(let i=0;i<J.length;i++){const [k,f]=J[i];if(only.length?!only.some(o=>k.startsWith(o)):i%parts!=part)continue;

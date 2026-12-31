@@ -52,3 +52,4 @@ for(const [k,n] of [['cyber','Neon visor'],['carib','Sun hat'],['sea','Diving ma
  const t=T[k];if(!t||!t.hf){console.error('no hat',k);continue}
  add('h_'+k,n,()=>{const p=F.plain();p.o.front=t.hf;const back=/dino|carib/.test(k);if(back){p.o.noears=1;p.o.front=HATEARS()+t.hf}return p})}
 module.exports={FITS,T};
+require('./fits2.js');

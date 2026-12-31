@@ -6,7 +6,7 @@ const none=/<(?:circle|ellipse)[^>]* (?:r|rx|ry)="-?(?:0(?:\.0*)?|[\d.]+e-\d+)"[
 const raw=(svg)=>{svg=svg.replace(none,"");const im=new Resvg(svg,{font:{loadSystemFonts:false,fontFiles:FD,defaultFontFamily:'Fredoka'}}).render();return im.pixels};
 function pack(frames,W,H,K,rate,bg){const h=Buffer.alloc(24);[W,H,K,frames.length,rate,bg].forEach((v,i)=>h.writeInt32LE(v,i*4));
  const r=spawnSync('/tmp/encode',[],{input:Buffer.concat([h,...frames]),maxBuffer:1<<30,env:Object.assign({},process.env,{OMP_NUM_THREADS:'1'})});if(r.status!==0)throw new Error('encode '+r.stderr);return {out:r.stdout,log:String(r.stderr)}}
-const TOP=[84,48,0];
+const TOP=[24,8,0,0];
 function cat(fit,stage,act,coats){const {X}=require('./acts.js');require('./fits.js');const a=X[act],n=Math.round(a.d*a.r),K=coats||COATS.length,Y=TOP[stage],H=252-Y,fr=[];
  for(let i=0;i<n;i++){let s='';for(let k=0;k<K;k++){wear(k);const q=a.f(i/a.r);s+=`<svg x="0" y="${k*H}" width="240" height="${H}" viewBox="0 ${Y} 240 ${H}">${put(stage,draw(a.bare?'bare':fit,stage,q))}</svg>`}
   fr.push(raw(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="${H*K}" viewBox="0 0 240 ${H*K}">${s}</svg>`))}

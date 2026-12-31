@@ -49,3 +49,4 @@ act('yawn',3,10,u=>{const k=on(u,.5,2.3,.4);return {shut:k>.4||u>2.3&&u<2.6?1:0,
 act('groom',3,10,u=>{const k=on(u,.3,2.8,.3);return {raise:-36+26*k+10*k*wv(u,.5)+.01,shut:k>.5?1:0,hr:13*k,hx:9*k,hy:4*k+2*k*wv(u,.5,.25),mouth:'calm',eR:14*k,ty:6,tq:wv(u,1.5),lid:9}},bare);
 act('sneeze',2.4,10,u=>{const w=ez(u/.9)*(u<1?1:0),b=on(u,1,1.6,.12);return {shut:w>.4||b>.2?1:0,mouth:b>.2?'hiss':w>.3?'oh':'calm',hy:-7*w+9*b,hr:-6*w+3*b,eL:-8*w+26*b,eR:-8*w+26*b,sy:1+.05*w-.06*b,ty:4+10*b,tq:wv(u,.8),lid:8,front:b>.05?[0,1,2,3,4,5].map(i=>{const a=-.5+i*.62,r=(u-1)*90;return op((1-(u-1)/.6).toFixed(2),O(100+cos(a+.3)*r,126+sin(a)*r*.6,4,3.4,'#d9f7ff'))}).join(''):''}},bare);
 module.exports={X,ez,on,wv,blink,plaster,foam,D,tuft,sick};
+require('./acts2.js');
