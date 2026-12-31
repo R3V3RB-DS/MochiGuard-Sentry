@@ -7,7 +7,7 @@
 
 namespace yoru {
 
-enum class Scr : uint8_t { Home, Care, Food, Toys, Style, Cats, Fits, Themes, Names, Train, Dex, Duel, Copy, Pounce, Boxes, Friends };
+enum class Scr : uint8_t { Home, Care, Food, Toys, Style, Cats, Fits, Themes, Names, Train, Dex, Duel, Copy, Pounce, Boxes, Friends, Talk };
 extern mc::Pet pet;
 
 void begin();                    // after the settings were read
@@ -23,6 +23,10 @@ void away();                     // something else is on the screen now
 bool tap(int x, int y);
 bool onCat(int x, int y);        // whether a tap landed on the cat itself, rather than beside it
 void stroke();
+void rub(int x, int y);          // a finger strokes over the screen
+bool answer();                   // the cat had asked for something, and this tap is the answer
+void here();                     // someone touched the board. After a long time away the cat says what happened
+void attackSeen();               // counted for that
 bool wantsPlay();                // Play was pressed beside the cat, or left its toys: open the Play menu. True once
 void say(const char* text, uint32_t ms = 6000);
 void drive(bool on);             // it sits in the car, whatever place was chosen

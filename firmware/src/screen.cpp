@@ -176,6 +176,12 @@ Screen::Tap Screen::poll() {
     if (down && !wasDown_ && now - releasedAt_ > 60) {
       t.tapped = true; t.button = false; t.x = x; t.y = y;
     }
+    if (down && !wasDown_) rubX_ = x, rubY_ = y, rubbed_ = 0;
+    else if (down) {
+      const int32_t far = abs(x - rubX_) + abs(y - rubY_);
+      if (far >= 12) { rubbed_ += std::min<int32_t>(far, 60); rubX_ = x; rubY_ = y; }  // less is a finger that lies still
+      if (rubbed_ > 80 && now - rubAt_ > 700) { rubbed_ = 0; rubAt_ = now; t.rub = true; t.x = x; t.y = y; }
+    }
     wasDown_ = down;
   }
   return t;

@@ -118,8 +118,8 @@ void bars(Gfx& g, const char* head, type::Icon icon, const Bar* b, int count, bo
 
 // One page of a lesson, with Back and Next at the bottom.
 void lesson(Gfx& g, const char* title, const char* part, const char* text, int page, int pages, const char* next);
-void quiz(Gfx& g, const char* question, const char* const answers[3]);
-int quizHit(Gfx& g, int x, int y);
+void quiz(Gfx& g, const char* head, const char* question, const char* const answers[3]);
+int quizHit(Gfx& g, int x, int y);  // -2 for Close
 
 // A full sweep under way. full draws everything, otherwise only the bar.
 void sweeping(Gfx& g, const char* const* steps, int count, int at, int percent, const art::Look& look, bool full);

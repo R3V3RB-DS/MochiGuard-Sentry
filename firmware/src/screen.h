@@ -14,7 +14,7 @@ class Screen {
   void brightness(uint8_t v);
   void rotate(uint8_t quarterTurns) { gfx_.setRotation(quarterTurns & 3); }  // touch follows
   // One press, reported once when the finger lands. Uses the BOOT button too.
-  struct Tap { bool tapped = false; bool button = false; int x = 0, y = 0; };
+  struct Tap { bool tapped = false; bool button = false; bool rub = false; int x = 0, y = 0; };  // rub: the finger stays down and strokes
   Tap poll();
   uint32_t buttonHeldMs() const;
   void led(bool r, bool g, bool b);
@@ -27,5 +27,6 @@ class Screen {
   lgfx::LGFX_Device gfx_;
   const BoardInfo* board_ = nullptr;
   bool wasDown_ = false, buttonWasDown_ = false, longPress_ = false;
-  uint32_t buttonSince_ = 0, releasedAt_ = 0;
+  uint32_t buttonSince_ = 0, releasedAt_ = 0, rubAt_ = 0;
+  int32_t rubX_ = 0, rubY_ = 0, rubbed_ = 0;
 };

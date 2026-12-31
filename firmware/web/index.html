@@ -149,15 +149,15 @@ async function setupScreen(step) {
     draw(app, el('h1', {}, 'Fix the screen'), await displayForm(true), el('div', {class: 'acts'}, btn('Back', () => setupScreen())));
   } else {
     const pw = el('input', {type: 'password', autocomplete: 'new-password'}), pw2 = el('input', {type: 'password', autocomplete: 'new-password'});
-    const net = wifiPicker('');
-    draw(app, el('h1', {}, 'Lock and connect'), el('h2', {}, '%NAME% password'),
+    const net = wifiPicker(''), owner = el('input', {maxLength: 15, autocomplete: 'off'});
+    draw(app, el('h1', {}, 'Lock and connect'), el('h2', {}, 'About you'), ...field('What should your cat call you? A nickname is fine, or leave it empty', owner), el('h2', {}, '%NAME% password'),
       el('p', {class: 'dim'}, 'You will need this whenever you open these controls. At least 8 characters.'),
       ...field('New password', pw), ...field('Same password again', pw2),
       el('h2', {}, 'WiFi to protect'), net.box,
       el('div', {class: 'acts'}, btn('Start guarding', async () => {
         if (pw.value !== pw2.value) return toast('The two passwords do not match');
         if (!net.noJoin() && !net.ssid()) return toast('Choose your WiFi, or pick no-WiFi mode');
-        const r = await post('setup', {password: pw.value, ssid: net.ssid(), pass: net.pass(), noJoin: net.noJoin()});
+        const r = await post('setup', {password: pw.value, ssid: net.ssid(), pass: net.pass(), noJoin: net.noJoin(), owner: owner.value});
         if (r.ok) draw(app, el('h1', {}, 'On guard'), el('p', {}, net.noJoin() ? 'The portal is closing. %NAME% now listens on every channel for attacks, trackers and cameras.' : 'The portal is closing. For the next 10 minutes %NAME% learns which devices belong on your network, so keep unknown devices off it.'),
           el('p', {}, 'To change anything later, double tap %NAME%\'s screen, then press Settings, Portal.'));
       }, 'main'), btn('Back', () => setupScreen())));
@@ -311,6 +311,7 @@ let openTopic = -1;  // a lesson to open straight away
 async function catPage() {
   const c = await get('cat'), g = await get('guide');
   if (page !== 'cat') return;
+  const owner = el('input', {maxLength: 15, value: c.owner, autocomplete: 'off'});
   const send = async d => { if ((await post('cat', d)).ok) catPage(); };
   const pick = (label, what, names, now, first, extra) => {
     const s = el('select', {}, extra && el('option', {value: 255, selected: now === 255}, extra), names.map((n, i) => el('option', {value: i + first, selected: i + first === now}, n)));
@@ -337,7 +338,7 @@ async function catPage() {
       el('p', {class: 'dim'}, c.next ? `${c.xp} of ${c.next} experience` : 'Fully grown'))),
     el('div', {class: 'card'}, needs, el('p', {class: 'dim'}, `WiFi scanning level ${c.wifi}, Bluetooth level ${c.bluetooth}. ${c.days} days together. Friends met: ${c.friends}.`)),
     !c.card && el('p', {class: 'dim'}, 'The animations are on the memory card, which is not in or not complete.'),
-    el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('Cat', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'),
+    el('h2', {}, 'You'), ...field('What the cat calls you', owner), el('p', {class: 'dim'}, 'A nickname is enough. It stays on this device.'), el('div', {class: 'acts'}, btn('Save name', () => send({what: 'owner', value: owner.value}))), el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('Cat', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'),
     el('h2', {}, 'Settings'), flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden), flip('Notice when it is in a car, and start driving mode', 'car', c.car),
     el('h2', {}, 'Field guide'), el('p', {class: 'dim'}, `${c.learned} of ${c.lessons} questions answered.`), el('h3', {}, 'Things around you'), g.items.filter(x => !x.attack).map(lessonCard), el('h3', {}, 'Attacks and tricks'), g.items.filter(x => x.attack).map(lessonCard));
   openTopic = -1;

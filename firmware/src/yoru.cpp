@@ -35,6 +35,7 @@ static bool knobsStale = false;
 static uint32_t rnd(uint32_t n) { return esp_random() % n; }
 static uint32_t clockNow() { time_t t = time(nullptr); return t > 1700000000 ? uint32_t(t) : 0; }
 static int hour() { return localHour(clockNow(), app.settings.v4.tzMinutes); }
+static const char* you() { return app.settings.v25.owner[0] ? app.settings.v25.owner : "human"; }
 static bool all() { return app.settings.v4.sound && app.settings.v18.cat; }
 static void voice(sound::Tune t) { if (all() && !(app.settings.v4.quiet && inHours(hour(), app.settings.v4.quietFrom, app.settings.v4.quietTo))) sound::play(t, app.settings.v4.loud); }
 
@@ -156,7 +157,8 @@ static int beats = 0, beatAt = 0;
 static uint32_t beatUntil = 0;
 static char headText[40], lineText[56];
 
-static void clearShow() { beats = beatAt = 0; }
+static bool poking = false;       // the scene is only an answer to a poke, so the next poke may follow at once
+static void clearShow() { beats = beatAt = 0; poking = false; }
 static Beat& add(Act act, uint16_t ms, uint32_t place = 0, int front = -1, int sign = -1) {
   Beat& b = beat[beats < kBeats ? beats++ : kBeats - 1];
   b = Beat();
@@ -287,6 +289,14 @@ static const char* const kLonely[] = {"Play with me?", "I'm bored. Throw a ball.
 static const char* const kTired[] = {"Just five minutes...", "Battery low. Mine.", "So... sleepy..."};
 static const char* const kIllLine[] = {"I don't feel so good.", "Can I have some medicine?"};
 static const char* const kCrossLine[] = {"Hmph. You forgot me.", "No food, no guarding.", "I'm not talking to you."};
+// Four lines for each character, in the order of Pet::Trait.
+static const char* const kOwn[Pet::Traits][4] = {
+  {"I hid your left sock. Good luck.", "Bet you can't tickle me.", "It wasn't me. Whatever it was.", "I'm the boss. You're the staff."},
+  {"Stay a little longer?", "Your hands are nice and warm.", "I saved you half my cushion.", "Stroke me? Pretty please?"},
+  {"No hacker gets past these claws!", "I'm not scared of the dark. It's scared of me.", "I'd fight a dragon for you.", "Danger? Point me at it."},
+  {"I had the best nap. Now, another.", "Is it bedtime yet?", "I guard best with one eye closed.", "Five more minutes. Or fifty."},
+  {"I dreamt of a pizza as big as a router.", "What's for dinner? And after that?", "I can hear the fridge from here.", "Snacks are just tiny friends."},
+  {"Why is WiFi invisible?", "What's behind that wall? I can hear it.", "Teach me something today!", "Where do radio waves go to sleep?"}};
 template <size_t N> static const char* any(const char* const (&l)[N]) { return l[rnd(N)]; }
 
 static void chat() {
@@ -304,21 +314,88 @@ static void chat() {
   }
   if (pet.warned()) { say("I feel forgotten. Soon I'll stop guarding."); return; }
   int h = hour(), b, n;
-  switch (rnd(6)) {
+  switch (rnd(9)) {
     case 0: say(cast::kTheme[themeNow].line); return;
+    case 4: case 5: say(kOwn[pet.trait()][rnd(4)]); return;
+    case 6:
+      if (!app.settings.v25.owner[0]) break;
+      snprintf(t, sizeof(t), rnd(2) ? "I'm glad you're my human, %s." : "Psst, %s. Want to play?", you());
+      say(t); return;
     case 1:
       around::steady(b, n);
       if (b > 3) snprintf(t, sizeof(t), "%d Bluetooth gadgets around us.", b); else if (n > 2) snprintf(t, sizeof(t), "%d WiFi networks. All noted.", n); else break;
       say(t); return;
     case 2:
       if (h < 0) break;
-      say(h < 5 ? "It's very late, human." : h < 11 ? "Good morning! All safe." : h < 17 ? "Nice afternoon for a nap." : h < 21 ? "Cosy evening." : "Night shift. I've got this."); return;
+      say(h < 5 ? "It's very late. Sleep well, I'll keep watch." : h < 11 ? "Good morning! All safe." : h < 17 ? "Nice afternoon for a nap." : h < 21 ? "Cosy evening. How was your day?" : "Bedtime soon? I've got the night shift."); return;
     case 3:
       for (int i = 0; i < Pet::kMissions; i++) if (!pet.finished(i)) { snprintf(t, sizeof(t), "Today's mission: %s", Pet::missionText(pet.mission(i))); say(t, 7000); return; }
       break;
     default: break;
   }
   say(any(kChat));
+}
+
+// Now and then it asks for something small. A tap on the cat is the answer. Nothing happens when nobody answers.
+struct Wish { Act act; int8_t front; const char* ask; Act then; int8_t with; const char* thanks; };
+static constexpr Wish kWish[] = {
+  {Act::Wave, -1, "High five? Tap me!", Act::Cheer, int8_t(Fx::Stars), "Smack! Best paw in town."},
+  {Act::Play, int8_t(Fx::ToyBall), "Throw it! Tap me!", Act::Play, int8_t(Fx::ToyBall), "Got it! Again some time?"},
+  {Act::Dance, int8_t(Fx::Notes), "Dance with me? Tap me!", Act::Dance, int8_t(Fx::Confetti), "We've got the moves!"},
+  {Act::Look, int8_t(Fx::Qmarks), "Guess what I'm thinking? Tap me!", Act::Eat, int8_t(Fx::FoodPizza), "It was pizza. It's always pizza."},
+  {Act::Look, int8_t(Fx::Coinflip), "Heads or tails? Tap me!", Act::Cheer, int8_t(Fx::Sparkle), "Your side! You win."},
+  {Act::Look, int8_t(Fx::Box), "Peekaboo! Tap me!", Act::Happy, int8_t(Fx::Hearts), "You found me!"},
+  {Act::Hunt, int8_t(Fx::Butterfly), "Shh. Help me catch it? Tap!", Act::Look, int8_t(Fx::Butterfly), "It got away. It's pretty, though."},
+  {Act::Yawn, -1, "Wake me up a bit? Tap me!", Act::Cheer, -1, "I'm awake! I'm awake!"},
+  {Act::Idle, int8_t(Fx::Dumbbell), "Count with me? Tap me!", Act::Cheer, int8_t(Fx::Dumbbell), "Ninety nine... one hundred!"},
+  {Act::Happy, -1, "Tell me I'm fluffy? Tap me!", Act::Happy, int8_t(Fx::Hearts), "I knew it."}};
+static constexpr int kWishes = sizeof(kWish) / sizeof(kWish[0]);
+static int wish = -1, lastWish = -1;
+static uint32_t wishUntil = 0, wishAt = 0;
+static bool quietHours() { return app.settings.v4.quiet && inHours(hour(), app.settings.v4.quietFrom, app.settings.v4.quietTo); }
+static void wishes(uint32_t now) {
+  if (!wishAt) wishAt = (now + 120000) | 1;
+  if (wish >= 0) { if (int32_t(now - wishUntil) >= 0) wish = -1; return; }
+  if (int32_t(now - wishAt) < 0) return;
+  wishAt = (now + 240000 + rnd(240000)) | 1;
+  const Feeling f = pet.feeling();
+  if (driving || quietHours() || friends::near() || (f != Feeling::Fine && f != Feeling::Glad)) return;
+  wish = int(rnd(kWishes));
+  if (wish == lastWish) wish = (wish + 1) % kWishes;
+  lastWish = wish;
+  wishUntil = now + 15000;
+  talkAt = std::max(talkAt, now + 60000);
+  say(kWish[wish].ask, 15000);
+  voice(sound::Tune::Meow);
+}
+bool answer() {
+  if (wish < 0 || scr != Scr::Home || busy() || int32_t(millis() - wishUntil) >= 0) return false;
+  const Wish& k = kWish[wish];
+  wish = -1; saidUntil = 0;
+  pet.treat();
+  clearShow();
+  Beat& b = add(k.then, 3200, 0, k.with); b.say = k.thanks; b.tune = sound::Tune::Happy;
+  play();
+  return true;
+}
+
+static uint32_t seenAt = 0;
+static int attacks = 0;
+void attackSeen() { attacks++; }
+void here() {
+  const uint32_t now = millis();
+  const bool back = seenAt && now - seenAt > 30 * 60000u;
+  seenAt = now | 1;
+  if (back && pet.guarding() && !pet.asleep()) {
+    static char t[84];
+    const int h = hour();
+    const char* hello = h >= 5 && h < 11 ? "Good morning" : "You're back";
+    if (attacks) snprintf(t, sizeof(t), "%s, %s! I saw %d attack%s. Look in the log.", hello, you(), attacks, attacks == 1 ? "" : "s");
+    else snprintf(t, sizeof(t), "%s, %s! All quiet while you were gone.", hello, you());
+    say(t, 9000);
+    talkAt = std::max(talkAt, now + 60000);
+  }
+  if (back || seenAt) attacks = 0;
 }
 
 static Look idleLook(uint32_t now) {
@@ -337,6 +414,7 @@ static Look idleLook(uint32_t now) {
     case Feeling::Hungry: case Feeling::Lonely: if (turn || pet.percent(f == Feeling::Hungry ? Need::Food : Need::Happy) < 20) { l.act = Act::Sad; return l; } break;
     default: break;
   }
+  if (wish >= 0) { l.act = kWish[wish].act; l.front = kWish[wish].front; l.sign = -1; return l; }
   if (!doneAt) doneAt = (now + 9000) | 1;
   if (!breakAt) breakAt = (now + 15 * 60000u) | 1;
   if (int32_t(now - doneAt) >= 0) {
@@ -381,17 +459,22 @@ static void feed(int food) {
   if (refused(pet.feed(food))) return;
   clearShow();
   Beat& a = add(Act::Eat, 4200, 0, int(cast::food(food))); a.tune = sound::Tune::Crunch;
+  if (food == pet.cantStand() && pet.guarding()) {
+    Beat& y = add(Act::Sad, 2600, 0, int(Fx::Sweat)); y.say = fresh ? "Bleh! Who eats this?" : "You know I can't stand this."; y.tune = sound::Tune::Hiss;
+    play();
+    return;
+  }
   Beat& b = add(sour && !pet.guarding() ? Act::Sulk : Act::Happy, 2400, 0, sour && !pet.guarding() ? -1 : int(Fx::Hearts));
   b.say = sour && !pet.guarding() ? "Hmph. More, please." : food == pet.favourite() ? "My favourite! How did you know?" : fresh ? "Ooh, I've never had that!" : any((const char* const[]){"Yum!", "That hit the spot.", "Crumbs? What crumbs?"});
   b.tune = sound::Tune::Purr;
   play();
 }
 static void playWith(int toy) {
-  const bool upset = pet.upset();
+  const bool upset = pet.upset(), fresh = !pet.triedToy(toy);
   if (refused(pet.play(toy))) return;
   clearShow();
   Beat& a = add(Act::Play, 5200, 0, int(cast::toy(toy))); a.tune = sound::Tune::Happy;
-  Beat& b = add(Act::Cheer, 2200, 0, int(Fx::Stars)); b.say = any((const char* const[]){"Again! Again!", "I win. As always.", "Best human ever."}); if (upset) b.say = "Okay. All is forgiven."; b.tune = sound::Tune::Meow;
+  Beat& b = add(Act::Cheer, 2200, 0, int(Fx::Stars)); b.say = any((const char* const[]){"Again! Again!", "I win. As always.", "Best human ever."}); if (upset) b.say = "Okay. All is forgiven."; else if (toy == pet.favouriteToy() && fresh) b.say = "This one! This is my favourite toy!"; b.tune = sound::Tune::Meow;
   play();
 }
 static void wash() {
@@ -411,6 +494,85 @@ static void heal() {
   Beat& c = add(Act::Happy, 3000, 0, int(Fx::Healing)); c.say = "Better already. Now a nap."; c.tune = sound::Tune::Purr;
   play();
 }
+// Once a day it has something for whoever comes to see it.
+static void present() {
+  const int days = pet.gift();
+  if (!days) return;
+  static constexpr struct { Fx fx; const char* what; } kGift[] = {
+    {Fx::Gem, "A shiny gem!"}, {Fx::ToyMouse, "A mouse! A toy one"}, {Fx::Butterfly, "A new butterfly friend"}, {Fx::Balloon, "A balloon!"}, {Fx::FoodDonut, "A doughnut. One bite is gone"},
+    {Fx::ToyStar, "A star I caught"}, {Fx::Umbrella, "An umbrella, just in case"}, {Fx::Book, "My favourite book"}, {Fx::ToyFishy, "A fish that squeaks"}, {Fx::FoodMelon, "A slice of summer"}};
+  auto& k = kGift[rnd(sizeof(kGift) / sizeof(kGift[0]))];
+  const uint32_t gold = cast::set(cast::Set::BurstGold);
+  if (app.settings.v25.owner[0]) snprintf(headText, sizeof(headText), "For you, %s!", you()); else snprintf(headText, sizeof(headText), "I've got a present!");
+  if (days > 1) snprintf(lineText, sizeof(lineText), "%d days in a row together", days); else snprintf(lineText, sizeof(lineText), "Come back tomorrow for another");
+  Beat& a = add(Act::Look, 2200, gold, int(Fx::Box)); a.head = headText; a.line = "What could it be?"; a.hue = 0xF2AE45u; a.tune = sound::Tune::Meow;
+  Beat& b = add(Act::Cheer, 3600, gold, int(k.fx)); b.head = k.what; b.line = lineText; b.hue = 0xF2AE45u; b.tune = sound::Tune::Win;
+  play();
+}
+
+// ---- touching it ----
+
+enum Spot : uint8_t { Ears, Nose, Tummy, Tail, Paws };
+struct Touched { Act act; int8_t front, sign; const char* say; sound::Tune tune; };
+static constexpr int8_t kNo = -1;
+static constexpr Touched kTouched[][3] = {
+  {{Act::Happy, kNo, int8_t(Fx::SignHeart), "Behind the ears. Yes. There.", sound::Tune::Purr}, {Act::Look, int8_t(Fx::Waves), kNo, "Careful! That's my antenna.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "Now I have to comb it again.", sound::Tune::Meow}},
+  {{Act::Sneeze, kNo, kNo, "Ah... ah... choo!", sound::Tune::Meow}, {Act::Alert, kNo, kNo, "Boop! You got me.", sound::Tune::Tick}, {Act::Look, int8_t(Fx::Qmarks), kNo, "Is there something on my nose?", sound::Tune::Meow}},
+  {{Act::Happy, int8_t(Fx::Hearts), kNo, "Hee hee! That tickles!", sound::Tune::Happy}, {Act::Cheer, kNo, kNo, "Not the tummy! Okay, the tummy.", sound::Tune::Happy}, {Act::Happy, kNo, int8_t(Fx::SignHeart), "Purrrrr.", sound::Tune::Purr}},
+  {{Act::Angry, kNo, kNo, "Hey! The tail is not a toy.", sound::Tune::Hiss}, {Act::Alert, int8_t(Fx::Bangs), kNo, "Eek! Who's there?", sound::Tune::Meow}, {Act::Dance, kNo, kNo, "Swish! Can't catch it.", sound::Tune::Meow}},
+  {{Act::Wave, int8_t(Fx::Stars), kNo, "High five!", sound::Tune::Happy}, {Act::Wave, kNo, kNo, "Pleased to meet you.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "I just washed those!", sound::Tune::Meow}}};
+struct Secret { int8_t at; Touched t; };
+static constexpr Secret kSecret[] = {  // for those who keep going
+  {7, {Act::Dizzy, int8_t(Fx::Dizzystars), kNo, "Whoa. Everything is spinning.", sound::Tune::Lose}}, {12, {Act::Dance, int8_t(Fx::Notes), kNo, "You found my dance button!", sound::Tune::Happy}},
+  {18, {Act::Tired, kNo, kNo, "Low battery. Please poke gently.", sound::Tune::Lose}}, {25, {Act::Cheer, int8_t(Fx::Confetti), kNo, "Poke champion of the world!", sound::Tune::Win}}};
+static int pokes = 0;
+static uint32_t pokedAt = 0;
+static void react(const Touched& t) {
+  clearShow();
+  Beat& b = add(t.act, 2200, 0, t.front, t.sign); b.say = t.say; b.tune = t.tune;
+  play();
+  poking = true;
+}
+static bool gentle() {  // nothing fancy while something is wrong
+  switch (pet.feeling()) {
+    case Feeling::Asleep: react({Act::Sleep, int8_t(Fx::Zzz), kNo, "Mrrp... five more minutes...", sound::Tune::Purr}); return true;
+    case Feeling::Ill: react({Act::Poorly, kNo, int8_t(Fx::SignIll), "Gently, please. I'm poorly.", sound::Tune::Meow}); return true;
+    case Feeling::Cross: react({Act::Sulk, kNo, kNo, "Hmph.", sound::Tune::Hiss}); return true;
+    case Feeling::Upset: react({Act::Angry, kNo, int8_t(Fx::SignPlay), "Not now. Play with me first.", sound::Tune::Hiss}); return true;
+    default: return false;
+  }
+}
+static bool within(int x, int y, int& rx, int& ry);
+static void poke(int x, int y) {
+  int rx = 0, ry = 20;
+  within(x, y, rx, ry);
+  if (gentle()) return;
+  stroke();
+  const uint32_t now = millis();
+  pokes = pokes && int32_t(now - pokedAt) < 5000 ? pokes + 1 : 1;
+  pokedAt = now;
+  for (auto& k : kSecret) if (k.at == pokes) { if (k.at == 25) pokes = 0; react(k.t); return; }
+  const Spot s = rx > 50 && ry < 45 ? Tail : ry < 10 ? Paws : ry < 28 ? Tummy : ry < 52 && abs(rx) < 30 ? Nose : Ears;
+  static uint8_t turn[5];
+  react(kTouched[s][turn[s]]);
+  turn[s] = uint8_t((turn[s] + 1) % 3);
+}
+void rub(int x, int y) {
+  if (scr != Scr::Care || !onCat(x, y) || (busy() && !poking)) return;
+  if (gentle()) return;
+  stroke();
+  static uint32_t last = 0;
+  static int rubs = 0;
+  const uint32_t now = millis();
+  rubs = int32_t(now - last) < 4000 ? rubs + 1 : 0;
+  last = now;
+  static constexpr Touched kRub[] = {{Act::Happy, kNo, int8_t(Fx::SignHeart), "Mmm. Don't stop.", sound::Tune::Purr}, {Act::Happy, int8_t(Fx::Hearts), kNo, "Purrrrrrrr.", sound::Tune::Purr},
+                                     {Act::Happy, int8_t(Fx::Sparkle), kNo, "You're my favourite human.", sound::Tune::Purr}};
+  const Touched& t = kRub[rubs < 2 ? 0 : rubs < 6 ? 1 : 2];
+  if (poking && beatUntil && beats && beat[0].say == t.say) { beatUntil = (now + 2200) | 1; return; }  // it simply goes on
+  react(t);
+}
+
 void sleepNow(bool on) { pet.sleep(on); if (on) voice(sound::Tune::Purr); else { clearShow(); Beat& b = add(Act::Yawn, 2600); b.say = "Good morning!"; play(); } knobsStale = true; }
 
 void stroke() {
@@ -473,6 +635,59 @@ static void duelMove(Move m) {
   play();
 }
 
+// ---- talking: a friend to turn to. What is chosen here is never kept or sent anywhere ----
+
+static int talkOf = 0;           // 0: what to talk about, 1: how someone feels, 2: breathing together
+static uint32_t breathFrom = 0;
+static const char* const kJoke[][2] = {
+  {"Why did the cat sit on the laptop?", "To keep an eye on the mouse!"}, {"What do you call a pile of kittens?", "A meow-ntain!"}, {"Why was the computer cold?", "It left its Windows open!"},
+  {"What is a hacker's favourite season?", "Phishing season!"}, {"Why did the WiFi go to school?", "To get a better connection!"}, {"What's a cat's favourite colour?", "Purr-ple!"},
+  {"Why don't robots get scared?", "They have nerves of steel!"}, {"How do trees get online?", "They log in!"}, {"What do you get from a cross keyboard?", "The wrong key-ttens!"},
+  {"Why did the router need a nap?", "It was tired of being linked to everyone!"}, {"What does a cat say when it's hurt?", "Me-OW!"}, {"Where do spiders look things up?", "On the web!"}};
+static const char* const kTip[] = {
+  "Don't share your school or address online.", "Someone online asks for a secret? Tell a grown-up.", "Lock your screen when you walk away.", "Three random words make a great password.", "Cover the camera when you don't use it.",
+  "Free game money? It's nearly always a trick.", "Never meet an online friend on your own.", "A pop-up says you have a virus? Close it.", "Ask before you post a photo of a friend.", "If a chat feels wrong, stop and tell someone.",
+  "Mistakes happen. Telling someone soon always helps.", "Different password for every game. Ask for help to store them."};
+static void talkKnob(int hit) {
+  static uint32_t jokeAt = rnd(100), tipAt = rnd(100);
+  const bool last = hit == (talkOf == 2 ? 0 : 4);
+  if (last && !talkOf) { enter(Scr::Home); return; }
+  knobsStale = true;
+  if (last) { talkOf = 0; return; }
+  if (pet.asleep()) sleepNow(false);
+  clearShow();
+  if (talkOf == 1) {
+    talkOf = 0;
+    static char t[72];
+    Beat& a = add(hit == 0 ? Act::Cheer : hit == 1 ? Act::Wave : Act::Happy, 4200, 0, hit == 0 ? int(Fx::Stars) : hit == 1 ? -1 : int(Fx::Hearts));
+    snprintf(t, sizeof(t), hit == 0 ? "Yay, %s! That makes my tail wiggle." : hit == 1 ? "So-so days happen, %s. I like you anyway." : hit == 2 ? "I'm sorry you're sad, %s. I'm right here." : "Thank you for telling me, %s.", you());
+    a.say = t; a.tune = hit ? sound::Tune::Purr : sound::Tune::Happy;
+    if (hit) { Beat& b = add(Act::Idle, 5000); b.say = hit == 1 ? "Shall we play something together?" : hit == 2 ? "A hug or a chat with someone you trust helps too." : "Tell someone you trust as well. You don't have to fix it alone."; }
+    if (hit == 3) { Beat& c = add(Act::Wave, 4200); c.say = "Want to breathe with me? Press Calm."; }
+    play();
+    return;
+  }
+  switch (hit) {
+    case 0: talkOf = 1; return;
+    case 1: talkOf = 2; breathFrom = millis(); return;
+    case 2: { auto& j = kJoke[jokeAt++ % (sizeof(kJoke) / sizeof(kJoke[0]))]; Beat& a = add(Act::Look, 4500, 0, int(Fx::Qmarks)); a.say = j[0]; Beat& b = add(Act::Cheer, 4000, 0, int(Fx::Stars)); b.say = j[1]; b.tune = sound::Tune::Happy; break; }
+    case 3: { Beat& a = add(Act::Look, 6500, 0, int(Fx::Magnify)); a.say = kTip[tipAt++ % (sizeof(kTip) / sizeof(kTip[0]))]; a.tune = sound::Tune::Tick; break; }
+  }
+  play();
+}
+static void talk(uint32_t now, Look& l, Words& w) {
+  if (talkOf == 1) { l.act = Act::Look; snprintf(w.say, sizeof(w.say), "How do you feel, %s? You can tell me.", you()); return; }
+  if (talkOf != 2) { l.act = Act::Idle; snprintf(w.say, sizeof(w.say), "I'm all ears, %s.", you()); return; }
+  // In for four seconds, hold for two, out for six, five times: a minute.
+  const uint32_t gone = now - breathFrom, in = gone % 12000, turn = gone / 12000;
+  if (turn >= 5) { talkOf = 0; knobsStale = true; stroke(); clearShow(); Beat& b = add(Act::Happy, 4200, 0, int(Fx::Sparkle)); b.say = "Well done. I feel calmer too."; b.tune = sound::Tune::Purr; play(); return; }
+  l.act = in < 6000 ? Act::Idle : Act::Happy;
+  w.top = Top::Caption; w.hue = 0x5AB4FFu;
+  snprintf(w.head, sizeof(w.head), "%s", in < 4000 ? "Breathe in..." : in < 6000 ? "Hold it..." : "And slowly out...");
+  snprintf(w.line, sizeof(w.line), "Breath %u of 5", unsigned(turn + 1));
+  w.percent = int8_t((in < 4000 ? in / 400 : in < 6000 ? 10 : (12000 - in) / 600) * 10);
+}
+
 // ---- the screens ----
 
 static int options() {
@@ -504,6 +719,8 @@ void enter(Scr s) {
   if (s == Scr::Themes) choice = pet.theme() < cast::kThemes ? pet.theme() + 1 : 0;
   if (s == Scr::Names) choice = pet.nameIndex();
   if (s == Scr::Food && pet.tasted(pet.favourite())) choice = pet.favourite();
+  if (s == Scr::Care && before == Scr::Home) present();
+  if (s == Scr::Talk) talkOf = 0;
   if (s == Scr::Friends) friends::enter();
   if (s >= Scr::Duel && s <= Scr::Boxes) startGame();
   if (before == Scr::Themes) paint();
@@ -542,6 +759,12 @@ static void knobs(Panel& p) {
     case Scr::Copy: p.head = "Copy me"; p.icon = Icon::Music; put(Icon::Hand, "Wave"); put(Icon::Smile, "Smile"); put(Icon::Music, "Dance"); put(Icon::Star, "Cheer"); put(Icon::Close, "Stop"); break;
     case Scr::Pounce: p.head = "Pounce"; p.icon = Icon::Paw; put(Icon::Close, "Stop"); break;
     case Scr::Boxes: p.head = "Boxes"; p.icon = Icon::Gift; put(Icon::Gift, "Left"); put(Icon::Gift, "Middle"); put(Icon::Gift, "Right"); put(Icon::Close, "Stop"); break;
+    case Scr::Talk:
+      p.head = "Talk"; p.icon = Icon::Message;
+      if (talkOf == 2) { put(Icon::Close, "Stop"); break; }
+      if (talkOf == 1) { put(Icon::Smile, "Good"); put(Icon::Paw, "So-so"); put(Icon::Heart, "Sad"); put(Icon::Warning, "Worried"); put(Icon::Back, "Back"); break; }
+      put(Icon::Heart, "Feel"); put(Icon::Moon, "Calm"); put(Icon::Smile, "Joke"); put(Icon::Shield, "Tip"); put(Icon::Back, "Back");
+      break;
     case Scr::Friends: p.head = "Friends"; p.icon = Icon::Friends; p.n = friends::knobs(p.k); break;
     default: break;
   }
@@ -577,7 +800,9 @@ static void use() {
   play();
 }
 
-bool onCat(int x, int y) {
+// Where on the cat a point is: across from -100 to 100, and up from its feet in percent of its height, not counting a hat.
+// False beside it.
+static bool within(int x, int y, int& rx, int& ry) {
   auto& g = app.screen.gfx();
   int l, t, w, h, px, py, crop, rows;
   bool small;
@@ -587,8 +812,10 @@ bool onCat(int x, int y) {
   x -= px; y -= py - crop;
   if (small) x = x * 3 / 2, y = y * 3 / 2;
   const int mid = l + w / 2, half = std::min(w / 2, 62) + 3;  // a clip can be wider than the cat, for a swinging tail
+  rx = (x - mid) * 100 / half; static constexpr int kTall[] = {100, 135, 165, 165}; ry = (t + h - y) * 100 / kTall[pet.stage() & 3];
   return x >= mid - half && x < mid + half && y >= t - 4 && y < t + h + 6;
 }
+bool onCat(int x, int y) { int rx = 0, ry = 0; return within(x, y, rx, ry); }
 
 static bool playMenu = false;
 bool wantsPlay() { bool w = playMenu; playMenu = false; return w; }
@@ -609,6 +836,7 @@ bool tap(int x, int y) {
     gameUntil = now + 1800 + 1800 + rnd(3500);
     return true;
   }
+  if (busy() && poking && scr == Scr::Care && onCat(x, y) && now - pokedAt > 250) { poke(x, y); return true; }
   if (busy()) { if (beatUntil && beat[beatAt].ms && int32_t(beatUntil - now) > 0) { beatUntil = now; beatAt = beats - 1; } return true; }
   if (scr == Scr::Home) return false;
   Panel p;
@@ -617,7 +845,9 @@ bool tap(int x, int y) {
   if (scr == Scr::Friends) { friends::tap(hit); knobsStale = true; return true; }
   if (hit < 0) {
     if (scr == Scr::Care && around() == ui::Frame::None && ui::homeHeroHit(app.screen.gfx(), x, y) && !onCat(x, y)) { enter(Scr::Home); return true; }  // beside the cat
-    if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y)) { stroke(); if (!pet.asleep()) { bounce("Purrrrr.", Act::Happy, int(Fx::SignHeart)); voice(sound::Tune::Purr); } } return true; }
+    if (scr == Scr::Care && onCat(x, y)) poke(x, y);
+    return true;
+  }
   bool last = hit == p.n - 1;
   voice(sound::Tune::Tick);
   switch (scr) {
@@ -657,6 +887,7 @@ bool tap(int x, int y) {
         else if (r == 2) { copy.more(); waitTap = false; gameStep = 0; gameAt = millis() + 1500; gameLine = "Right! One more now"; }
       }
       break;
+    case Scr::Talk: talkKnob(hit); break;
     case Scr::Pounce: enter(Scr::Home); break;
     case Scr::Boxes:
       if (last) { enter(Scr::Home); break; }
@@ -776,6 +1007,7 @@ static void compose(uint32_t now) {
       } else { snprintf(w.head, sizeof(w.head), "Wait for it..."); snprintf(w.line, sizeof(w.line), "Mouse %d of 3. Tap when it shows", gameStep + 1); }
       break;
     case Scr::Boxes: l.act = Act::Look; l.front = int8_t(Fx::Qmarks); w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "Pick a box"); snprintf(w.line, sizeof(w.line), "One of them hides a toy"); break;
+    case Scr::Talk: talk(now, l, w); break;
     case Scr::Friends: break;
     default: break;
   }
@@ -839,6 +1071,7 @@ void frame(uint32_t now) {
   }
   if (scr != Scr::Home && scr != Scr::Friends && training < 0 && int32_t(now - touchedAt) > (scr >= Scr::Duel ? 180000 : 90000)) { if (scr == Scr::Names && !pet.named()) pet.rename(pet.nameIndex()); enter(Scr::Home); }
   if (scr == Scr::Home || scr == Scr::Train) startWaiting();
+  if (scr == Scr::Home && !busy()) wishes(now); else wish = -1;
   if (scr == Scr::Home && !busy() && int32_t(now - talkAt) >= 0) { chat(); talkAt = now + 150000 + rnd(200000); }
   compose(now);
 }

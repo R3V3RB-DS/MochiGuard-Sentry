@@ -95,6 +95,23 @@ class Pet {
   bool always() const { return s_.always; }
   void setAlways(bool on) { s_.always = on; touch(); }
   bool tasted(int food) const { return s_.foods >> food & 1; }
+  // Its character comes from the number it was born with, so it never changes.
+  enum Trait : uint8_t { Cheeky, Cuddly, Brave, Sleepy, Foodie, Curious, Traits };
+  Trait trait() const { return Trait(s_.id / 2 % Traits); }
+  static const char* traitName(Trait t);
+  int cantStand() const { return (s_.favourite + 3 + s_.id / 64 % 5) % 10; }  // a food it pulls a face at
+  int favouriteToy() const { return s_.id / 16 % 5; }
+  bool triedToy(int t) const { return s_.toys >> t & 1; }
+
+  // A present from the cat, once a day. How many days in a row, or 0 when there is none now.
+  int gift();
+  void treat() { add(Need::Happy, 300); gain(1); }   // someone answered when it asked for something
+
+  // The quiz: which question comes next, and what an answer does. Questions that went wrong come back.
+  int quizLevel() const { return s_.quiz; }          // 5 when all are done
+  int quizRight(int level) const;
+  int quizNext(uint32_t random, int before) const;
+  bool quizAnswer(int question, bool right);         // true when that finished a level
   int favourite() const { return s_.favourite; }    // the food that makes it happiest
 
   uint16_t id() const { return s_.id; }             // how other Sentries know it again. Made up, and never 0 once it has hatched
@@ -108,6 +125,7 @@ class Pet {
   void pass(uint32_t minutes);                      // time goes by. Public for the tests
 
  private:
+  static constexpr size_t kSavedSize = 128;
   struct Saved {
     uint8_t version = 1, coat = 0, fit = kAuto, theme = kAuto, name = 0, favourite = 0;
     bool born = false, named = false, ill = false, cross = false, asleep = false, always = false;
@@ -122,8 +140,13 @@ class Pet {
     uint8_t bestCopy = 0, spare0 = 0;
     uint16_t id = 0;
     uint8_t upset = 0, broken = 0;                  // minutes left to sulk, and over what
-    uint8_t spare[22] = {0};
+    uint16_t giftDay = 0;                           // the last day it brought a present
+    uint8_t gifts = 0, quiz = 0;                    // days in a row with one, and the levels of the quiz that are done
+    uint16_t right[5] = {0};                        // questions answered, a bit each
+    uint8_t toys = 0;                               // tried, a bit each
+    uint8_t spare[7] = {0};
   } s_;
+  static_assert(sizeof(Saved) == kSavedSize, "boards out there have saved cats of this size");
   int average() const { return (s_.need[0] + s_.need[1] + s_.need[2]) / 3; }
   void add(Need n, int much);
   void touch() { changed_ = true; }

@@ -828,7 +828,7 @@ struct Entry { const char* s; Icon i; uint32_t c; };
 static const Entry kEntries[] = {
   {"Hunt", Icon::Hunt, kGold}, {"Trackers", Icon::Pin, kCoral}, {"Nearby", Icon::Eye, kSky}, {"Radar", Icon::Radar, kMint}, {"Full sweep", Icon::Sweep, kGold}, {"Log", Icon::Log, kGold}, {"Tools", Icon::Wrench, kMint},
   {"Play", Icon::Game, 0}, {"Guard", Icon::Shield, 0}, {"Settings", Icon::Gear, 0},
-  {"Care", Icon::Paw, kGold}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
+  {"Care", Icon::Paw, kGold}, {"Talk", Icon::Message, kGold}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
   {"Foes", Icon::Bug, kCoral}, {"Toys", Icon::Paw, kSky}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
   {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
   {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Guarding", Icon::Shield, kGold}, {"Always guard", Icon::Shield, 0}, {"Cat decides", Icon::Cat, 0}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
@@ -903,6 +903,12 @@ static void tile(Gfx& g, const Button& b, const char* name, bool main) {
   g.setTextDatum(top_left);
 }
 
+static void closeKnob(Gfx& g) {
+  int s = headHeight(g) - 14, x = g.width() - margin(g) - s;
+  type::box(g, x, 4, s, s, 8, kRaise, kBg);
+  type::icon(g, Icon::Close, x + s / 2, 4 + s / 2, iconM(g), kText, kRaise);
+}
+
 void menu(Gfx& g, const char* head, const char* note, const char* const* labels, int count) {
   int W = g.width(), m = margin(g);
   bool tiles = count >= 5;
@@ -913,9 +919,7 @@ void menu(Gfx& g, const char* head, const char* note, const char* const* labels,
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   header(g, head, hi, "", tiles ? hi == Icon::Shield ? kGreen : kTeal : kGold);
   if (count == kMainMenu || count == kPlayMenu) {
-    int s = headHeight(g) - 14;
-    type::box(g, W - m - s, 4, s, s, 8, kRaise, kBg);
-    type::icon(g, Icon::Close, W - m - s / 2, 4 + s / 2, iconM(g), kText, kRaise);
+    closeKnob(g);
   } else if (tiles && W > 300) { ink(g, tiny(g), kDim); g.setTextDatum(middle_right); g.drawString("Still listening", W - m, headHeight(g) / 2 - 2); g.setTextDatum(top_left); }
   if (!tiles) { ink(g, body(g), kDim); wrapped(g, note, m, headHeight(g) + 4, W - 2 * m, menuButton(g, count, 0).y - 2); }
   for (int i = 0; i < count; i++) {
@@ -1175,11 +1179,12 @@ static Button quizBox(Gfx& g, int i) {
   b.x = m; b.w = W - 2 * m; b.h = h; b.y = top + i * (h + gap);
   return b;
 }
-void quiz(Gfx& g, const char* question, const char* const answers[3]) {
+void quiz(Gfx& g, const char* head, const char* question, const char* const answers[3]) {
   int W = g.width(), H = g.height(), m = margin(g);
   g.startWrite();
   g.fillScreen(kBg);
-  header(g, "Quiz time!", Icon::Trophy);
+  header(g, head, Icon::Trophy);
+  closeKnob(g);
   ink(g, body(g), kText);
   readable(g, question, m, headHeight(g) + 1, W - 2 * m, H * 43 / 100 - 1);
   for (int i = 0; i < 3; i++) {
@@ -1199,6 +1204,7 @@ void quiz(Gfx& g, const char* question, const char* const answers[3]) {
   g.endWrite();
 }
 int quizHit(Gfx& g, int x, int y) {
+  if (y < headHeight(g) - 4) return x > g.width() - margin(g) - headHeight(g) ? -2 : -1;
   for (int i = 0; i < 3; i++) { Button b = quizBox(g, i); if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { press(g, b); return i; } }
   return -1;
 }

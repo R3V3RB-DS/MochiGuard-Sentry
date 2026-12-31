@@ -195,6 +195,8 @@ static void postDisplay() {
   app.restartSoon(800);
 }
 
+static void setOwner(const String& name) { cleanText(app.settings.v25.owner, sizeof(app.settings.v25.owner), reinterpret_cast<const uint8_t*>(name.c_str()), name.length()); }
+
 static void postSetup() {
   if (app.settings.setupDone) return reply(false, "Already set up", 403);
   String pw = server.arg("password"), ssid = server.arg("ssid"), pass = server.arg("pass");
@@ -208,6 +210,7 @@ static void postSetup() {
   if (s.board == Settings::kAutoBoard) s.board = uint8_t(app.board);
   s.v4.noJoin = flag("noJoin") || !ssid.length();
   if (s.v4.noJoin) s.pass[0] = 0;
+  setOwner(server.arg("owner"));
   s.setupDone = true;
   store::saveSettings(s);
   newSession();
@@ -445,7 +448,7 @@ static void getCat() {
   j.stream();
   j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
    .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit()).num("theme", c.theme())
-   .yes("always", c.always()).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("card", player::ready())
+   .yes("always", c.always()).str("owner", app.settings.v25.owner).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("card", player::ready())
    .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
   for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
   j.close(']').list("names");
@@ -470,6 +473,7 @@ static void postCat() {
   else if (what == "fit" && ((v > 0 && v < cast::kFits) || v == Pet::kAuto)) { c.dress(c.coat(), v); text = "Looking good!"; }
   else if (what == "theme" && ((v >= 0 && v < cast::kThemes) || v == Pet::kAuto)) { c.decorate(v); yoru::paint(); text = "Nice place!"; }
   else if (what == "always") { c.setAlways(v); text = v ? "It guards whatever happens" : "It stops guarding when it is badly neglected"; }
+  else if (what == "owner") { setOwner(server.arg("value")); store::saveSettings(app.settings); text = "I'll remember that!"; }
   else if (what == "hidden") { app.settings.v18.hidden = v; store::saveSettings(app.settings); text = v ? "Other Sentries can't see it" : "Other Sentries can see it"; }
   else if (what == "car") { app.settings.v18.noCar = !v; store::saveSettings(app.settings); text = v ? "It asks when it notices a ride" : "It never switches to driving mode"; }
   else return reply(false, "Unknown choice");

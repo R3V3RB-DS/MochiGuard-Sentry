@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "names.h"
+#include "quiz.h"
 
 namespace mc {
 
@@ -128,7 +129,7 @@ Care Pet::feed(int food) {
   if (s_.need[0] < 8000) gain(2);
   if (food >= 0 && food < 16) { if (!(s_.foods >> food & 1)) gain(1); s_.foods = uint16_t(s_.foods | 1u << food); }
   add(Need::Food, 2600);
-  add(Need::Happy, food == s_.favourite ? 1200 : 200);
+  add(Need::Happy, food == s_.favourite ? 1200 : food == cantStand() ? -300 : 200);
   add(Need::Clean, -150);
   did(Mission::Feed);
   if (s_.cross && content(s_.need)) s_.cross = false;
@@ -144,12 +145,13 @@ Care Pet::wash() {
   if (s_.cross && content(s_.need)) s_.cross = false;
   return Care::Done;
 }
-Care Pet::play(int) {
+Care Pet::play(int toy) {
   if (s_.asleep) return Care::Asleep;
   if (s_.ill) return Care::Ill;
   if (s_.need[3] < 500) return Care::Enough;
   if (s_.need[2] < 9000) gain(2);
-  add(Need::Happy, 2200);
+  add(Need::Happy, toy == favouriteToy() ? 3000 : 2200);
+  if (toy >= 0 && toy < 5) s_.toys = uint8_t(s_.toys | 1u << toy);
   s_.upset = 0;
   add(Need::Energy, -350);
   add(Need::Food, -120);
@@ -169,6 +171,46 @@ Care Pet::medicine() {
   touch();
   return Care::Done;
 }
+const char* Pet::traitName(Trait t) { static const char* const n[] = {"Cheeky", "Cuddly", "Brave", "Sleepy", "Foodie", "Curious"}; return n[t < Traits ? t : 0]; }
+
+int Pet::gift() {
+  const uint16_t day = uint16_t(s_.day);
+  if (!s_.day || day == s_.giftDay || s_.asleep || s_.ill || s_.cross || s_.upset) return 0;
+  s_.gifts = uint8_t(uint16_t(s_.giftDay + 1) == day ? std::min(250, s_.gifts + 1) : 1);
+  s_.giftDay = day;
+  gain(s_.gifts % 7 ? 3 : 10);
+  touch();
+  return s_.gifts;
+}
+
+int Pet::quizRight(int l) const { return l < 0 || l >= kQuizLevels ? 0 : __builtin_popcount(s_.right[l] & ((1u << kQuizEach) - 1)); }
+int Pet::quizNext(uint32_t random, int before) const {
+  const bool all = s_.quiz >= kQuizLevels;
+  const int from = all ? 0 : s_.quiz * kQuizEach, n = all ? kQuizLevels * kQuizEach : kQuizEach;
+  int at = int(random % uint32_t(n)), other = from + at;
+  for (int k = 0; k < n; k++, at = (at + 1) % n) {
+    const int q = from + at;
+    if (q == before) continue;
+    other = q;
+    if (all || !(s_.right[q / kQuizEach] >> (q % kQuizEach) & 1)) return q;
+  }
+  return other;
+}
+bool Pet::quizAnswer(int q, bool right) {
+  if (q < 0 || q >= kQuizLevels * kQuizEach || !right) return false;
+  const int l = q / kQuizEach;
+  const uint16_t bit = uint16_t(1u << (q % kQuizEach));
+  did(Mission::Learn);
+  if (s_.right[l] & bit) return false;
+  s_.right[l] = uint16_t(s_.right[l] | bit);
+  gain(1 + l);
+  touch();
+  if (l != s_.quiz || quizRight(l) < kQuizPass) return false;
+  s_.quiz++;
+  gain(5 * (l + 1));
+  return true;
+}
+
 void Pet::broke(int what) { s_.upset = 120; s_.broken = uint8_t(what); add(Need::Happy, -1200); }
 void Pet::sleep(bool on) { s_.asleep = on && !s_.cross; touch(); }
 void Pet::stroke() {
@@ -245,6 +287,7 @@ bool Pet::load(const void* data, size_t len) {
   for (int16_t& n : s_.need) n = int16_t(std::clamp<int>(n, 0, kTop));
   for (uint8_t& l : s_.level) l = uint8_t(std::clamp<int>(l, 1, kLevels));
   if (s_.name >= kNameCount) s_.name = 0;
+  if (s_.quiz > kQuizLevels) s_.quiz = kQuizLevels;
   return true;
 }
 

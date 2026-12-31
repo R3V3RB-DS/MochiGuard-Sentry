@@ -12,6 +12,7 @@
 #include "../src/core/stage.h"
 #include "../src/core/pet.h"
 #include "../src/core/fun.h"
+#include "../src/core/quiz.h"
 #include "../src/core/playdate.h"
 #include "../src/core/art.h"
 #include "../src/core/clock.h"
@@ -833,7 +834,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 24);
+  CHECK(firmwareVersion() == 25);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -1364,6 +1365,19 @@ static void testPet() {
   Pet v = u; CHECK(v.play(0) == Care::Done && !v.upset()); u.pass(119); CHECK(u.upset()); u.pass(1); CHECK(!u.upset());
   Pet away = p; away.pass(60 * 62); CHECK(!away.ill() && away.guarding());
   Fights fi; CHECK(fi.begin(6, 1000) && !fi.begin(6, 60000) && !fi.begin(2, 90000) && fi.begin(3, 400000) && !fi.begin(6, 1700000) && !fi.begin(6, 3000000) && fi.begin(6, 5000000) && !fi.begin(-1, 0) && !fi.begin(99, 0));
+  // A present a day, and more for a week in a row.
+  { Pet q; q.hatch(12345); q.tick(0, 1800000000, false); CHECK(q.gift() == 1 && q.gift() == 0); q.tick(1000, 1800000000 + 86400, false); CHECK(q.gift() == 2); q.tick(2000, 1800000000 + 3 * 86400, false); CHECK(q.gift() == 1); }
+  for (uint32_t r = 0; r < 3000000; r += 4999) { Pet q; q.hatch(r * 977); CHECK(q.cantStand() != q.favourite() && q.cantStand() < 10 && q.favouriteToy() < 5 && Pet::traitName(q.trait())[0]); }
+  // The quiz: eight right of ten open the next level, wrong ones come back, and nothing counts twice.
+  { Pet q; q.hatch(7); int before = -1, asked = 0, ups = 0; uint32_t rr = 1;
+    while (q.quizLevel() < kQuizLevels && asked < 500) {
+      rr = rr * 1103515245u + 12345u;
+      int k = q.quizNext(rr >> 8, before); CHECK(k != before && k / kQuizEach == q.quizLevel());
+      bool good = asked % 3 != 0; ups += q.quizAnswer(k, good); before = k; asked++;
+    }
+    CHECK(ups == kQuizLevels && asked < 80); uint32_t xp = q.xp(); int k = q.quizNext(5, before); q.quizAnswer(0, true); q.quizAnswer(0, true); CHECK(q.xp() <= xp + 1 + 15 && k >= 0 && k < 50 && !q.quizAnswer(99, true));
+    Pet z; CHECK(z.load(q.blob(), q.blobSize()) && z.quizLevel() == kQuizLevels); }
+  for (int i = 0; i < kQuizLevels * kQuizEach; i++) { const Question& q = question(i); CHECK(strlen(q.ask) <= 62 && strlen(q.because) <= 130 && strcmp(q.answer[1], q.answer[2])); for (auto* x : q.answer) CHECK(strlen(x) >= 1 && strlen(x) <= 27); }
   // One fight a day teaches it something.
   uint32_t x = m.xp(); m.fought(1800000000 + 3 * 86400); m.fought(1800000000 + 3 * 86400 + 50); CHECK(m.xp() == x + 4 && m.fights() == 2);
   CHECK(m.meet(77) && !m.meet(77) && m.friends() == 1);

@@ -33,7 +33,7 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 ## Other
 
 - Memory is the tight spot: with WiFi and Bluetooth on, test 1 had 23 KB free and 4 KB at the lowest. `__wrap_esp_wifi_init` in `src/radio.cpp` holds WiFi to 14 buffers. Put big things on the heap for a moment, not in static memory.
-- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23, the care screen with buttons all around, 51 idle moments, hunger by stage, breaking things and no grown-ups mode 24.
+- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23, the care screen with buttons all around, 51 idle moments, hunger by stage, breaking things and no grown-ups mode 24, touching, requests, presents, characters, Talk, the quiz levels and the person's name 25.
 - A tap or `enter()` can be newer than the `now` of the round. Compare as `int32_t(now - then)`, never as a plain unsigned difference: that closed every cat screen at once in build 19. The simulator's clock runs during a round to catch it.
 - `TrackerFound` shows a tag at its first message, one alert for all, gone after 40 seconds. `successor()` keeps a hunt on a tag that changed address. `freshScan()` empties the lists, never the detectors.
 - `src/core/motion`: a strong network that is gone within 25 seconds was passed at speed, six in a minute is a car. Its clock only runs while all channels are walked through (`radio::roaming`). `ride()` in `main.cpp` does the rest. Nobody may ever have to tap something in a car.
@@ -53,6 +53,11 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - `Feeling::Upset`: something broke (`kBreaks` in `yoru.cpp`, by number in the save, so add at the end). It still guards. There are no drawings of broken things yet, they belong in the animation update.
 - `Fights`: one fight scene for each kind of attack, until that has been quiet for 30 minutes. By kind, not by address, because floods make up a new address each time.
 - No grown-ups' code: nothing is locked here. Always guard is a plain choice under Settings, Guarding, and in the portal. `unlockAll` stays in the saved settings unused.
+- Children may treat the cat as a friend. It is kind, never makes anyone feel guilty for being away or ignoring a request (`kWish`), and points to people they trust when they feel sad or worried. What is chosen under Talk is never kept or sent.
+- `Settings::v25.owner`: the person's name, for the cat's words only. Never in play dates, logs or on the air.
+- Touch: `poke` takes the spot from `within`, measured up from the feet because hats change the height. `Screen::Tap::rub` is a finger that keeps moving. Secrets at 7, 12, 18 and 25 pokes.
+- `src/core/quiz`: questions are saved by number, so never reorder them. The right answer is always first in the list. Check facts before adding one.
+- `Pet::trait`, `cantStand` and `favouriteToy` come from the cat's number, so they need no saved space.
 - Idle moments (`kIdle` in `yoru.cpp`): each one comes by once before any comes back. New ones may use any act with any prop on the card.
 - Double tap always opens the guard menu. The Play menu is the same one from the cat's Play button (`yoru::wantsPlay`). Only a tap on the cat itself (`yoru::onCat`) opens Care.
 - Keep the board simple: cat, name, outfit and theme all in Style. The portal is for fine tuning.

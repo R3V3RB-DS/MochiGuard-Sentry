@@ -55,6 +55,9 @@ struct Settings {
     bool noCar = false;       // never asks whether it is in a car
     uint8_t spare[5] = {0};
   } v18;
+  struct alignas(4) V25 {
+    char owner[16] = "";      // what the cat calls its person. Stays on this board: never sent to other Sentries, never in the log
+  } v25;
 };
 
 namespace store {

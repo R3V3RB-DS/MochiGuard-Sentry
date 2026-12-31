@@ -27,6 +27,7 @@
 #include "friends.h"
 #include "core/art.h"
 #include "core/names.h"
+#include "core/quiz.h"
 #include <memory>
 
 using namespace mc;
@@ -620,7 +621,7 @@ static void feedTeam(uint32_t now) {
     if (a.id <= lastAlert) continue;
     lastAlert = a.id;
     app.team.meet(topicOf(a.ev.threat));
-    if (!onlyPresence(a.ev.threat)) app.team.find(Find::Attack, deviceId(a.ev.mac) ^ uint32_t(a.ev.threat), now);
+    if (!onlyPresence(a.ev.threat)) yoru::attackSeen(), app.team.find(Find::Attack, deviceId(a.ev.mac) ^ uint32_t(a.ev.threat), now);
   }
   app.team.grew();  // the cat grows from the same points, see yoru::tick
   // Something new of its kind gets a moment of its own.
@@ -782,7 +783,7 @@ static void since(uint32_t then, char* out, size_t cap) {
 }
 
 static const char* const kMenu[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
-static const char* const kPlay[] = {"Care", "Games", "Toys", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
+static const char* const kPlay[] = {"Talk", "Games", "Toys", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
 static const char* const kGames[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
 static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Guarding", "Light", "Board", "Power off", "Back"};
 static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Back"};
@@ -847,10 +848,10 @@ static const char kClearText[] = "Found devices count again from zero. Saved dev
 static int pageTotal() {
   if (page == Page::Hunting) return hearing ? hearing->count : 0;
   if (page == Page::Mission) return Pet::kMissions + 1;
-  if (page == Page::MyCat) return 8;
+  if (page == Page::MyCat) return 12;
   if (page == Page::Around) return around::GroupCount;
   if (page == Page::Group) return around::rows(group, kin);
-  if (page == Page::Guide) return int(Topic::Count);
+  if (page == Page::Guide) return int(Topic::Count) + 1;  // the quiz comes first
   if (page == Page::Badges) return Team::kBadges;
   if (page == Page::Results) return around::OtherBluetooth + 2;
   return page == Page::Devices ? app.lists.size() : app.journal.size();
@@ -941,7 +942,17 @@ static void fillRows(ui::MenuRow* rows, int fit) {
     p.index = i;
     char mac[18], when[24];
     if (page == Page::Guide) {
-      Topic tp = Topic(i);
+      if (!i) {
+        const Pet& c = yoru::pet;
+        const int l = c.quizLevel();
+        snprintf(r.left, sizeof(r.left), "Quiz levels");
+        if (l >= kQuizLevels) { snprintf(r.right, sizeof(r.right), "Master"); snprintf(r.under, sizeof(r.under), "All done. Play any question again"); }
+        else { snprintf(r.right, sizeof(r.right), "Level %d", l + 1); snprintf(r.under, sizeof(r.under), "%s, %d of %d right", quizLevelName(l), c.quizRight(l), kQuizPass); r.bar = int8_t(c.quizRight(l) * 100 / kQuizPass); }
+        r.icon = type::Icon::Trophy; r.hue = 0xF2AE45u;
+        rowCount++;
+        continue;
+      }
+      Topic tp = Topic(i - 1);
       p.topic = tp;
       snprintf(r.left, sizeof(r.left), "%s", lesson(tp).title);
       snprintf(r.right, sizeof(r.right), "%s", app.team.learned(tp) ? "Learned" : app.team.met(tp) ? "Met" : "");
@@ -984,6 +995,10 @@ static void fillRows(ui::MenuRow* rows, int fit) {
         case 4: { int n = 0; for (int k = 0; k < cast::kFoes; k++) n += c.spotted(k); snprintf(r.left, 40, "Foes met"); snprintf(r.right, 24, "%d of %d", n, cast::kFoes); snprintf(r.under, 48, "Fights won: %d", c.fights()); r.icon = type::Icon::Bug; r.hue = 0xFF6B5Eu; r.bar = int8_t(n * 100 / cast::kFoes); break; }
         case 5: snprintf(r.left, 40, "Games won"); snprintf(r.right, 24, "%d of %d", c.won(), c.played()); if (c.bestMs()) snprintf(r.under, 48, "Best pounce %d.%02d s, best copy %d", c.bestMs() / 1000, c.bestMs() % 1000 / 10, c.bestCopy()); else snprintf(r.under, 48, "Best copy: %d moves", c.bestCopy()); r.icon = type::Icon::Game; break;
         case 6: snprintf(r.left, 40, "Friends met"); snprintf(r.right, 24, "%d", c.friends()); snprintf(r.under, 48, "Other Sentries"); r.icon = type::Icon::Friends; break;
+        case 8: snprintf(r.left, 40, "Character"); snprintf(r.right, 24, "%s", Pet::traitName(c.trait())); snprintf(r.under, 48, "Every cat is born with its own"); r.icon = type::Icon::Sparkles; r.hue = 0xA86BFFu; break;
+        case 9: snprintf(r.left, 40, "Favourite toy"); snprintf(r.under, 48, "%s", c.triedToy(c.favouriteToy()) ? cast::kToy[c.favouriteToy()] : "Not found yet. Try them all"); r.icon = type::Icon::Paw; r.hue = 0xFF7BB0u; break;
+        case 10: snprintf(r.left, 40, "Can't stand"); snprintf(r.under, 48, "%s", c.tasted(c.cantStand()) ? cast::kFood[c.cantStand() % cast::kFoods] : "Not found yet. Mind its face"); r.icon = type::Icon::Food; r.hue = 0xFF6B5Eu; break;
+        case 11: snprintf(r.left, 40, "Quiz"); snprintf(r.right, 24, "%d of %d", c.quizLevel(), kQuizLevels); snprintf(r.under, 48, "Levels done, under Learn"); r.icon = type::Icon::Trophy; break;
         default: snprintf(r.left, 40, "Favourite food"); snprintf(r.under, 48, "%s", c.tasted(c.favourite()) ? cast::kFood[c.favourite() % cast::kFoods] : "Not found yet. Try them all"); r.icon = type::Icon::Food; r.hue = 0xFFB454u; break;
       }
     } else if (page == Page::Badges) {
@@ -1077,7 +1092,15 @@ static void fillRows(ui::MenuRow* rows, int fit) {
 
 // What can be done with the tapped device. Returns how many buttons.
 enum class Do : uint8_t { Hunt, Learn, Allow, Remove, Back };
+static int quizAt = -1;                    // a question of the levels, or -1 for the one of a lesson
+static uint8_t quizOrder[3] = {0, 1, 2};
+static void openQuiz() {
+  quizAt = yoru::pet.quizNext(esp_random(), quizAt);
+  for (int i = 2; i > 0; i--) std::swap(quizOrder[i], quizOrder[esp_random() % uint32_t(i + 1)]);
+  guideStart = 0;
+}
 static void openLesson(Topic tp, int part, Page back) {
+  quizAt = -1;
   if (tp == Topic::Count) return;
   topic = tp; lessonPart = part; lessonBack = back;
   openMenu(Page::Lesson);
@@ -1184,7 +1207,16 @@ static void drawMenu(bool force) {
       ui::lesson(g, l.title, kPartNames[lessonPart], l.part[lessonPart], lessonPart + 1, 4, lessonPart < 3 ? "Next" : "Quiz");
       return;
     }
-    case Page::Quiz: ui::quiz(g, lesson(topic).question, lesson(topic).answer); return;
+    case Page::Quiz: {
+      if (quizAt < 0) { ui::quiz(g, "Quiz time!", lesson(topic).question, lesson(topic).answer); return; }
+      const Question& q = question(quizAt);
+      const char* a[3];
+      for (int i = 0; i < 3; i++) a[i] = q.answer[quizOrder[i]];
+      char head[32];
+      snprintf(head, sizeof(head), "Level %d, %s", quizAt / kQuizEach + 1, quizLevelName(quizAt / kQuizEach));
+      ui::quiz(g, head, q.ask, a);
+      return;
+    }
     case Page::Tools: ui::menu(g, "Tools", "Extra ways to look around. Every alert works without them.", kTools, 5); return;
     case Page::Board: {
       std::unique_ptr<ui::MenuRow[]> r(new ui::MenuRow[7]);
@@ -1340,7 +1372,7 @@ static void onMenuTap(const Screen::Tap& t) {
     case Page::Play:
       switch (ui::menuHit(g, 12, t.x, t.y)) {
         case -2: if (playFromCat) openYoru(yoru::Scr::Care); else show(View::Home); break;  // back to where it was opened
-        case 0: openYoru(yoru::Scr::Care); break;
+        case 0: openYoru(yoru::Scr::Talk); break;
         case 1: openMenu(Page::Games); break;
         case 2: openYoru(yoru::Scr::Toys); break;
         case 3: openYoru(yoru::Scr::Friends); break;
@@ -1462,7 +1494,24 @@ static void onMenuTap(const Screen::Tap& t) {
     }
     case Page::Quiz: {
       int hit = ui::quizHit(g, t.x, t.y);
+      if (hit == -2) { if (learningAlert) { learningAlert = 0; show(View::Home); } else openPage(quizAt >= 0 ? Page::Guide : lessonBack, quizAt < 0 && lessonBack == Page::Guide ? guideStart : 0); break; }
       if (hit < 0) break;
+      if (quizAt >= 0) {
+        const Question& q = question(quizAt);
+        const bool good = !quizOrder[hit];
+        const int level = quizAt / kQuizEach;
+        char text[230];
+        if (yoru::pet.quizAnswer(quizAt, good)) {
+          if (level + 1 < kQuizLevels) snprintf(text, sizeof(text), "%s Level %d is done! Next: %s.", q.because, level + 1, quizLevelName(level + 1));
+          else snprintf(text, sizeof(text), "%s That was the last level. You are a Master!", q.because);
+          yoru::save();
+        } else if (good) snprintf(text, sizeof(text), "%s", q.because);
+        else snprintf(text, sizeof(text), "It was: %s. %s", q.answer[0], q.because);
+        say(good ? "That's right!" : "Not quite", text, good ? 0x2FBF71u : 0xE8A33Du, 12000);
+        openQuiz();
+        backToMenu = true;
+        break;
+      }
       const Lesson& l = lesson(topic);
       bool right = hit == l.right;
       int won = right ? app.team.learn(topic) : 0;
@@ -1535,6 +1584,7 @@ static void onMenuTap(const Screen::Tap& t) {
           else if (k == around::OtherBluetooth) openMenu(Page::Log);
           else openLesson(Topic::Networks, 3, Page::Results);
         }
+        else if (page == Page::Guide && !rowPick[row].index) { quizAt = -1; openQuiz(); openMenu(Page::Quiz); }
         else if (page == Page::Guide) { guideStart = pageStart; openLesson(rowPick[row].topic, 0, Page::Guide); }
         else if (page == Page::Group && rowPick[row].kin) { kin = rowPick[row].kin; kinStart = pageStart; openMenu(Page::Group); }
         else { picked = rowPick[row]; backPage = page; backStart = pageStart; openMenu(Page::Detail); }
@@ -1877,7 +1927,8 @@ void loop() {
     firstTapAt = 0;
     static const around::Group kTiles[] = {around::Hackers, around::Trackers, around::Cameras, around::OnWifi, around::AllBluetooth, around::Networks};
     if (open && tapTile < 0 && tapHero) {
-      if (player::ready()) { yoru::stroke(); openYoru(yoru::Scr::Care); }
+      if (yoru::answer()) {}
+      else if (player::ready()) { yoru::stroke(); openYoru(yoru::Scr::Care); }
       else { say("Looking for the card", "This takes a few seconds.", 0x2FBF71u, 1); player::test(); show(View::Home); if (!player::ready()) openYoru(yoru::Scr::Care); }
     }
     if (open && tapTile >= 0) { groupBack = Page::Main; fromHome = true; kin = 0; group = kTiles[tapTile]; openMenu(Page::Group); }
@@ -1905,7 +1956,8 @@ void loop() {
   }
   yoru::tick(now);
   friends::tick(now);
-  if (t.tapped) onTap(t);
+  if (t.tapped) { yoru::here(); onTap(t); }
+  else if (t.rub && view == View::Home) yoru::rub(t.x, t.y);
   if (calibrate) {
     calibrate = false;
     app.screen.calibrate(app.settings);
