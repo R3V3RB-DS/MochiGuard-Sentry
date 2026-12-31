@@ -72,6 +72,15 @@ void saveLog(const mc::LogBook& l) { put("log", l.blob(), l.blobSize()); }
 void saveJournal(const mc::Journal& j) { put("journal", j.blob(), j.blobSize()); }
 // Three parts, so versions 6 to 9 can still read the first two.
 void saveTeam(mc::Team& t) { put("crumb", t.blob(), t.blobSize()); put("guide", t.guideBlob(), t.guideSize()); put("team", t.teamBlob(), t.teamSize()); put("nets", t.netsBlob(), t.netsSize()); }
+void savePlaces(const mc::Places& p) { put("places", p.blob(), mc::Places::blobSize()); }
+void loadPlaces(mc::Places& t) {
+  Preferences p;
+  uint8_t buf[mc::Places::blobSize()];
+  if (!p.begin(kSpace, true)) return;
+  size_t n = p.getBytesLength("places");
+  if (n && n <= sizeof(buf) && p.getBytes("places", buf, n) == n) t.load(buf, n);
+  p.end();
+}
 void savePet(const mc::Pet& p) { put("pet", p.blob(), p.blobSize()); }
 void loadPet(mc::Pet& p) {
   Preferences f;

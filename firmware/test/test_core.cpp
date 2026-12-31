@@ -1,6 +1,7 @@
 // Runs on a normal computer: see tools/test.sh
 #include <cmath>
 #include "../src/core/motion.h"
+#include "../src/core/places.h"
 #include "../src/core/warmth.h"
 #include <cstdlib>
 #include <ctime>
@@ -832,7 +833,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 22);
+  CHECK(firmwareVersion() == 23);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -1479,6 +1480,69 @@ static void test_motion() {
 }
 
 // The levels come from a film of a hunt on a real board: -70 to -74 with the Flipper at 2 feet, -46 to -52 right beside it.
+static void test_places() {
+  Places p; Net a[] = {{1, -50}, {2, -60}, {3, -70}, {4, -80}, {5, -85}, {6, -88}, {7, -90}}, b[] = {{1, -55}, {2, -66}, {3, -62}, {4, -84}, {5, -80}};
+  Net half[] = {{1, -75}, {2, -80}, {3, -88}, {9, -55}}, other[] = {{11, -50}, {12, -60}, {13, -70}};
+  CHECK(p.match(mac(1), a, 7) == -1 && p.wants(mac(1), -73, 1000));
+  p.hear(mac(1), -73, 1000, a, 1); CHECK(!p.knows(mac(1)));  // one network says too little
+  p.hear(mac(1), -73, 1000, a, 7); CHECK(p.knows(mac(1)) && p.changed() && !p.changed());
+  CHECK(p.match(mac(1), a, 7) == 100 && p.match(mac(1), b, 5) >= 70 && p.match(mac(1), other, 3) == 0 && p.match(mac(1), a, 0) == -1);
+  int m = p.match(mac(1), half, 4); CHECK(m > 10 && m < 45);
+  // At the same place only a stronger signal counts, elsewhere every one does.
+  CHECK(!p.wants(mac(1), -72, 30000) && p.wants(mac(1), -60, 30000) && p.wants(mac(1), -80, 62000));
+  p.hear(mac(1), -80, 62000, b, 5); CHECK(!p.changed() && !p.wants(mac(1), -80, 63000));
+  p.hear(mac(1), -80, 130000, other, 3); CHECK(p.changed() && p.match(mac(1), other, 3) == 100);
+  p.moved(mac(1), mac(2)); CHECK(!p.knows(mac(1)) && p.knows(mac(2)));
+  for (int i = 10; i < 19; i++) p.hear(mac(i), -70, 200000, a, 7);
+  CHECK(p.knows(mac(2))); p.hear(mac(30), -70, 200000, a, 7); CHECK(!p.knows(mac(2)) && p.knows(mac(10)) && p.knows(mac(30)));  // the oldest goes
+  Places q; CHECK(!q.load(p.blob(), 10) && q.load(p.blob(), Places::blobSize()) && q.knows(mac(30)) && q.wants(mac(30), -90, 5));
+  q.hear(mac(31), -70, 9, a, 7); CHECK(!q.knows(mac(10)) && q.knows(mac(31)));
+  p.clear(); CHECK(!p.knows(mac(30)));
+}
+
+// Tags as studies describe them: a message every 2 to 5 seconds, a new address every 15 minutes.
+static void test_tags_that_move() {
+  auto samsung = [](int state, int id, int age) { Bytes d = {0x5A, 0xFD, uint8_t(0x10 | state), uint8_t(age), 1, 2}; for (int i = 0; i < 8; i++) d.push_back(uint8_t(id + i)); d.resize(22); return adv(0x16, d); };
+  { Capture c; BleDetector b(c); Mac from, to; int moves = 0;
+    for (uint32_t t = 0; t < 3600000; t += 2000) {  // no pause at all between the addresses, and as strong
+      Bytes a = samsung(2, int(t / 900000) * 20, int(t / 900000)); b.onAdv(mac(1 + int(t / 900000)), a.data(), a.size(), int8_t(-60 - (t / 2000) % 4), t); moves += b.moved(from, to); }
+    CHECK(moves == 3 && c.count(Threat::TrackerFound) == 1 && c.count(Threat::Tracker) == 1); }
+  { Capture c; BleDetector b(c); Mac from, to; Bytes a = samsung(3, 50, 1), a2 = samsung(3, 50, 2), o = samsung(3, 90, 2);  // lost for a day: its number stays
+    for (uint32_t t = 0; t < 60000; t += 2000) { b.onAdv(mac(1), a.data(), a.size(), -60, t); b.onAdv(mac(3), o.data(), o.size(), -60, t + 500); }
+    b.onAdv(mac(2), a2.data(), a2.size(), -85, 60000); CHECK(b.moved(from, to) && from == mac(1) && to == mac(2) && b.find(mac(3))); }
+  { Capture c; BleDetector b(c); Bytes a = samsung(2, 1, 1), o = samsung(2, 90, 1);  // two tags in one place are two
+    for (uint32_t t = 0; t < 60000; t += 2000) { b.onAdv(mac(1), a.data(), a.size(), -60, t); if (t > 20000) b.onAdv(mac(2), o.data(), o.size(), -61, t + 700); }
+    Mac from, to; CHECK(!b.moved(from, to) && c.count(Threat::TrackerFound) == 2); }
+  { Capture c; BleDetector b(c); Bytes a = samsung(2, 1, 1), o = samsung(2, 90, 1); Mac to;  // the hunted one went quiet, and two are new
+    b.onAdv(mac(1), a.data(), a.size(), -50, 1000); b.onAdv(mac(2), a.data(), a.size(), -52, 9000); b.onAdv(mac(3), o.data(), o.size(), -85, 9000);
+    CHECK(!b.successor(mac(1), BleKind::SmartTag, 1000, 9500, to) && b.successor(mac(1), BleKind::SmartTag, 1000, 9500, to, -50) && to == mac(2)); }
+}
+
+static void test_phone_hunt() {
+  Capture c; BleDetector b(c); Mac to; Bytes a = adv(0xFF, {0x4C, 0, 0x10, 5, 1, 2, 3, 4, 5});
+  auto ph = [](int i) { Mac m = mac(i); m.b[0] = 0x4A; return m; };
+  for (uint32_t t = 0; t < 30000; t += 1000) { b.onAdv(ph(1), a.data(), a.size(), -60, t, true); b.onAdv(ph(9), a.data(), a.size(), -62, t, true); }
+  for (uint32_t t = 30000; t < 40000; t += 1000) { b.onAdv(ph(2), a.data(), a.size(), -61, t, true); b.onAdv(ph(9), a.data(), a.size(), -62, t, true); }
+  CHECK(b.successor(ph(1), BleKind::Other, 29000, 40000, to) && to == ph(2));
+  for (uint32_t t = 40000; t < 44000; t += 1000) { b.onAdv(ph(3), a.data(), a.size(), -61, t, true); b.onAdv(ph(2), a.data(), a.size(), -61, t, true); }
+  CHECK(!b.successor(ph(1), BleKind::Other, 29000, 44000, to));  // two candidates
+}
+
+static void test_slow_tags() {
+  static uint32_t n = 99; auto rnd = [&](int k) { n = n * 1103515245u + 12345u; return int(n >> 16) % k; };
+  for (int each : {2000, 4000, 5000}) {
+    Warmth w; w.start(loudness(BleKind::FindMyAway)); uint32_t t = 1000; int flips = 0, late = 0;
+    auto go = [&](int level, int secs) { for (uint32_t end = t + uint32_t(secs) * 1000; t < end; t += uint32_t(each)) { if (!rnd(8)) continue; int was = w.step(); w.hear(int8_t(level - rnd(9)), t); if (!rnd(2)) w.hear(int8_t(level - rnd(9)), t + 1); flips += was != w.step(); } };
+    go(-66, 20); CHECK(w.step() == Warmth::Hot); flips = 0; go(-66, 900); CHECK(w.step() == Warmth::Hot && flips <= 6);
+    go(-85, 25); CHECK(w.step() <= Warmth::VeryWarm && w.spot() < 0 && w.trend() <= 0);
+    while (w.step() < Warmth::OnIt && late++ < 6) go(-44, each / 1000);  // beside it: told within a few messages
+    CHECK(w.step() == Warmth::OnIt && late <= 4 && w.spot() == 1);
+  }
+  // Much louder than thought: once it was held against the board, the steps fit it.
+  Warmth w; w.start(3); uint32_t t = 0; for (int i = 0; i < 10; i++) w.hear(-25, t += 2000);
+  CHECK(w.step() == Warmth::OnIt); for (int i = 0; i < 6; i++) w.hear(-50, t += 2000); CHECK(w.step() == Warmth::Hot || w.step() == Warmth::VeryHot);
+}
+
 static void test_warmth() {
   auto play = [](Warmth& w, int level, int secs, uint32_t& t, int& changes, int each = 300) {
     static uint32_t n = 7;
@@ -1498,7 +1562,7 @@ static void test_warmth() {
 }
 
 int main() {
-  test_warmth();
+  test_warmth(); test_slow_tags(); test_phone_hunt(); test_tags_that_move(); test_places();
   test_motion();
   testStage();
   testPet();

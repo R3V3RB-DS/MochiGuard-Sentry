@@ -76,6 +76,12 @@ static Warmth warmth;
 static uint32_t onItUntil = 0;  // the sign that it is within reach
 static bool onItTold = false;
 static bool huntMoved = false;  // it changed its address on the way
+enum class Guide : uint8_t { Live, Asked, Listen, On };  // Asked: it went quiet, shall I lead you back?
+static Guide guide = Guide::Live;
+static float area = -1, areaSlow = 0;  // how much this place is like where it was heard, in percent. -1: no telling
+static uint32_t thereUntil = 0;         // the sign that this is about the place
+static bool thereTold = false, ledBefore = false;
+static int netsAround(Net* out, uint32_t now, uint32_t age);
 static uint32_t huntFrom = 0, huntBefore = 0;  // when the hunt began, and how long before that it was heard
 
 static constexpr uint32_t kLearnMs = 600000;       // first 10 minutes on a network
@@ -132,6 +138,9 @@ void App::clearLog() {
   journal.clear();
   alerts.clearClosed();
   store::saveJournal(journal);
+  places.clear();
+  places.changed();
+  store::savePlaces(places);
 }
 
 void App::useNewWifi() {
@@ -225,12 +234,14 @@ void App::startHunt(const HuntTarget& t) {
   sweep::cancel();
   target = t;
   // Routers and phones send much louder than a Flipper Zero, and most other gadgets somewhat.
-  { const BleRecord* r = ble.find(t.mac); warmth.start(t.source == Source::Wifi || t.source == Source::Lan ? 20 : r && r->kind == BleKind::Flipper ? 0 : 6); }
+  { const BleRecord* r = ble.find(t.mac); warmth.start(t.source == Source::Wifi || t.source == Source::Lan ? 20 : loudness(r ? r->kind : t.kind != BleKind::Other ? t.kind : t.tag ? BleKind::DultAway : BleKind::Other)); if (r) target.last = r->rssi; }
   onItUntil = 0; onItTold = false;
   huntFrom = millis();
   huntBefore = 0;
-  if (around::Item it; around::find(t.mac, it)) huntBefore = it.ago / 1000;
+  around::Item it;
+  if (around::find(t.mac, it)) huntBefore = it.ago / 1000;
   huntMoved = false;
+  guide = Guide::Live; ledBefore = false; area = -1; thereUntil = 0; thereTold = false;
   if (const BleRecord* r = ble.find(t.mac); r && t.source == Source::Ble && isTracker(r->kind)) { target.tag = true; target.kind = r->kind; }
   yoru::did(Mission::Hunt);
   closeAt = millis() + (portal::isOpen() ? 1200 : 0);  // let the web page get its answer first
@@ -239,6 +250,11 @@ void App::startHunt(const HuntTarget& t) {
   if (t.source == Source::Lan) radio::follow(t.mac);
   else if (t.source != Source::Wifi) { bt::focus(true); focusUntil = 0; bt::trail(t.source == Source::Ble); }
   show(View::Hunt);
+  // Something heard a moment ago that isn't a tag, a phone for one, has no place noted yet. This is still about it.
+  if (int8_t level = it.rssi ? it.rssi : target.last; t.source != Source::Lan && level && huntBefore < 60 && it.name[0] && !places.knows(t.mac)) {
+    Net nets[WifiDetector::kMaxAps];
+    places.hear(t.mac, level, huntFrom, nets, netsAround(nets, huntFrom, 75000));
+  }
 }
 
 bool App::huntDevice(const Mac& m) {
@@ -302,17 +318,21 @@ void App::turnScreen() {
 static void huntSample(int8_t rssi);
 static void keepTrail(uint32_t now) {
   static uint32_t next = 0;
-  if (view != View::Hunt || !target.tag || int32_t(now - next) < 0) return;
+  if (view != View::Hunt || target.source != Source::Ble || int32_t(now - next) < 0) return;
   next = now + 1000;
   uint32_t quietSince = warmth.heard() ? warmth.heard() : huntFrom - huntBefore * 1000;
   if (int32_t(now - quietSince) < 7000) return;
   Mac to;
-  if (!app.ble.successor(target.mac, target.kind, quietSince, now, to)) return;
+  if (!app.ble.successor(target.mac, target.kind, quietSince, now, to, warmth.heard() ? warmth.rssi() : target.last)) return;
+  app.places.moved(target.mac, to);
   app.ble.hide(target.mac);  // or the counter shows two
   target.mac = to;
   huntMoved = true;
   if (const BleRecord* r = app.ble.find(to)) { target.kind = r->kind; huntSample(r->rssi); }
 }
+
+// How long a signal still counts as current. Tags speak every 2 to 5 seconds, everything else more often.
+static uint32_t patience() { return target.tag ? 7000 : 3000; }
 
 static void huntSample(int8_t rssi) {
   if (!rssi) return;
@@ -354,6 +374,48 @@ static void feelMotion(uint32_t now) {
   if (riding != Ride::Off && riding != Ride::Asked && (motion.settled() || int32_t(now - home) > 60000 || app.settings.v18.noCar)) ride(Ride::Off);
 }
 
+// ---- where a tag was heard ----
+
+// The networks around now. When it stays on one channel only a scan hears the others.
+static int netsAround(Net* out, uint32_t now, uint32_t age) {
+  int n = 0;
+  for (int i = 0; i < WifiDetector::kMaxAps; i++) {
+    const ApRecord& a = app.wifi.aps()[i];
+    if (a.used && !a.fake && a.rssi && now - a.lastSeen < age && !(view == View::Hunt && a.bssid == target.mac)) out[n++] = {netId(a.bssid), a.rssi};
+  }
+  return n;
+}
+static void notePlace(const Mac& m, int8_t rssi, uint32_t now) {
+  if (!rssi || riding == Ride::On) return;  // a place on the road helps nobody
+  const bool hunted = view == View::Hunt && m == target.mac;
+  if (!hunted) { const BleRecord* r = app.ble.find(m); if (!r || !(r->notable() || r->typed)) return; }
+  if (!app.places.wants(m, rssi, now)) return;
+  Net nets[WifiDetector::kMaxAps];
+  app.places.hear(m, rssi, now, nets, netsAround(nets, now, radio::roaming() ? 15000 : 75000));
+}
+
+// A hunt whose target went quiet offers to lead back to where it was last heard. It never stops listening meanwhile.
+static void lead(uint32_t now) {
+  static uint32_t next = 0, nextScan = 0;
+  if (view != View::Hunt || int32_t(now - next) < 0) return;
+  next = now + 1000;
+  const bool gone = warmth.heard() ? now - warmth.heard() > (target.tag ? 25000 : 20000) : now - huntFrom > (target.source == Source::Classic ? 25000 : 12000);
+  if (!gone) { if (guide != Guide::Live) { guide = Guide::Live; thereUntil = 0; thereTold = false; redraw = true; } return; }
+  if (target.source == Source::Lan) return;
+  if (guide == Guide::Live) { guide = ledBefore ? Guide::On : Guide::Asked; area = -1; redraw = true; }  // each new blip moves the place, and leads on from there
+  if (guide != Guide::On) return;
+  if (!radio::roaming() && int32_t(now - nextScan) >= 0) { nextScan = now + 10000; radio::scan(); }
+  Net nets[WifiDetector::kMaxAps];
+  const int m = app.places.match(target.mac, nets, netsAround(nets, now, radio::roaming() ? 12000 : 20000));
+  if (m < 0) { area = -1; return; }
+  if (area < 0) area = areaSlow = float(m);
+  area += (float(m) - area) * 0.3f;
+  areaSlow += (area - areaSlow) * 0.12f;
+  if (area < 50) thereTold = false;
+  if (area < 70 || thereTold) return;
+  thereTold = true; thereUntil = (now + 7000) | 1; redraw = true;
+}
+
 static void readRadio(uint32_t now) {
   MgmtFrame f;
   for (int i = 0; i < 40 && radio::next(f); i++) {
@@ -377,12 +439,15 @@ static void readRadio(uint32_t now) {
     Mac from, to;
     if (app.ble.moved(from, to)) {  // keep on its trail
       app.journal.moved(from, to);
+      app.places.moved(from, to);
       if (view == View::Hunt && target.mac == from) { target.mac = to; huntMoved = true; }
     }
     app.alerts.sighting(s.mac, s.classic ? Source::Classic : Source::Ble, s.rssi, 0);
+    notePlace(s.mac, s.rssi, now);
     if (view == View::Hunt && target.source != Source::Wifi && s.mac == target.mac) huntSample(s.rssi);
   }
   keepTrail(now);
+  lead(now);
   feelMotion(now);
   if (view == View::Hunt && target.source == Source::Lan) {
     huntSample(radio::followed());
@@ -487,6 +552,8 @@ static void followNetwork(uint32_t now) {
     savedAt = now; savedSigns = signs;
     if (app.journal.changed()) store::saveJournal(app.journal);
   }
+  static uint32_t placesAt = 0;
+  if (now - placesAt > 120000) { placesAt = now; if (app.places.changed()) store::savePlaces(app.places); }
 
   static uint32_t nextBait = 60000;
   if (on && due(now, nextBait)) {
@@ -657,6 +724,7 @@ static void saveEverything() {
   store::saveLists(app.lists);
   store::saveLog(app.log);
   store::saveJournal(app.journal);
+  store::savePlaces(app.places);
   store::saveTeam(app.team);
   yoru::save();
   store::saveKnown(app.lan.known());
@@ -1007,7 +1075,9 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       if (e.times() > 1) snprintf(r.right, sizeof(r.right), "x%d", e.times());
       char seen[40] = "";
       if (e.times() > 1) snprintf(seen, sizeof(seen), "seen %d times, last ", e.times());
-      snprintf(p.note, sizeof(p.note), "%s, %s%s. %s", what, seen, when, e.mac.isZero() ? "" : mac);
+      char level[12] = "";
+      if (e.rssi) snprintf(level, sizeof(level), ", %d dBm", e.rssi);
+      snprintf(p.note, sizeof(p.note), "%s, %s%s%s. %s", what, seen, when, level, e.mac.isZero() ? "" : mac);
     }
     rowCount++;
   }
@@ -1201,6 +1271,7 @@ static void onDetail(Do d) {
         h.mac = picked.mac; h.source = picked.ev.source; h.channel = picked.ev.channel;
         if (const LogEntry* l = app.log.find(picked.mac)) h.source = l->source;
         h.tag = picked.ev.threat == Threat::Tracker || picked.ev.threat == Threat::TrackerFound;
+        h.last = picked.ev.rssi;
         snprintf(h.name, sizeof(h.name), "%s", picked.name);
         app.startHunt(h);
       }
@@ -1511,6 +1582,14 @@ static void onTap(const Screen::Tap& t) {
       break;
     case View::Hunt:
       if (onItUntil) { onItUntil = millis() | 1; break; }  // only the sign goes
+      if (thereUntil) { thereUntil = millis() | 1; break; }
+      if (!t.button) {
+        auto& g = app.screen.gfx();
+        const bool known = app.places.knows(target.mac);
+        const int hit = ui::huntHit(g, t.x, t.y);
+        if (guide == Guide::Asked) { if (known && hit < 0) break; guide = known && hit == 1 ? Guide::On : Guide::Listen; ledBefore = guide == Guide::On; area = -1; redraw = true; break; }
+        if (guide == Guide::Listen && known) { if (hit < 0) break; if (hit == 1) { guide = Guide::On; ledBefore = true; area = -1; redraw = true; break; } }
+      }
       stopHunt();
       break;
     case View::Message:
@@ -1550,7 +1629,7 @@ static void updateSound(uint32_t now) {
   const auto& s = app.settings.v4;
   sound::tick(now);
   if (view == View::Hunt) {
-    if (!s.sound || !s.huntTicks || !warmth.heard() || now - warmth.heard() > 3000 || sound::playing() || (int32_t(now - nextAt) < 0 && nextAt - now < 2000)) return;
+    if (!s.sound || !s.huntTicks || !warmth.heard() || now - warmth.heard() > patience() || sound::playing() || (int32_t(now - nextAt) < 0 && nextAt - now < 2000)) return;
     sound::play(sound::Tune::Tick, s.loud);
     float near = float(warmth.percent()) / 100;
     nextAt = now + uint32_t(1200 - near * 1100);
@@ -1672,14 +1751,19 @@ static void updateScreen(uint32_t now) {
   } else if (view == View::Portal && redraw) {
     ui::connect(g, app.apName, app.apKey, !app.settings.setupDone, app.settings.setupDone ? "Tap to close" : "Picture wrong? Press BOOT");
     redraw = false;
-  } else if (view == View::Hunt && (redraw || (onItUntil && int32_t(now - onItUntil) >= 0) || (int32_t(now - nextHunt) >= 0 && !signShown))) {
+  } else if (view == View::Hunt && (redraw || (onItUntil && int32_t(now - onItUntil) >= 0) || (thereUntil && int32_t(now - thereUntil) >= 0) || (int32_t(now - nextHunt) >= 0 && !signShown))) {
     if (onItUntil && int32_t(now - onItUntil) >= 0) { onItUntil = 0; redraw = true; }
-    signShown = onItUntil;
+    if (thereUntil && int32_t(now - thereUntil) >= 0) { thereUntil = 0; redraw = true; }
+    const bool known = app.places.knows(target.mac), leading = guide == Guide::On;
+    const ui::Sign sign = onItUntil ? ui::Sign::OnIt : thereUntil ? ui::Sign::There : guide != Guide::Asked ? ui::Sign::None : known ? ui::Sign::Quiet : ui::Sign::NoPlace;
+    signShown = sign != ui::Sign::None;
     static int8_t trail[60];
     static uint32_t nextTrail = 0;
-    if (redraw && int32_t(now - nextTrail) > 6000) memset(trail, 0, sizeof(trail));
-    if (redraw || int32_t(now - nextTrail) >= 0) { memmove(trail, trail + 1, sizeof(trail) - 1); trail[sizeof(trail) - 1] = warmth.heard() && now - warmth.heard() < 3000 ? int8_t(warmth.percent()) : 0; nextTrail = now + 1000; }
-    ui::hunt(g, {target.name, warmth.rssi(), int(warmth.step()), warmth.percent(), onItUntil != 0, warmth.trend(), warmth.heard() ? int((now - warmth.heard()) / 1000) : -1, int(huntBefore), trail, int(sizeof(trail)), target.source == Source::Lan, yoru::pet.stage() >= 2, huntMoved, int((now - huntFrom) / 1000)}, redraw);
+    static bool led = false;
+    if ((redraw && int32_t(now - nextTrail) > 6000) || led != leading) memset(trail, 0, sizeof(trail));
+    led = leading;
+    if (redraw || int32_t(now - nextTrail) >= 0) { memmove(trail, trail + 1, sizeof(trail) - 1); trail[sizeof(trail) - 1] = leading ? int8_t(std::max(0.0f, area)) : warmth.heard() && now - warmth.heard() < patience() ? int8_t(warmth.percent()) : 0; nextTrail = now + 1000; }
+    ui::hunt(g, {target.name, warmth.rssi(), int(warmth.step()), leading ? int(area) : warmth.percent(), sign, leading ? (area - areaSlow > 3 ? 1 : area - areaSlow < -3 ? -1 : 0) : warmth.trend(), warmth.heard() ? int((now - warmth.heard()) / 1000) : -1, int(huntBefore), trail, int(sizeof(trail)), target.source == Source::Lan, yoru::pet.stage() >= 2, huntMoved, int((now - huntFrom) / 1000), target.tag, leading, known && guide == Guide::Listen, warmth.spot()}, redraw);
     redraw = false;
     nextHunt = now + 250;
   }
@@ -1706,6 +1790,7 @@ void setup() {
   snprintf(app.apName, sizeof(app.apName), PRODUCT_NAME "-%02X%02X", id[4], id[5]);
 
   store::load(app.settings, app.lists, app.lan.known(), app.wifi.trusted(), app.log, app.journal, app.team);
+  store::loadPlaces(app.places);
 #ifdef SENTRY_EMULATOR
   app.settings.setupDone = app.settings.v4.noJoin = true; app.settings.board = 0;
 #endif

@@ -17,6 +17,7 @@ struct HuntTarget {
   bool forged = false;  // follow the forged frames rather than the device named in them
   char name[40] = {0};
   bool tag = false;     // a tracker, which changes its address now and then
+  int8_t last = 0;      // its signal before the hunt
   mc::BleKind kind = mc::BleKind::Other;
 };
 
@@ -25,6 +26,7 @@ struct App {
   mc::DeviceLists lists;
   mc::LogBook log;
   mc::Journal journal;
+  mc::Places places;  // where tags were heard
   mc::AlertCenter alerts{lists, log, journal};
   mc::WifiDetector wifi{alerts};
   mc::LanDetector lan{alerts};

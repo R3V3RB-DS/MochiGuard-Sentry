@@ -3,12 +3,12 @@
 The memory card version of [MochiGuard](https://github.com/R3V3RB-DS/MochiGuard): a cat that lives in an ESP32 CYD board, guards against WiFi and Bluetooth attacks,
 and needs looking after. Private while V1 is being tried out.
 
-**V1 (build 22)**
+**V1 (build 23)**
 
 - Every detector and alert of MochiGuard 17, always in sentry mode.
 - One cat per board: 24 cats, 73 outfits, 52 places, about 200 names. Kitten, young cat, grown cat, legendary cat.
 - Care: food, wash, play, sleep, medicine. A cat that is left alone for well over a week stops guarding until it has been looked after. Grown-ups can switch that off with **Always guard**.
-- Hunt lists only what gives off a signal now. Trackers have a screen of their own, and a pop-up the moment one is found. Hunt, Trackers and Nearby start a fresh scan each time. Radar, full sweep, nearby, log, lessons.
+- Hunt lists only what gives off a signal now. Trackers have a screen of their own, and a pop-up the moment one is found. Hunt, Trackers and Nearby start a fresh scan each time. The hunt suits tags that only send every few seconds. When one goes quiet, it leads you back to about where it was last heard, by comparing the WiFi networks around. Radar, full sweep, nearby, log, lessons.
 - Games: bug hunt, battle, copy me, pounce, lucky box. Training makes the scans quicker.
 - Play dates: up to four Sentries near each other share a den, with ready-made messages, battles, bug hunts, signal races, and hide and seek.
 - Sounds with a speaker on the board: all, alerts only, or silent. No music.

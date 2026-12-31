@@ -2,6 +2,7 @@
 #pragma once
 #include "core/team.h"
 #include "core/journal.h"
+#include "core/places.h"
 #include "core/lists.h"
 #include "core/logbook.h"
 #include "core/pet.h"
@@ -57,6 +58,8 @@ struct Settings {
 };
 
 namespace store {
+void savePlaces(const mc::Places& p);
+void loadPlaces(mc::Places& p);
 void load(Settings& s, mc::DeviceLists& lists, mc::MacSet<96>& known, mc::MacSet<12>& trusted, mc::LogBook& log, mc::Journal& journal, mc::Team& team);
 void saveSettings(const Settings& s);
 void saveLists(const mc::DeviceLists& lists);

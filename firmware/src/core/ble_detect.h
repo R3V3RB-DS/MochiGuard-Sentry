@@ -24,6 +24,7 @@ struct BleInfo {
   bool keyboard = false;  // it says that it is a keyboard
   bool open = false;      // strangers may pair with it
   bool pairing = false;   // it was put in pairing mode just now
+  uint32_t mark = 0;   // something that stays the same when the address changes, or 0
   bool popUp = false;  // the kind of message that makes phones show a pairing window
 };
 BleInfo parseAdv(const uint8_t* adv, size_t len);
@@ -61,6 +62,9 @@ struct BleRecord {
   bool reported = false;
   mutable bool noted = false;  // written on the card's list of everything found
   bool announced = false;   // a tracker the person was shown when it was found
+  uint32_t mark = 0;        // see BleInfo
+  bool held = false;        // telling it waits, see perhapsMoved
+  bool followed = false;    // carries on from an earlier address
   uint32_t born = 0;        // when this address was first heard
   bool used = false;
   bool pairing(uint32_t now) const { return pairingAt && now - pairingAt < (source == Source::Classic ? 100000u : 15000u); }
@@ -90,15 +94,19 @@ class BleDetector {
   // A tracker changed its address a moment ago. Says so once for each time.
   bool moved(Mac& from, Mac& to) { if (!moved_) return false; moved_ = false; from = from_; to = to_; return true; }
   // For a hunt whose tracker went quiet: the one it most likely is now, as they change address. False when nobody can tell.
-  // kind Other: any tracker will do. quietSince: when the old one was last heard.
-  bool successor(const Mac& old, BleKind kind, uint32_t quietSince, uint32_t now, Mac& out) const;
+  // kind Other: any tracker will do. quietSince: when the old one was last heard. rssi: how strong it was then, or 0. With
+  // several candidates, one that clearly fits that best is taken.
+  bool successor(const Mac& old, BleKind kind, uint32_t quietSince, uint32_t now, Mac& out, int rssi = 0) const;
   const BleRecord* records() const { return rec_; }
   const BleRecord* find(const Mac& m) const;
   void hide(const Mac& m) { for (BleRecord& r : rec_) if (r.used && r.mac == m) r.hidden = true; }
   void hideAll() { for (BleRecord& r : rec_) r.hidden = true; }
  private:
   BleRecord& record(const Mac& m, uint32_t now);
+  void announce(BleRecord& r, uint32_t now);
+  uint32_t heldAt_ = 0;
   void follow(BleRecord& fresh, uint32_t now);
+  bool perhapsMoved(const BleRecord& fresh, uint32_t now) const;
   void recognise(BleRecord& fresh, uint32_t now);
   void suspect(BleRecord& r, bool keyboard, uint32_t now);
   Mac from_, to_;

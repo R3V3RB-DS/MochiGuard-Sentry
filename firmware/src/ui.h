@@ -68,11 +68,12 @@ void homeNoCard(Gfx& g, const art::Look& l, const char* what, const char* todo);
 void alert(Gfx& g, const mc::Alert& a, const char* name, art::Look look);
 void message(Gfx& g, const char* title, const char* body, uint32_t colour);
 
+enum class Sign : uint8_t { None, OnIt, There, Quiet, NoPlace };  // covers the picture. Quiet asks if it should lead back
 struct Hunt {
   const char* name;
   int rssi;           // smoothed, 0 = not heard yet
   int step, percent;  // how close, see core/warmth.h
-  bool found;         // within reach: a sign that says so covers the picture
+  Sign sign;
   int trend;          // -1 colder, 0 steady, 1 warmer
   int silentSec;      // -1: nothing heard since the hunt began
   int before;         // seconds between the last time it was heard and the start of the hunt, 0 = unknown
@@ -82,8 +83,13 @@ struct Hunt {
   bool eyes;          // with the cat's eyes, for a grown cat
   bool moved;         // it took another address during the hunt
   int hunting;        // seconds since the hunt began
+  bool tag = false;      // speaks only now and then
+  bool leading = false;  // percent is how much this place is like the one where it was heard, below 0 for no telling
+  bool offer = false;    // a button to be led back
+  int spot = 0;          // see Warmth
 };
 void hunt(Gfx& g, const Hunt& v, bool full);
+int huntHit(Gfx& g, int x, int y);  // 0: left button, 1: right button, -1: elsewhere
 
 // The menu a double tap opens.
 enum class Tone : uint8_t { Plain, Good, Look, Bad };  // the colour of what is on the right

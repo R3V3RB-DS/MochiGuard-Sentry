@@ -624,6 +624,8 @@ static void eyes(Gfx& g, int cx, int cy, int size, int pct, uint32_t c) {
 // Cold blue, through gold, to hot pink.
 static uint32_t heat(int pct) { return pct < 45 ? mix(0x36C5FFu, kGold, pct * 100 / 45) : mix(kGold, 0xFF3D7Fu, (pct - 45) * 100 / 55); }
 
+int huntHit(Gfx& g, int x, int y) { return y < listFoot(g) ? -1 : x >= g.width() / 2; }
+
 void hunt(Gfx& g, const Hunt& v, bool full) {
   int W = g.width(), H = g.height(), m = margin(g);
   static char lastWord[20], lastLine[56];
@@ -634,28 +636,32 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
     header(g, "Fox hunt", Icon::Hunt);
     ink(g, body(g), kDim);
     fitString(g, v.name, m, headHeight(g), W - 2 * m);
-    footer(g, "Stop", nullptr);
+    if (v.sign == Sign::Quiet) footer(g, "Keep listening", "Take me there");
+    else if (v.sign == Sign::NoPlace) footer(g, "Keep listening", nullptr);
+    else footer(g, "Stop", v.offer ? "Take me there" : nullptr);
     lastWord[0] = lastLine[0] = 0;
     lastEyes = -1;
   }
   bool never = v.silentSec < 0;                      // nothing since the hunt began
-  bool heard = !never && v.rssi != 0 && v.silentSec < 20;
+  bool heard = v.leading ? v.percent >= 0 : !never && v.rssi != 0 && v.silentSec < 20;
   int pct = heard ? v.percent : 0;
   static const char* const words[] = {"Cold", "Warm", "Very warm", "Hot", "Very hot", "Right here!"};
   static const char* const away[] = {"far away", "a few metres", "about a metre", "about 2 feet", "about a foot", "within reach"};
-  const char* word = never || (!heard && v.silentSec < 60) ? "Listening\xE2\x80\xA6" : !heard ? "Lost it" : words[v.step];
+  const char* word = v.leading ? (!heard ? "Looking\xE2\x80\xA6" : pct < 20 ? "Not here" : pct < 45 ? "Nearer" : pct < 70 ? "Close by" : "About here") : never || (!heard && v.silentSec < 60) ? "Listening\xE2\x80\xA6" : !heard ? "Lost it" : words[v.step];
   uint32_t col = !heard ? kDim : heat(pct);
   char s[56];
   if (heard) snprintf(s, sizeof(s), "%d dBm  \xC2\xB7  %s", v.rssi, v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
+  else if (v.leading) snprintf(s, sizeof(s), "Looking for the WiFi that was around it");
   else if (never && v.onWifi) snprintf(s, sizeof(s), "Asking it to say something");
   else if (never && v.hunting > 25) snprintf(s, sizeof(s), "No signal. It may have gone, or sleep");
   else if (never && v.before) snprintf(s, sizeof(s), v.before < 120 ? "Last heard %d s before" : "Last heard %d min before", v.before < 120 ? v.before : std::min(9999, v.before / 60));
-  else if (never) snprintf(s, sizeof(s), "Walk around slowly");
+  else if (never) snprintf(s, sizeof(s), v.tag ? "Tags call every few seconds. Go slowly" : "Walk around slowly");
   else if (v.silentSec < 60) snprintf(s, sizeof(s), "Quiet for %d s, wait a bit", v.silentSec);
   else if (v.onWifi) snprintf(s, sizeof(s), "Asleep, or on 5 GHz WiFi");
   else snprintf(s, sizeof(s), "Out of range, or it changed address");
-  if (heard) {  // and a guess of the distance
-    snprintf(s, sizeof(s), "%d dBm, %s  \xC2\xB7  %s", v.rssi, away[v.step], v.moved && v.hunting % 6 < 2 ? "new address, same tag?" : v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
+  if (heard && v.leading) snprintf(s, sizeof(s), "Area match %d%%  \xC2\xB7  %s", pct, v.trend > 0 ? "getting closer" : v.trend < 0 ? "wrong way" : "walk around slowly");
+  else if (heard) {  // and a guess of the distance
+    snprintf(s, sizeof(s), "%d dBm, %s  \xC2\xB7  %s", v.rssi, away[v.step], v.moved && v.hunting % 6 < 2 ? "new address, same tag?" : v.trend > 0 ? "getting warmer" : v.spot > 0 ? "best spot so far" : v.trend < 0 ? "getting colder" : v.spot < 0 ? "it was stronger before" : "steady");
   }
   // A ring of lights that fills as it gets closer, with the word in the middle.
   bool wide = W > H, b = big(g);
@@ -723,16 +729,20 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
     if (peak) { int py = by + bh - bh * peak / 100; if (py < by + bh - h && i % 2) g.drawFastHLine(x, py, w, mix(face, kPink, 70)); }
   }
   g.drawRect(bx - 1, by - 1, tw + 2, bh + 2, lines);
-  if (v.found) {
-    int h = wide ? 116 : 132, y = (H - h) / 2, w = W - 2 * m;
+  if (v.sign != Sign::None) {
+    static const char* const kHead[] = {"", "You're on it!", "About here", "It went quiet", "It went quiet"};
+    static const char* const kText[] = {"", "It's within reach. Look around you.", "Roughly where I last heard it. Walk slowly, I'm still listening.",
+      "No signal any more. I can take you back to roughly where I last heard it.", "No signal any more. There was too little WiFi around it to lead you back."};
+    const char *title = kHead[int(v.sign)], *text = kText[int(v.sign)];
+    int h = wide ? 128 : v.sign == Sign::OnIt ? 132 : v.sign == Sign::NoPlace ? 172 : 150, y = (H - h) / 2, w = W - 2 * m;
     type::panel(g, m, y, w, h, corner(g), kGold, mix(kGold, 0x000000u, 38), kBg, 0, 2);
     type::icon(g, Icon::Hunt, W / 2, y + 24, iconL(g), kInk, kGold);
     ink(g, &type::Head30, kInk, kGold);
-    if (int(g.textWidth("You're on it!")) > w - 16) g.setFont(&type::Head21);
+    if (int(g.textWidth(title)) > w - 16) g.setFont(&type::Head21);
     g.setTextDatum(top_center);
-    g.drawString("You're on it!", W / 2, y + 42);
+    g.drawString(title, W / 2, y + 42);
     ink(g, label(g), kInk, kGold);
-    wrapped(g, "It's within reach. Look around you.", W / 2, y + 78, w - 20, y + h - 4);
+    wrapped(g, text, W / 2, y + 78, w - 20, y + h - 4);
     g.setTextDatum(top_left);
   }
   g.endWrite();

@@ -92,7 +92,7 @@ namespace sound { void begin(bool) {} bool possible() { return true; } void play
 static int coat = 0, fit = 255, theme = 255; static uint32_t xp = 0;
 namespace store {
 void load(Settings& s, DeviceLists&, MacSet<96>&, MacSet<12>&, LogBook&, Journal&, Team&) { s.setupDone = true; s.v4.noJoin = true; s.board = 0; }
-void saveSettings(const Settings&) {} void saveLists(const DeviceLists&) {} void saveLog(const LogBook&) {} void saveJournal(const Journal&) {} void saveTeam(Team&) {} void savePet(const Pet&) {} void saveKnown(const MacSet<96>&) {} void saveTrusted(const MacSet<12>&) {} bool saveFailed() { return false; } void wipe() {}
+void saveSettings(const Settings&) {} void saveLists(const DeviceLists&) {} void saveLog(const LogBook&) {} void saveJournal(const Journal&) {} void saveTeam(Team&) {} void savePlaces(const Places&) {} void loadPlaces(Places&) {} void savePet(const Pet&) {} void saveKnown(const MacSet<96>&) {} void saveTrusted(const MacSet<12>&) {} bool saveFailed() { return false; } void wipe() {}
 void loadPet(Pet&) {} }
 
 static std::vector<FILE*> paks;
@@ -109,7 +109,7 @@ static std::vector<std::unique_ptr<Peer>> peers;
 static Mac made(int kind, int i) { const uint8_t m[6] = {uint8_t(0xC0 | kind), 0x4F, 0x1A, 0x9C, uint8_t(i >> 8), uint8_t(i)}; return Mac(m); }
 static void adv(const Mac& m, std::vector<uint8_t> d, int rssi) { bt::Seen s; s.mac = m; s.rssi = int8_t(rssi); s.len = uint8_t(d.size()); memcpy(s.data, d.data(), d.size()); s.privateAddress = true; air.push_back(s); }
 
-static int gadgets = 0; static bool tracker = false, wifis = false; static int tagNow = 500;
+static int gadgets = 0; static bool tracker = false, wifis = false; static int tagNow = 500, stroll = 0;
 static uint32_t slowest = 0;
 static int flipper = 0;  // its signal, 0 for none
 static double speed = -1, along = 0;  // metres a second past houses with a router each 15 metres, below 0 for none
@@ -145,7 +145,7 @@ static void world() {
   next = now + 1000; count++;
   for (int i = 0; i < gadgets; i++) adv(made(0, i), {2, 1, 6, 9, 9, 'H', 'e', 'a', 'd', 'p', 'h', 'o', uint8_t('a' + i % 26)}, -50 - i % 40 - int(count % 3));
   if (tracker) { std::vector<uint8_t> v = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; v.resize(31, 0x5A); adv(made(0, tagNow), v, -58 - int(count % 5)); }
-  if (wifis) for (int i = 0; i < 8; i++) { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = made(1, i); f.rssi = int8_t(-45 - i * 5); f.rxChannel = f.apChannel = uint8_t(1 + i); snprintf(f.ssid, sizeof(f.ssid), "Neighbour %d", i); frames.push_back(f); }
+  if (wifis) for (int i = 0; i < 8; i++) { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = made(1, i + stroll / 10); f.rssi = int8_t(-45 - i * 5 - stroll % 10 * 2 - int(esp_random() % 5)); f.rxChannel = f.apChannel = uint8_t(1 + i); snprintf(f.ssid, sizeof(f.ssid), "Neighbour %d", i); frames.push_back(f); }
 }
 static void run(uint32_t ms) { uint32_t end = millis() + ms; while (int32_t(end - millis()) > 0) { world(); uint32_t a = millis(); loop(); slowest = std::max(slowest, millis() - a); } }
 static std::string out = ".";
@@ -189,6 +189,10 @@ int main(int argc, char** argv) {
     else if (c == "tracker") tracker = !tracker;
     else if (c == "retag") tagNow++;
     else if (c == "flipper") i >> flipper;
+    else if (c == "stroll") i >> stroll;  // tenths of the way to the next network
+    else if (c == "huntit") tap(W < H ? 60 : 40, W < H ? 250 : 208);
+    else if (c == "left") { tap(W / 4, H - 12); }
+    else if (c == "right") tap(W * 3 / 4, H - 12);
     else if (c == "follow") { app.huntDevice(made(0, 777)); }
     else if (c == "speed") { i >> speed; }
     else if (c == "axon") adv(made(0, 900), {5, 0xFF, 0x4D, 0x03, 1, 2}, -60);
