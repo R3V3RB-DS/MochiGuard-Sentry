@@ -17,6 +17,7 @@
 #include "core/art.h"
 #include "bootguard.h"
 #include "core/clock.h"
+#include "core/netcheck.h"
 #include "fat.h"
 #include "packin.h"
 
@@ -202,6 +203,25 @@ static bool anyNew() {
   around::unnoted([](const around::Item&) { any = true; return false; });
   return any;
 }
+// A new device gets a full report, once it had a minute to say its name. After a network check there is another one, with its ports.
+static bool ripe(const mc::LanHost& h) { return h.used && h.tell && millis() - h.born > 60000; }
+static bool anyReport() {
+  const mc::LanHost* h = app.lan.hosts();
+  for (int i = 0; i < mc::LanDetector::kMaxHosts; i++) if (ripe(h[i])) return true;
+  return false;
+}
+static void writeReports() {
+  struct Text { char what[330], line[480]; };
+  std::unique_ptr<Text> t(new (std::nothrow) Text);
+  mc::LanHost* h = app.lan.hosts();
+  for (int i = 0; t && i < mc::LanDetector::kMaxHosts && foundOk; i++) {
+    if (!ripe(h[i])) continue;
+    mc::reportText(h[i], h[i].mac == app.lan.gatewayMac(), millis(), t->what, sizeof(t->what));
+    size_t len = mc::reportLine({uint32_t(time(nullptr)), uint32_t(esp_timer_get_time() / 1000000), "Device report", h[i].name, t->what, h[i].mac, mc::Source::Lan, 0}, app.settings.v4.tzMinutes, t->line, sizeof(t->line));
+    foundOk = put(t->line, len);
+    if (foundOk) h[i].tell = false;
+  }
+}
 static void writeFound() {
   foundOk = appendTo(kFound, kFoundOld, kMaxFound, mc::kFoundHead);
   if (foundOk) around::unnoted([](const around::Item& i) {
@@ -212,11 +232,12 @@ static void writeFound() {
     foundOk = put(line, len);
     return foundOk;
   });
+  if (foundOk) writeReports();
   if (out) foundOk = shut() && foundOk;
 }
 
 void flush() {
-  bool log = app.journal.pending(), found = anyNew();
+  bool log = app.journal.pending(), found = anyNew() || anyReport();
   if ((!log && !found) || !mount()) return;
   bool ok = true;
   if (log) {

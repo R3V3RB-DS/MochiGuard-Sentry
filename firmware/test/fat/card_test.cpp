@@ -43,6 +43,9 @@ int main(){static BYTE w[65536];MKFS_PARM m={FM_FAT32,0,0,0,4096};assert(f_mkfs(
   auto z=down(true);assert(z.size()>1000000&&z.back()=='\n');for(int k=0;k<300;k++)card::diary(l,uint32_t(strlen(l)));
   assert(card::erase()&&!card::nearlyFull()&&!card::check().full);card::flush();assert(items.empty()&&!card::nearlyFull()&&down(true).size()>1000&&card::diary(l,uint32_t(strlen(l))));
   on();FILINFO j;assert(f_stat("0:/mochiguard-feelings.csv",&j)==FR_OK&&(j.fsize-strlen(mc::kDiaryHead))%strlen(l)==0&&f_stat("0:/sentry.pak",&j)==FR_OK&&f_stat("0:/words.pak",&j)==FR_OK);f_unlink("0:/filler.bin");off();assert(card::eraseDiary());puts("full card: fine");}
+ // the report of a new device: once, after a minute, and again when its ports were checked
+ {auto was=down(true);auto&h=app.lan.hosts()[2];h.used=h.tell=true;h.ip=0xC0A8010A;strcpy(h.name,"=evil\"");h.mac=mc::Mac((const uint8_t*)"\xB8\x27\xEB\1\2\3");h.born=millis();card::flush();assert(h.tell&&down(true)==was);hostMicros+=61000000;card::flush();assert(!h.tell);
+  auto n=down(true);assert(lines(n)==lines(was)+1);printf("%s",n.substr(was.size()).c_str());card::flush();assert(down(true)==n);h.open=1;h.checked=1;h.answered=h.tell=true;card::flush();assert(down(true).find("23 Telnet",n.size())!=std::string::npos);h=mc::LanHost();}
  for(int r=0;r<8000;r++){add(40);card::flush();if(r%500==0)d.size();}                                                        // past 20 MB: the older half moves away
  on();FILINFO i;assert(f_stat("0:/mochiguard-found-old.csv",&i)==FR_OK&&i.fsize>20000000);off();
  assert(card::erase()&&down(true).empty()&&down(false).empty());puts("the card is fine");}

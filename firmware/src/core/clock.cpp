@@ -71,6 +71,16 @@ size_t foundLine(const FoundLine& f, int tzMinutes, char* out, size_t cap) {
   return n < 0 ? 0 : size_t(n) < cap ? size_t(n) : cap - 1;
 }
 
+size_t reportLine(const FoundLine& f, int tzMinutes, char* out, size_t cap) {
+  char when[32], mac[18], name[72], cut[33];
+  if (f.clock >= JournalEntry::kRealTime) stampOf(f.clock, tzMinutes, when, sizeof(when));
+  else snprintf(when, sizeof(when), "%u min after starting", unsigned(f.since / 60));
+  f.mac.str(mac);
+  snprintf(cut, sizeof(cut), "%s", f.name); quoted(cut, name);
+  int n = snprintf(out, cap, "%s,%s,\"%s\",\"%s\",%s,%s,\r\n", when, f.kind, name, f.what, mac, kHeard[unsigned(f.source) & 3]);
+  return n < 0 ? 0 : size_t(n) < cap ? size_t(n) : cap - 1;
+}
+
 const char kDiaryHead[] = "Date and time,Feeling,Why,More\r\n";
 
 size_t diaryLine(uint32_t clock, uint32_t since, int tzMinutes, const char* feeling, const char* why, const char* more, char* out, size_t cap) {

@@ -368,7 +368,7 @@ static void postAct() {
   if (!a) return reply(false, "That alert is gone");
   if (action == 0) { app.alerts.close(id); return reply(true, "Dismissed"); }
   if (!(actionsFor(a->ev) & action) || (action & (action - 1))) return reply(false, "Not possible for this alert");
-  if (action == ActLearn) return reply(false, "Not possible for this alert");
+  if (action == ActLearn || action == ActDetails) return reply(false, "Not possible for this alert");
   reply(true, app.act(id, Action(action)));
 }
 

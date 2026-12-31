@@ -74,7 +74,7 @@ enum class Source : uint8_t { Wifi, Lan, Ble, Classic };
 
 // What the alert screen may offer for a threat.
 // 2 was Save. Everything found is logged by itself now.
-enum Action : uint8_t { ActBlock = 1, ActAllow = 4, ActHunt = 8, ActSnooze = 16, ActAllowAll = 32, ActLearn = 64 };
+enum Action : uint8_t { ActBlock = 1, ActDetails = 2, ActAllow = 4, ActHunt = 8, ActSnooze = 16, ActAllowAll = 32, ActLearn = 64 };
 
 struct ThreatInfo {
   const char* id;

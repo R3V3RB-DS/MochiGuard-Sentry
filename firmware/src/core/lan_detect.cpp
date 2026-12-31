@@ -197,7 +197,7 @@ void LanDetector::touchHost(const LanRecord& r, uint32_t now) {
       if (now - h.lastSeen > now - slot->lastSeen) slot = &h;
     }
     *slot = LanHost();
-    slot->used = true; slot->mac = r.src;
+    slot->used = true; slot->mac = r.src; slot->born = now;
   }
   slot->ip = r.srcIp;
   slot->lastSeen = now;
@@ -210,7 +210,7 @@ void LanDetector::touchHost(const LanRecord& r, uint32_t now) {
   ipStr(r.srcIp, ip);
   const char* maker = cameraMaker(r.src);
   bool isNew = !known_.has(r.src);
-  if (isNew) { known_.add(r.src); knownChanged_ = true; }
+  if (isNew) { known_.add(r.src); knownChanged_ = true; slot->fresh = !learning_; slot->tell = true; }
   if (maker) {
     snprintf(d, sizeof(d), "%s device on your WiFi at %s", maker, ip);
     emit(Threat::Camera, r, d);

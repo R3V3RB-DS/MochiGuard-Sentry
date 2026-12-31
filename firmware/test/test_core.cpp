@@ -1,5 +1,6 @@
 // Runs on a normal computer: see tools/test.sh
 #include <cmath>
+#include "../src/core/netcheck.h"
 #include "../src/core/places.h"
 #include "../src/core/warmth.h"
 #include <cstdlib>
@@ -836,10 +837,10 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 29);
+  CHECK(firmwareVersion() == 30);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
-  std::string stamp = "MoonCake-firmware:29;";
+  std::string stamp = "MoonCake-firmware:30;";
   std::copy(stamp.begin(), stamp.end(), app.begin() + 3000);
   Bytes full(0x10000, 0xFF); full.insert(full.end(), app.begin(), app.end());
   for (const Bytes* file : {&app, &full}) for (size_t step : {1u, 7u, 1436u, 70000u}) {
@@ -850,7 +851,7 @@ static void test_firmware_file() {
       ok = r.feed(file->data() + i, std::min(step, file->size() - i), p, n);
       got.insert(got.end(), p, p + n);
     }
-    CHECK(ok && r.complete() && r.version() == 29 && got == app);
+    CHECK(ok && r.complete() && r.version() == 30 && got == app);
   }
   auto refused = [](Bytes b) { FirmwareReader r; const uint8_t* p; size_t n; return !r.feed(b.data(), b.size(), p, n) || !r.complete(); };
   Bytes other = app; other[3001] = 'x'; CHECK(refused(other));    // someone else's program
@@ -1530,6 +1531,60 @@ static void testPlayDate() {
   CHECK(!q.hear(reinterpret_cast<const uint8_t*>("MS"), 2, 0, 0));
 }
 
+// A pretend network: what is asked of whom, and when.
+struct Doors : NetCheck::Wire {
+  std::vector<std::pair<uint32_t, uint16_t>> tries; std::vector<uint32_t> at; std::vector<std::pair<uint32_t, uint32_t>> asks;
+  uint32_t now = 0; int live = 0, most = 0; bool room = true;
+  int knock(uint32_t ip, uint16_t p) override { tries.push_back({ip, p}); at.push_back(now); most = std::max(most, ++live); return int(tries.size()) - 1; }
+  NetCheck::Answer answer(int h) override { auto t = tries[size_t(h)]; if ((t.first & 255) == 9) return NetCheck::Waiting; return t.second == 23 || t.second == 80 ? NetCheck::Open : NetCheck::Shut; }
+  void hangUp(int) override { live--; }
+  void ask(uint32_t ip) override { asks.push_back({now, ip}); }
+  bool roomy() override { return room; }
+};
+static void test_netcheck() {
+  static LanHost h[LanDetector::kMaxHosts];
+  const uint32_t net = 0xC0A80100;
+  auto host = [&](int i, uint8_t a, uint8_t b, uint8_t c, uint32_t ip) { h[i] = LanHost(); h[i].used = true; uint8_t m[6] = {a, b, c, 1, 2, uint8_t(i)}; h[i].mac = Mac(m); h[i].ip = net + ip; };
+  host(0, 0x3C, 0x84, 0x6A, 1); host(1, 0x24, 0x0A, 0xC4, 5); host(2, 0xDA, 1, 2, 9);
+  CHECK(brandOf(h[1].mac) && !strncmp(brandOf(h[1].mac), "ESP32", 5));
+  // Also when the clock starts again in the middle.
+  Doors w; NetCheck n; uint32_t from = 0xFFFFFFFFu - 60000;
+  n.start(h, net + 1, net + 254, from);
+  uint32_t t = 0;
+  for (; n.running() && t < 1300000; t += 20) { w.now = from + t; n.tick(w, h, net + 77, w.now); }
+  CHECK(n.ended() && !n.ended() && t < 400000 && w.live == 0 && w.most <= 3);
+  CHECK(w.tries.size() == size_t(3 * kPorts) && w.asks.size() == 254 - 4);  // not itself, nor those it knows
+  CHECK(h[0].answered && __builtin_popcount(h[0].open) == 2 && port(worstPort(h[0])).number == 23 && !h[2].answered && !h[2].open && h[2].checked == (1 << kPorts) - 1 && worstPort(h[2]) < 0);
+  int slow = 0;
+  for (size_t i = 0; i < w.tries.size(); i++) if (w.tries[i].first == net + 5) { int k = 0; for (size_t j = i; j < w.tries.size() && w.at[j] - w.at[i] < 60000; j++) k += w.tries[j].first == net + 5; slow = std::max(slow, k); }
+  CHECK(slow == 4);  // another Sentry never sees a port scan in it
+  size_t wide = 0;
+  for (size_t i = 0; i < w.asks.size(); i++) { size_t j = i; while (j < w.asks.size() && w.asks[j].first - w.asks[i].first < 10000) j++; wide = std::max(wide, j - i); }
+  CHECK(wide < 14);
+  // One device only, and the others keep what is known.
+  Doors v; n.one(h, h[0].mac, 5000);
+  CHECK(n.on(h[0].mac) && !n.on(h[1].mac) && !h[0].checked && h[1].checked);
+  for (t = 5000; n.running() && t < 60000; t += 20) { v.now = t; n.tick(v, h, net + 77, t); }
+  CHECK(n.ended() && t < 12000 && v.tries.size() == size_t(kPorts) && v.asks.empty());
+  // No memory: it waits. No WiFi: it stops. Stopping leaves nothing open.
+  Doors x; x.room = false; n.start(h, net + 1, net + 254, 0);
+  for (t = 0; t < 5000; t += 20) n.tick(x, h, net + 77, t);
+  CHECK(n.running() && x.tries.empty() && x.asks.empty());
+  x.room = true; for (; t < 9000; t += 20) n.tick(x, h, net + 77, t);
+  CHECK(!x.tries.empty()); n.tick(x, h, 0, t); CHECK(!n.running() && !n.ended() && x.live == 0);
+  // What a device is.
+  bool sure; auto is = [&](const LanHost& d, const char* k, bool s) { return !strcmp(lanType(d, false, sure), k) && sure == s; };
+  LanHost d; CHECK(is(d, "Unknown", false) && !strcmp(lanType(d, true, sure), "Router"));
+  d.mac = h[2].mac; CHECK(is(d, "Phone or laptop", false));
+  strcpy(d.name, "Sams-iPhone"); CHECK(is(d, "iPhone", false));
+  d.name[0] = 0; d.open = 1 << (kPorts - 1); CHECK(is(d, "iPhone or iPad", true));
+  char text[330]; h[0].fresh = true; reportText(h[0], false, 120000, text, sizeof(text));
+  CHECK(strstr(text, "New device.") && strstr(text, "IP 192.168.1.1.") && strstr(text, "23 Telnet, 80 Web page"));
+  h[0].open = 0xFFFF; char tiny[40]; reportText(h[0], false, 0, tiny, sizeof(tiny)); CHECK(strlen(tiny) == 39);
+  for (int i = 0; i < kPorts; i++) { CHECK(strlen(port(i).text) < 260 && strlen(port(i).name) < 20); if (i) CHECK(port(i).risk <= port(i - 1).risk); }
+  Event e; e.threat = Threat::NewDevice; e.source = Source::Lan; e.mac = h[0].mac; CHECK(actionsFor(e) & ActDetails && !(actionsFor(e) & ActLearn));
+}
+
 static void test_roadside() {
   CHECK(flockWifi(Mac(), "Flock") && !flockWifi(Mac(), "Flock of sheep"));
   const uint8_t pack[] = {4, 0xFF, 0xC8, 0x09, 1}, named[] = {4, 0xFF, 0xC8, 0x09, 1, 11, 9, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'}, axon[] = {5, 0xFF, 0x4D, 0x03, 1, 2};
@@ -1677,6 +1732,7 @@ int main(int argc, char** argv) {
   test_words(argc > 1 ? argv[1] : "");
   test_warmth(); test_slow_tags(); test_phone_hunt(); test_tags_that_move(); test_places();
   test_roadside();
+  test_netcheck();
   testStage();
   testPet();
   testFun();

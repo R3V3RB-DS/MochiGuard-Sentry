@@ -5,6 +5,7 @@
 #include <lwip/etharp.h>
 #include <lwip/netif.h>
 #include <lwip/pbuf.h>
+#include <lwip/sockets.h>
 #include <lwip/tcpip.h>
 
 namespace lan {
@@ -119,12 +120,16 @@ void sendBait() {
   udp.stop();
 }
 
-void startSweep() {
+void range(uint32_t& from, uint32_t& to) {
   uint32_t mask = host(WiFi.subnetMask()), me = host(WiFi.localIP());
-  if (!me) return;
   if (mask < 0xFFFFFF00u) mask = 0xFFFFFF00u;  // at most the 254 nearest addresses
-  sweepNext = (me & mask) + 1;
-  sweepEnd = (me | ~mask);
+  from = (me & mask) + 1;
+  to = (me | ~mask) - 1;
+}
+void startSweep() {
+  if (!host(WiFi.localIP())) return;
+  range(sweepNext, sweepEnd);
+  sweepEnd++;
 }
 bool sweeping() { return sweepNext < sweepEnd; }
 
@@ -143,6 +148,34 @@ void askName(uint32_t ip) {
   if (udp.beginPacket(IPAddress(uint8_t(ip >> 24), uint8_t(ip >> 16), uint8_t(ip >> 8), uint8_t(ip)), 5353)) { udp.write(p, n); udp.endPacket(); }
   udp.stop();
 }
+
+// Knocks without ever waiting, so that guarding carries on.
+struct Knocker : NetCheck::Wire {
+  int knock(uint32_t ip, uint16_t port) override {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+    sockaddr_in a = {};
+    a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(ip);
+    if (connect(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) < 0 && errno != EINPROGRESS) { ::close(s); return -1; }
+    return s;
+  }
+  NetCheck::Answer answer(int s) override {
+    fd_set w, e;
+    FD_ZERO(&w); FD_SET(s, &w); FD_ZERO(&e); FD_SET(s, &e);
+    timeval none = {0, 0};
+    if (select(s + 1, nullptr, &w, &e, &none) <= 0) return NetCheck::Waiting;
+    int err = 0;
+    socklen_t n = sizeof(err);
+    getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &n);
+    if (!err) return NetCheck::Open;
+    return err == ECONNREFUSED || err == ECONNRESET ? NetCheck::Shut : NetCheck::Failed;
+  }
+  void hangUp(int s) override { ::close(s); }
+  void ask(uint32_t ip) override { lan::ask(ip); }
+  bool roomy() override { return ESP.getFreeHeap() > 14000 && ESP.getMaxAllocHeap() > 5000; }
+};
+NetCheck::Wire& wire() { static Knocker k; return k; }
 
 void checkCamera(LanHost& h) {
   NetworkClient c;

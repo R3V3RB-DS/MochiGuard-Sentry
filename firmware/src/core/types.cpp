@@ -100,6 +100,7 @@ uint8_t actionsFor(const Event& e) {
   if ((e.threat == Threat::Camera || e.threat == Threat::Returned) && e.source != Source::Lan) a &= uint8_t(~ActBlock);
   if (e.threat != Threat::Returned) a |= ActLearn;
   if (e.source == Source::Lan && e.mac.isZero()) a &= uint8_t(~ActHunt);
+  if (e.threat == Threat::NewDevice && !e.mac.isZero()) a = uint8_t((a & ~ActLearn) | ActDetails);  // the lesson is one step further
   return a;
 }
 

@@ -1,5 +1,14 @@
 # Changes
 
+## Build 30
+
+The card files are those of build 28.
+
+New
+- WiFi check, under Tools: looks at every device on the WiFi it has joined for 14 doors that are often left open, such as Telnet, remote desktop, file sharing and cameras. It says in plain words what each means and what to do. Only started by hand, about 5 minutes, and guarding carries on.
+- Details on the alert for a new device, and for everything under Nearby, On your WiFi: its name, maker, most likely kind, IP and MAC address, whether the address is a private one, when it was first and last heard, and its open ports. Allow, Block, Hunt and Check ports are one step away.
+- Each new device gets a full report in the card's list of everything found, and another one after its ports were checked.
+
 ## Build 29
 
 The card files are those of build 28.

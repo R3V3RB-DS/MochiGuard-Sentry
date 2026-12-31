@@ -631,7 +631,7 @@ int alertButtons(int W, int H, const Event& e, Button out[4]) {
   bool radio = e.source != Source::Lan;
   const struct { Action act; const char* label; } all[] = {
     {ActBlock, radio ? "Defend" : "Block"}, {ActAllow, "Allow"}, {ActAllowAll, "Mute"},
-    {ActHunt, "Hunt it"}, {ActSnooze, "Snooze"}, {ActLearn, "Learn"}};
+    {ActHunt, "Hunt it"}, {ActDetails, "Details"}, {ActSnooze, "Snooze"}, {ActLearn, "Learn"}};
   int n = 0;
   for (auto& o : all) if ((a & o.act) && n < 4) { out[n].action = o.act; out[n].label = o.label; n++; }
   if (e.threat == Threat::TrackerFound && n > 1 && out[1].action == ActHunt) std::swap(out[0], out[1]);  // it is why it shows at once
@@ -709,7 +709,7 @@ void alert(Gfx& g, const Alert& a, const char* name, art::Look look) {
   bool plain = widest() + extra > bw;
   if (plain) { face = label(g); if (widest() > bw) face = body(g); }
   for (int i = 0; i < n; i++) {
-    Icon ic = b[i].action == ActBlock ? Icon::Shield : b[i].action == ActAllow ? Icon::Check : b[i].action == ActAllowAll || b[i].action == ActSnooze ? Icon::Mute : b[i].action == ActHunt ? Icon::Hunt : Icon::Learn;
+    Icon ic = b[i].action == ActBlock ? Icon::Shield : b[i].action == ActAllow ? Icon::Check : b[i].action == ActAllowAll || b[i].action == ActSnooze ? Icon::Mute : b[i].action == ActHunt ? Icon::Hunt : b[i].action == ActDetails ? Icon::Eye : Icon::Learn;
     pill(g, b[i].x, b[i].y, b[i].w, b[i].h, b[i].label, ic, i ? bg : 0xFFFFFFu, i ? 0xFFFFFFu : dark, dark, false, face, plain);
   }
   g.endWrite();
@@ -897,7 +897,7 @@ static const Entry kEntries[] = {
   {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Guarding", Icon::Shield, kGold}, {"Always guard", Icon::Shield, 0}, {"Cat decides", Icon::Cat, 0}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
   {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kLilac}, {"Badges", Icon::Trophy, kGold}, {"All sounds", Icon::Loud, 0}, {"Alerts only", Icon::Warning, 0}, {"Silent", Icon::Silent, 0},
   {"Launch portal", Icon::Phone, 0}, {"Yes, power off", Icon::Power, 0}, {"No, stay on guard", Icon::Shield, 0}, {"Yes, remove", Icon::Bin, 0}, {"No, keep it", Icon::Close, 0},
-  {"Hunt it", Icon::Hunt, 0}, {"Allow", Icon::Check, 0}, {"Remove", Icon::Bin, 0}, {"Log and devices", Icon::Bin, 0}, {"Log only", Icon::Log, 0}, {"Keep all", Icon::Close, 0}};
+  {"Hunt it", Icon::Hunt, kGold}, {"WiFi check", Icon::Router, kTeal}, {"Check ports", Icon::Eye, kTeal}, {"Block", Icon::Shield, kTeal}, {"Allow", Icon::Check, kGreen}, {"Remove", Icon::Bin, kCoral}, {"Log and devices", Icon::Bin, 0}, {"Log only", Icon::Log, 0}, {"Keep all", Icon::Close, 0}};
 static Entry entry(const char* s) {
   for (auto& k : kEntries) if (!strcmp(k.s, s)) return k;
   return {s, Icon::None, kTeal};
@@ -1022,7 +1022,7 @@ void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* 
   if (action) f += fnv1a(action, strlen(action));
   if (f != frame || !count) full = true;
   frame = f;
-  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Eye}, {"Hunt", Icon::Hunt}, {"My cat", Icon::Cat}, {"Missions", Icon::Missions}, {"Board", Icon::Chip}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}, {"Hackers", Icon::ShieldAlert}, {"Flipper Zeros", Icon::Chip}, {"Skimmer parts", Icon::CreditCard}, {"Suspicious gadgets", Icon::Wrench}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Eye}, {"Hunt", Icon::Hunt}, {"My cat", Icon::Cat}, {"Missions", Icon::Missions}, {"Board", Icon::Chip}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi check", Icon::Router}, {"Device", Icon::Chip}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}, {"Hackers", Icon::ShieldAlert}, {"Flipper Zeros", Icon::Chip}, {"Skimmer parts", Icon::CreditCard}, {"Suspicious gadgets", Icon::Wrench}};
   Icon hi = Icon::Pin;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   g.startWrite();
@@ -1032,7 +1032,7 @@ void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* 
   if (pages > 1) snprintf(at, sizeof(at), "%d/%d", page % 1000, pages % 1000);
   Button top = actionBox(g);
   header(g, head, hi, at, hi == Icon::Shield ? kGreen : kGold, action ? top.w + 8 : 0);
-  if (action) pill(g, top.x, top.y, top.w, top.h, action, !strcmp(action, "Clear") ? Icon::Bin : Icon::Next, kRaise, kText, kBg);
+  if (action) pill(g, top.x, top.y, top.w, top.h, action, !strcmp(action, "Clear") ? Icon::Bin : !strcmp(action, "Stop") ? Icon::Close : Icon::Next, kRaise, kText, kBg);
   }
   int rh = rowHeight(g), y = listTop(g), bl = body(g)->line(), tl = tiny(g)->line();
   if (!count) {

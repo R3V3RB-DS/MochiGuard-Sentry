@@ -29,6 +29,11 @@ struct LanHost {
   Mac mac;
   uint32_t ip = 0;
   uint32_t lastSeen = 0;
+  uint32_t born = 0;     // when it was first noticed since the start
+  uint16_t knocked = 0, checked = 0, open = 0;  // one bit for each door of the network check, see netcheck
+  bool answered = false;
+  bool fresh = false;    // never on this WiFi before
+  bool tell = false;     // its report still has to go on the card
   char name[24] = {0};
   uint8_t asked = 0;  // how often it was asked for its name
   bool rtsp = false;  // answered on the camera streaming port

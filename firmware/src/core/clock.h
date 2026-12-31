@@ -21,6 +21,8 @@ size_t csvLine(const JournalEntry& e, int tzMinutes, char* out, size_t cap);
 extern const char kFoundHead[];
 struct FoundLine { uint32_t clock, since; const char *kind, *name, *what; Mac mac; Source source; int8_t rssi; };
 size_t foundLine(const FoundLine& f, int tzMinutes, char* out, size_t cap);
+// A line of the same list with a longer text that we made ourselves.
+size_t reportLine(const FoundLine& f, int tzMinutes, char* out, size_t cap);
 
 // One line of the feelings diary. more is made of the talk's own questions and answers, never of anything typed.
 extern const char kDiaryHead[];

@@ -19,6 +19,9 @@
 #include "../../src/core/playdate.h"
 #include "../../src/friends.h"
 #include "../../src/lan.h"
+#include "../../src/core/clock.h"
+#include <map>
+#include <set>
 #include "../../src/player.h"
 #include "../../src/portal.h"
 #include "../../src/radio.h"
@@ -83,7 +86,30 @@ static bool online_ = false;
 namespace radio { bool roaming() { return !online_; } void begin(const char*, bool) {} void end() {} void join(const Settings&) {} void leave() {} bool online() { return online_; } bool everFailed() { return false; } uint8_t channel() { return 6; } Mac connectedBssid() { return Mac(); } void tick() {}
   bool next(MgmtFrame& o) { if (frames.empty()) return false; o = frames.front(); frames.pop_front(); return true; } uint32_t dropped() { return 0; } void openHotspot(const char*, const char*) {} void closeHotspot() {} bool hotspotOpen() { return false; } int hotspotClients() { return 0; }
   void scan() {} void scanChannel(uint8_t, const Mac&) {} bool scanning() { return false; } void follow(const Mac&) {} int8_t followed() { return 0; } void allowBackgroundScan(bool) {} void favourite(uint8_t) {} void linger() {} }
-namespace lan { void begin() {} void tick(bool) {} bool next(LanRecord&) { return false; } void setBlocked(const DeviceLists&) {} void setGateway(uint32_t, const Mac&) {} uint32_t blockedCount() { return 0; } uint32_t myIp() { return 0; } uint32_t gatewayIp() { return 0; } void sendBait() {} void startSweep() {} bool sweeping() { return false; } void ask(uint32_t) {} void askName(uint32_t) {} void checkCamera(LanHost&) {} }
+// Devices on a pretend WiFi, with their open doors.
+struct Home { uint8_t mac[6]; const char* name; std::vector<int> ports; bool quiet; };
+static std::vector<Home> homes = {
+  {{0x3C,0x84,0x6A,1,2,1}, "", {80}, false}, {{0xB8,0x27,0xEB,1,2,3}, "raspberrypi", {22, 5900}, false}, {{0xDA,0x11,0x22,1,2,3}, "Sams-iPhone", {62078}, false},
+  {{0x24,0x0A,0xC4,1,2,3}, "", {}, false}, {{0xC6,0x11,0x22,1,2,4}, "", {}, true}, {{0x00,0x00,0x01,9,9,9}, "tv-box", {5555, 8080, 23}, false}};  // the last one only comes when told to
+static std::deque<LanRecord> lans;
+static std::vector<std::pair<uint32_t, uint32_t>> asks;  // when, and whose address
+static std::map<uint32_t, std::deque<std::pair<uint32_t, uint16_t>>> knocks;
+static constexpr uint32_t kNet = 0xC0A80100;
+static void hello(size_t i, LanRecord::Kind k = LanRecord::Arp) { LanRecord r; r.kind = k; r.src = Mac(homes[i].mac); r.srcIp = kNet + 1 + uint32_t(i) * 9; r.targetIp = kNet + 200; snprintf(r.name, sizeof(r.name), "%s", homes[i].name); lans.push_back(r); }
+static size_t whose(uint32_t ip) { return ip > kNet && (ip - kNet - 1) % 9 == 0 ? (ip - kNet - 1) / 9 : 999; }
+static void asked(uint32_t ip) { uint32_t now = millis(); asks.push_back({now, ip}); std::set<uint32_t> s; for (auto& a : asks) if (now - a.first < 10000) s.insert(a.second); if (s.size() >= 16) printf("  ! %zu addresses in 10 seconds\n", s.size()); }
+struct FakeWire : NetCheck::Wire {
+  struct K { uint32_t ip; uint16_t port; uint32_t at; }; std::map<int, K> open; int n = 0;
+  int knock(uint32_t ip, uint16_t port) override {
+    static uint32_t last = 0; if (ip != last) asked(ip); last = ip;
+    auto& q = knocks[ip]; uint32_t now = millis(); q.push_back({now, port}); while (now - q.front().first > 60000) q.pop_front();
+    if (whose(ip) == 3 && q.size() >= 5) printf("  ! %zu doors of a Sentry in a minute\n", q.size());
+    open[++n] = {ip, port, now}; if (open.size() > 3) puts("  ! too many at once"); return n; }
+  NetCheck::Answer answer(int h) override { K k = open[h]; size_t i = whose(k.ip); if (i >= homes.size() || homes[i].quiet || millis() - k.at < 40) return NetCheck::Waiting; for (int p : homes[i].ports) if (p == k.port) return NetCheck::Open; return NetCheck::Shut; }
+  void hangUp(int h) override { open.erase(h); }
+  void ask(uint32_t ip) override { asked(ip); if (whose(ip) < homes.size()) hello(whose(ip)); }
+  bool roomy() override { return true; } };
+namespace lan { void begin() {} void tick(bool) {} bool next(LanRecord& r) { if (!online_ || lans.empty()) return false; r = lans.front(); lans.pop_front(); return true; } void setBlocked(const DeviceLists&) {} void setGateway(uint32_t, const Mac&) {} uint32_t blockedCount() { return 0; } uint32_t myIp() { return online_ ? kNet + 77 : 0; } uint32_t gatewayIp() { return kNet + 1; } void sendBait() {} void startSweep() { for (size_t i = 0; i + 1 < homes.size(); i++) hello(i); } bool sweeping() { return false; } void ask(uint32_t) {} void askName(uint32_t ip) { if (whose(ip) < homes.size() && homes[whose(ip)].name[0]) hello(whose(ip), LanRecord::Named); } void checkCamera(LanHost&) {} NetCheck::Wire& wire() { static FakeWire w; return w; } void range(uint32_t& a, uint32_t& b) { a = kNet + 1; b = kNet + 254; } }
 namespace portal { void open() {} void close() {} bool isOpen() { return false; } bool openUpdates() { return false; } void closeUpdates() {} bool updatesOpen() { return false; } const char* updateAddress() { return ""; } const char* updateCode() { return ""; } void tick() {} bool finished(uint32_t) { return false; } }
 namespace update { void tick() {} void trust() {} bool wentBack() { return false; } }
 namespace bootguard { void begin() {} void reached(Stage) {} void watch() {} void alive() {} void restart(bool) { puts("RESTART"); exit(3); } void tick() {} bool crashed() { return false; } bool skipBluetooth() { return false; } bool weakPower() { return false; } const char* story() { return ""; } }
@@ -208,6 +234,12 @@ int main(int argc, char** argv) {
     else if (c == "axon") adv(made(0, 900), {5, 0xFF, 0x4D, 0x03, 1, 2}, -60);
     else if (c == "flock") { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = Mac((const uint8_t*)"\xB4\x1E\x52\x01\x02\x03"); f.rssi = -60; f.rxChannel = 6; strcpy(f.ssid, "Flock-A1B2C3"); frames.push_back(f); }
     else if (c == "wifi") wifis = !wifis;
+    else if (c == "joins") { i >> a; hello(size_t(a)); }
+    else if (c == "learned") { app.settings.learned = true; app.lan.setLearning(false); }
+    else if (c == "action") tapWhere([&](int x, int y) { int r = -1; return ui::listHit(g, x, y, r, "Clear") == ui::ListHit::Action; }, "action");
+    else if (c == "alertbutton") { i >> a; const Alert* al = app.alerts.current(); if (al) { ui::Button bs[4]; int n = ui::alertButtons(W, H, al->ev, bs); if (a < n) { printf("  %s\n", bs[a].label); tap(bs[a].x + 5, bs[a].y + 5); } } else puts("  ! no alert"); }
+    else if (c == "portscan") for (int k = 0; k < 10; k++) { LanRecord r; r.kind = LanRecord::TcpProbe; r.src = Mac((const uint8_t*)"\x00\x0C\x29\x01\x02\x03"); r.srcIp = kNet + 66; r.port = uint16_t(20 + k); lans.push_back(r); run(200); }
+    else if (c == "reports") for (int k = 0; k < LanDetector::kMaxHosts; k++) { const LanHost& h = app.lan.hosts()[k]; if (!h.used) continue; char w[330], l[480]; reportText(h, h.mac == app.lan.gatewayMac(), millis(), w, sizeof(w)); reportLine({hostClock, 1, "Device report", h.name, w, h.mac, Source::Lan, 0}, 0, l, sizeof(l)); printf("  %s", l); }
     else if (c == "online") { i >> a; online_ = a; }
     else if (c == "deauth") { i >> a; for (int k = 0; k < a; k++) { MgmtFrame f; f.subtype = 12; f.sa = f.bssid = made(1, 0); f.da = made(2, 1); f.reason = 7; f.rssi = -50; f.rxChannel = 6; f.seq = uint16_t(k * 3); frames.push_back(f); if (k % 5 == 4) run(100); } }
     else if (c == "flood") { i >> a; for (int k = 0; k < a; k++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(k), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (k % 5 == 4) run(50); } }

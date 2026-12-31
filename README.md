@@ -3,7 +3,7 @@
 The memory card version of [MochiGuard](https://github.com/R3V3RB-DS/MochiGuard): a cat that lives in an ESP32 CYD board, guards against WiFi and Bluetooth attacks,
 and needs looking after. Private while V1 is being tried out.
 
-**V1 (build 29)**
+**V1 (build 30)**
 
 - Every detector and alert of MochiGuard 17, always in sentry mode.
 - One cat per board: 24 cats, 100 outfits, 52 places, about 200 names, 63 moves. It is born a baby kitten and becomes a young cat, a grown cat and a legend. Each looks different and moves in its own way. A kitten and a young cat have outfits of their own, a grown cat wears nearly everything, and a legend has golden gear on top.
@@ -24,6 +24,10 @@ and needs looking after. Private while V1 is being tried out.
 Without the card the board guards just the same, shows a still picture and has a small set of words.
 
 The card also gets two logs: `mochiguard-log.csv` with the alerts, and `mochiguard-found.csv` with everything found. Both can be downloaded in the portal, under Log.
+
+**WiFi check.** Under Tools, it looks at the devices on your own WiFi for 14 ports that are often left open, such as Telnet, remote desktop, file sharing and cameras, and says in plain words what to do. It starts only when you press Start, takes about 5 minutes for a normal home, and guarding carries on. It connects and leaves, nothing more, and it can't see other ports or what is open to the internet.
+
+**A new device on your WiFi.** Press Details on the alert for its name, maker, most likely kind, IP and MAC address, when it was first heard and its open ports. The full report also goes in the card's list of everything found.
 
 **Talking and the diary.** Setup asks for an age group and whether to keep a diary, and both can be changed later on the board under Settings, About you, or on the Cat page of the portal. The diary is a file on the memory card, `mochiguard-feelings.csv`, with the date, the time, the feeling and what was chosen, so a parent can read it on a computer. It is never sent anywhere. The cat tells a child or a teenager that a grown-up can read it before it starts. Whoever chooses that they are not safe is never written down, and gets the numbers of people who can help (in the UK). The cat is a toy: it can't understand speech, can't call anyone, and says so.
 

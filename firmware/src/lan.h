@@ -1,6 +1,6 @@
 // Watches, and when told to blocks, traffic arriving over your WiFi.
 #pragma once
-#include "core/lan_detect.h"
+#include "core/netcheck.h"
 
 namespace lan {
 void begin();
@@ -18,5 +18,7 @@ void startSweep();             // asks every address on your network to answer
 bool sweeping();
 void ask(uint32_t ip);          // makes a device answer, so that its signal can be followed
 void askName(uint32_t ip);      // asks a device for its name, as phones and computers do all the time
+mc::NetCheck::Wire& wire();     // for the network check
+void range(uint32_t& from, uint32_t& to);  // the addresses of your network, at most 254
 void checkCamera(mc::LanHost& h);  // looks for a video streaming port
 }
