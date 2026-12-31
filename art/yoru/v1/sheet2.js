@@ -1,0 +1,4 @@
+const {Resvg}=require('/tmp/npmt/node_modules/@resvg/resvg-js');const fs=require('fs');const {wear,g}=require('./rig.js');const {draw,put}=require('./rig2.js');require('./fits.js');const {T,SP,fix}=require('./scenes.js');
+const l=[...Object.entries(process.argv[3]=='sp'?SP:T)];const c=+process.argv[4]||10,rows=Math.ceil(l.length/c);let i=0;
+const s=l.map(([k,t],i)=>{wear(i%20);const u=20.3;return `<svg x="${i%c*244}" y="${(i/c|0)*256}" width="240" height="252" viewBox="0 34 240 252">${fix(t.bg(u))}<g transform="translate(0 34)">${process.argv[5]?'':put(2,draw('plain',2,{}))}</g>${fix(t.over(u))}</svg>`}).join('');
+fs.writeFileSync(process.argv[2],new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${c*244*.8}" height="${rows*256*.8}" viewBox="0 0 ${c*244} ${rows*256}">${s}</svg>`,{font:{loadSystemFonts:false,fontFiles:[__dirname+'/fonts/fredoka600.ttf']}}).render().asPng());console.log(l.length,l.map(a=>a[0]).join(' '));
