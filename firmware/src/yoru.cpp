@@ -64,13 +64,14 @@ static int fitNow() { return fitFor(scr == Scr::Fits ? (choice ? choice : Pet::k
 static Look looks;
 static void put(const Look& l) {
   looks = l;
-  int stage = pet.stage(), fit = cast::bare(l.act) ? 0 : fitNow(), coat = coatNow();
+  const bool legend = pet.stage() == 3;   // the grown cat, with galaxy tails and a glow of its own behind it
+  int stage = std::min(2, pet.stage()), fit = cast::bare(l.act) ? 0 : fitNow(), coat = coatNow();
   auto part = [](uint32_t id, int coatOf = 0, int dx = 0, bool once = false, int dy = 0) { player::Part p; p.id = id; p.coat = coatOf; p.dx = dx; p.once = once; p.dy = dy; return p; };
   const bool meal = l.front >= int(Fx::FoodFish) && l.front <= int(Fx::FoodDonut);  // the bottom of the picture is cut off on a sideways screen
   player::set(player::Place, part(l.place ? l.place : cast::place(themeNow)));
   player::set(player::Over, part(l.place ? l.over >= 0 ? fxId(l.over, stage) : 0 : l.over >= 0 ? fxId(l.over, stage) : cast::kTheme[themeNow].over ? cast::over(themeNow) : 0, 0, 0));
   bool still = l.act == Act::Bath || l.act == Act::Jab || l.act == Act::Sleep;
-  player::set(player::Back, part(stage == 3 && !still ? cast::fx(Fx::Legend, stage) : 0, 0, l.dx));
+  player::set(player::Back, part(legend && !still ? cast::fx(Fx::Legend, stage) : 0, 0, l.dx));
   player::set(player::Cat, part(cast::cat(fit, stage, l.act), coat, l.dx, l.once));
   player::set(player::Front, part(fxId(l.front, stage), 0, l.front >= int(Fx::FoeBug) ? 0 : l.dx, false, meal ? stage ? -4 : -14 : 0));
   player::set(player::Sign, part(fxId(l.sign, stage), 0, l.signDx, false, l.signDy));

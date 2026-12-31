@@ -183,6 +183,8 @@ int main(int argc, char** argv) {
     else if (c == "days") { i >> a; yoru::pet.pass(uint32_t(a) * 1440); }
     else if (c == "wear") { i >> a >> b >> d; yoru::pet.dress(a, b); yoru::pet.decorate(d); yoru::paint(); }
     else if (c == "named") yoru::pet.rename(0);
+    else if (c == "fuzz") { i >> a; for (int k = 0; k < a; k++) { tap(int(esp_random() % uint32_t(W)), int(esp_random() % uint32_t(H))); run(esp_random() % 900); if (!(esp_random() % 400)) yoru::pet.gain(120); if (!(esp_random() % 300)) yoru::pet.pass(esp_random() % 6000); if (!(esp_random() % 150)) for (int q = 0; q < 200; q++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(q), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (q % 5 == 4) run(50); } if (!(esp_random() % 60) && peers.size()) peers[0]->d.propose(Date(1 + esp_random() % 4), millis(), esp_random(), uint16_t(esp_random())); } }
+    else if (c == "seed") { i >> a; seed = uint32_t(a) * 7919 + 1; }
     else if (c == "scr") { i >> a; yoru::enter(yoru::Scr(a)); }
     else if (c == "stats") printf("  slowest round %u ms, %.1f pictures a second, %u KB/s\n", slowest, double(player::stats().average), player::stats().used), slowest = 0;
     else printf("  ? %s\n", c.c_str());

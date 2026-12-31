@@ -283,7 +283,7 @@ static player::Part catPart(uint8_t coat, uint8_t fit, uint8_t stage, Act a, int
   player::Part p;
   int f = fit;
   if (cast::bare(a)) f = 0; else if (f < 1 || f >= cast::kFits || !player::hasFit(f)) f = 1;
-  p.id = cast::cat(f, stage & 3, a); p.coat = coat < cast::kCoats ? coat : 0; p.dx = dx; p.dy = dy; p.flip = flip;
+  p.id = cast::cat(f, std::min(2, stage & 3), a); p.coat = coat < cast::kCoats ? coat : 0; p.dx = dx; p.dy = dy; p.flip = flip;
   return p;
 }
 static player::Part thing(uint32_t id, int dx = 0, int dy = 0) { player::Part p; p.id = id; p.dx = dx; p.dy = dy; return p; }
@@ -315,7 +315,7 @@ static void alone(Scene& s, Act a, int8_t fx, uint32_t place = 0, int8_t sign = 
   const Buddy& m = date.me();
   s.part[player::Place] = thing(place ? place : cast::set(cast::Set::Den));
   s.part[player::Cat] = catPart(m.coat, m.fit, m.stage, a, 0, 0, false);
-  if (fx >= 0) s.part[player::Front] = thing(cast::fx(Fx(fx), Fx(fx) >= Fx::SignFood ? 0 : m.stage), 0, fx == int8_t(Fx::Coinflip) ? 36 : 0);
+  if (fx >= 0) s.part[player::Front] = thing(cast::fx(Fx(fx), Fx(fx) >= Fx::SignFood ? 0 : std::min(2, int(m.stage))), 0, fx == int8_t(Fx::Coinflip) ? 36 : 0);
   if (sign >= 0) s.part[player::Sign] = thing(cast::fx(Fx(sign), 0));
 }
 

@@ -50,7 +50,7 @@ progress{appearance:none;width:100%;height:12px;border:0;border-radius:6px;overf
 .team button{background:var(--panel);padding:6px 4px 10px;line-height:1.3}.team button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold)}
 .team img{display:block;margin:0 auto;width:100%;max-width:150px;height:auto;aspect-ratio:1}.team small{display:block;font:13px Nunito,sans-serif;color:var(--teal)}.team .out{color:var(--dim)}.team .out small{color:var(--dim)}
 .hero{display:grid;grid-template-columns:41% 1fr;gap:8px;align-items:center;padding:8px 16px 8px 4px}.hero img{width:100%;height:auto;aspect-ratio:1}
-.skill{display:flex;align-items:center;gap:8px;margin:7px 0;color:var(--teal)}.skill span{color:var(--text);flex:1}.skill{font-size:15px}.skill b{width:12px;height:9px;border-radius:5px;background:var(--raise);margin-left:-5px}.skill b.on{background:var(--teal)}.skill.best,.skill.best span{color:var(--gold)}.skill.best b.on{background:var(--gold)}
+.skill{display:flex;align-items:center;gap:8px;margin:7px 0;color:var(--teal)}.skill span{color:var(--text);flex:1 0 4.5em}.skill{font-size:15px}.skill b{width:12px;height:9px;border-radius:5px;background:var(--raise);margin-left:-5px}.skill b.on{background:var(--teal)}.skill.best,.skill.best span{color:var(--gold)}.skill.best b.on{background:var(--gold)}
 .list p{display:flex;gap:10px;align-items:center;margin:9px 0}.list i{color:var(--green)}.list .dim i{color:var(--dim)}
 .guide h3{font-size:16px;color:var(--gold);margin:12px 0 2px}.guide p{margin:2px 0}
 .guide .acts button{flex:1 1 100%;text-align:left}
@@ -335,7 +335,7 @@ async function catPage() {
   const needs = ['Food', 'Clean', 'Fun', 'Energy'].map((n, i) => el('p', {class: 'skill'}, el('span', {}, n), el('progress', {max: 10, value: c.needs[i], 'aria-label': `${n}: ${c.needs[i]} of 10`})));
   draw(app, el('div', {class: 'card hero'}, el('img', {src: '/api/cat.bmp', alt: '', width: 200, height: 200}), el('div', {}, el('h1', {}, c.name), el('p', {class: 'dim'}, c.stage), el('p', {}, c.says), el('progress', {max: 100, value: c.percent}),
       el('p', {class: 'dim'}, c.next ? `${c.xp} of ${c.next} experience` : 'Fully grown'))),
-    el('div', {class: 'card'}, needs, el('p', {class: 'dim'}, `WiFi scanning level ${c.wifi}, Bluetooth level ${c.bluetooth}. ${c.days} days together, ${c.friends} friends met.`)),
+    el('div', {class: 'card'}, needs, el('p', {class: 'dim'}, `WiFi scanning level ${c.wifi}, Bluetooth level ${c.bluetooth}. ${c.days} days together. Friends met: ${c.friends}.`)),
     !c.card && el('p', {class: 'dim'}, 'The animations are on the memory card, which is not in or not complete.'),
     el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('Cat', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'),
     el('h2', {}, 'For grown-ups'), c.unlockAll && flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden),

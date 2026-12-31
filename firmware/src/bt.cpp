@@ -119,14 +119,16 @@ void shout(const uint8_t* what, bool quick) {
   if (on) memcpy(words, what, sizeof(words));
 }
 static void passOn() {
-  if (told || count > 6) return;
+  if (told || count > 4) return;
   told = true;
   if (shoutsNow && (!shouting || quickNow != shoutQuick)) { send(hciShoutEnable(false)); shoutsNow = false; }
   if (!shouting) return;
   if (!shoutsNow) {
     uint8_t r[6];
     esp_fill_random(r, 6);
+    send(hciScanEnable(false));  // the address can only be set while the chip isn't listening
     send(hciOwnAddress(r));
+    send(hciScanEnable(true));
     send(hciShoutParams(shoutQuick ? 160 : 1600));
   }
   send(hciShoutData(words, sizeof(words)));

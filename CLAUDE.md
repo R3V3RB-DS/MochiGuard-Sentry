@@ -15,7 +15,7 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
   `player::test()` tries 8, 16, 20 and 25 MHz and uses the fastest that reads without a fault.
 - A clip is 240 by 252. Sideways screens leave out the top and bottom six rows.
 - `player::hole`: words on top of the picture. Setting the same part again costs nothing, but changing it twice a round loads it every round.
-- `art/yoru/v1`: `cats.js`, `clothes.js`, `themes.js`, `scenes.js` and so on draw it all, `build.js` makes the clips (a few hours for all, `PAD=1` when one fails), `pack.js` the card files.
+- `art/yoru/v1`: `rig.js` and `rig2.js` are the cat, `acts.js` its moves, `fits.js` the outfits, `fx.js` the props and attackers, `scenes.js` and `../themes*.js` the places, `build.js` makes the clips (a few hours for all, `PAD=1` when one fails), `pack.js` the card files.
 
 ## The cat
 
