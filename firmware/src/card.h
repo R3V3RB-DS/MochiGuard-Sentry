@@ -12,7 +12,8 @@ bool hold(uint32_t hz);       // keeps the card in use for the animations, at th
 void release();
 void tick(uint32_t now);      // writes new events
 void flush();                 // writes them now, before the power goes
-struct State { bool possible, present, full; uint32_t bytes, freeMb, found; };  // found: the size of the list of everything found
+struct State { bool possible, present, full, low; uint32_t bytes, freeMb, found; };  // found: the size of the list of everything found
+bool nearlyFull();            // and deleting its logs would help
 const State& check();         // looks at the card again
 bool open(uint32_t& bytes, bool found = false);   // for downloading the log or the list of finds: open, read until 0, close
 int read(uint8_t* buf, int cap);
@@ -35,7 +36,7 @@ struct File : mc::Pack::Source {
   bool read(uint32_t sector, void* to, int count) override;
 };
 static constexpr int kFiles = 24;                 // sentry.pak, sentry2.pak and so on
-static constexpr int kWords = 100;                // words.pak, for find()
+static constexpr int kWords = 100, kGuests = 101; // words.pak and guests.pak, for find()
 enum class Found : uint8_t { No, Yes, Pieces };   // Pieces: too scattered over the card
 Found find(int number, File& f);                  // the card has to be held
 extern uint32_t bytesRead, microsRead;

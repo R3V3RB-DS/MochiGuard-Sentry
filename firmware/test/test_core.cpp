@@ -15,6 +15,7 @@
 #include "../src/core/quiz.h"
 #include "../src/core/talk.h"
 #include "../src/core/words.h"
+#include "../src/core/pals.h"
 #include "../src/core/playdate.h"
 #include "../src/core/art.h"
 #include "../src/core/clock.h"
@@ -836,10 +837,10 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 27);
+  CHECK(firmwareVersion() == 28);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
-  std::string stamp = "MoonCake-firmware:27;";
+  std::string stamp = "MoonCake-firmware:28;";
   std::copy(stamp.begin(), stamp.end(), app.begin() + 3000);
   Bytes full(0x10000, 0xFF); full.insert(full.end(), app.begin(), app.end());
   for (const Bytes* file : {&app, &full}) for (size_t step : {1u, 7u, 1436u, 70000u}) {
@@ -850,7 +851,7 @@ static void test_firmware_file() {
       ok = r.feed(file->data() + i, std::min(step, file->size() - i), p, n);
       got.insert(got.end(), p, p + n);
     }
-    CHECK(ok && r.complete() && r.version() == 27 && got == app);
+    CHECK(ok && r.complete() && r.version() == 28 && got == app);
   }
   auto refused = [](Bytes b) { FirmwareReader r; const uint8_t* p; size_t n; return !r.feed(b.data(), b.size(), p, n) || !r.complete(); };
   Bytes other = app; other[3001] = 'x'; CHECK(refused(other));    // someone else's program
@@ -1441,6 +1442,28 @@ struct Room {
   }
 };
 static void testPlayDate() {
+  { PlayDate dog, cat; uint8_t b[PlayDate::kBytes];  // the kind of animal travels along and changes nothing else
+    dog.setMe(9, 1, 2, 3, 3, PlayDate::kDog); dog.open(1); dog.say(b); cat.setMe(5, 0, 0, 1, 0); cat.hear(b, sizeof(b), -50, 1);
+    CHECK(cat.find(9) && cat.find(9)->kind == PlayDate::kDog && cat.find(9)->stage == 3 && cat.find(9)->open && !cat.find(9)->full);
+    cat.say(b); CHECK(b[2] == 1 && !(b[8] & 0xF0) && b[5] == PlayDate::kNameless && !b[6]); }
+  { Room r(2);  // the code for the list of friends only goes to those it is together with, and never through a closed door
+    uint8_t b[PlayDate::kBytes];
+    r.p[0].setCode(0xA1B2C3D4); r.p[1].setCode(77);
+    r.p[0].say(b); CHECK(!(b[8] & 64));
+    r.p[0].open(r.now); r.p[0].say(b); CHECK(!(b[8] & 64) && b[5] == 0);
+    r.run(20000); CHECK(r.p[1].friends() == 1 && r.p[1].mate(0)->code == 0xA1B2C3D4 && r.p[0].mate(0)->code == 77);
+    r.p[1].propose(Date::Race, r.now, 5, 4321); r.run(9000);
+    CHECK(r.p[0].state() == PlayDate::State::On && r.p[0].target() == 4321 && r.p[0].mate(0)->code == 77);
+    r.p[0].say(b); CHECK(!(b[8] & 64)); }
+  { Pals l; Pal p; l.setMine(5); p.code = 5; CHECK(!l.meet(p, 1, false));  // itself
+    for (int i = 0; i < 20; i++) { p.code = uint32_t(100 + i); CHECK(l.meet(p, uint16_t(i + 1), false)); if (i == 2) l.setFriend(102, true); }
+    CHECK(l.size() == Pals::kMax && l.at(0)->code == 119 && l.find(102) && !l.find(101));
+    p.code = 102; l.played(102); CHECK(l.meet(p, 0, false) && l.at(0)->code == 102 && l.at(0)->dates == 2 && l.at(0)->games == 1 && l.at(0)->friends && l.at(0)->day == 3);
+    l.meet(p, 9, true); CHECK(l.at(0)->dates == 2 && l.at(0)->day == 9);
+    for (int i = 0; i < l.size(); i++) l.setFriend(l.at(i)->code, true);
+    p.code = 500; CHECK(!l.meet(p, 9, false));
+    Pals m; CHECK(m.load(l.blob(), Pals::blobSize()) && m.size() == Pals::kMax && !m.load(l.blob(), 9));
+    m.remove(102); CHECK(m.size() == Pals::kMax - 1 && !m.find(102) && m.at(0)->code == l.at(1)->code); m.remove(1); }
   using A = PlayDate::Ask; using S = PlayDate::State;
   uint16_t who = 0;
   { Room r(2);  // a Sentry nearby that isn't at the den bothers nobody

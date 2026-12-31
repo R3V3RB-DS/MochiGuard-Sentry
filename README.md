@@ -3,7 +3,7 @@
 The memory card version of [MochiGuard](https://github.com/R3V3RB-DS/MochiGuard): a cat that lives in an ESP32 CYD board, guards against WiFi and Bluetooth attacks,
 and needs looking after. Private while V1 is being tried out.
 
-**V1 (build 27)**
+**V1 (build 28)**
 
 - Every detector and alert of MochiGuard 17, always in sentry mode.
 - One cat per board: 24 cats, 100 outfits, 52 places, about 200 names, 63 moves. It is born a baby kitten and becomes a young cat, a grown cat and a legend. Each looks different and moves in its own way. A kitten and a young cat have outfits of their own, a grown cat wears nearly everything, and a legend has golden gear on top.
@@ -13,7 +13,7 @@ and needs looking after. Private while V1 is being tried out.
 - Talk: choose how you feel and why, and the cat answers with its own reaction, a question back and small advice, for a child, a teenager or an adult. Also calm breathing, jokes and safety tips. See **Talking and the diary** below.
 - Learn: 28 lessons, and a quiz of 75 questions in five levels, from Explorer to Master.
 - Games: bug hunt, battle, copy me, pounce, lucky box. Training makes the scans quicker.
-- Play dates: up to four Sentries near each other share a den, with ready-made messages, battles, bug hunts, signal races, and hide and seek.
+- Play dates: up to four Sentries near each other share a den, with ready-made messages, battles, bug hunts, signal races, and hide and seek. Whoever it met is in a list, and can be added as a friend. Outside a play date a Sentry only says that another cat is near: no name, no look, and a new number every quarter of an hour.
 - Sounds with a speaker on the board: all, alerts only, or silent. No music.
 
 ## Install

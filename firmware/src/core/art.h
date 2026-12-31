@@ -6,6 +6,7 @@ namespace mc {
 namespace cast {
 
 static constexpr uint32_t kArt = 0x9DDDAFDF;
+static constexpr uint32_t kGuests = 0x47535431;  // the art number of every guests.pak
 enum class Act : uint8_t { Idle, Look, Happy, Eat, Play, Cheer, Wave, Alert, Fight, Dizzy, Angry, Sad, Tired, Dance, Scan, Hunt, Sleep, Bath, Poorly, Jab, Dirty, Sulk, Yawn, Groom, Sneeze, Tumble, Roll, Chase, Pounce, Zoom, Peek, Knead, Blep, Hiccup, Shake, Stretch, Spin, Jump, Flip, Clap, Laugh, Cry, Shy, Love, Think, Idea, Snooze, Float, Kungfu, Rock, Salute, Bow, Scared, Sneak, Sniff, Bubble, Juggle, Magic, Facepalm, Pushup, Skate, Point, Shrug };
 enum class Fx : uint8_t { Hearts, Healing, Stars, Notes, Zzz, Dizzystars, Slashes, Puffs, Waves, Qmarks, Bangs, Confetti, Sweat, FoodFish, FoodRamen, FoodSushi, FoodMilk, FoodCake, FoodBoba, FoodBurger, FoodMelon, FoodPizza, FoodDonut, ToyBall, ToyYarn, ToyMouse, ToyStar, ToyFishy, Butterfly, Cupfall, Laptop, Book, Gamepad, Box, Umbrella, Balloon, Camera, Guitar, Dumbbell, Magnify, Gem, Legend, SignFood, SignWash, SignPlay, SignIll, SignJab, SignAngry, SignZzz, SignHeart, SignBang, SignQ, SignStar, SignGift, SignWifi, SignNowifi, SignBt, SignCam, SignTag, SignHack, SignFriends, SignSad, SignMoon, SignSos, SignRoom, Sparkle, Coinflip, FoeBug, OutBug, FoeTwin, OutTwin, FoeKeys, OutKeys, FoeScissors, OutScissors, FoeSkimmer, OutSkimmer, FoeCamera, OutCamera, FoeFlood, OutFlood, FoeTracker, OutTracker, FoeOcto, OutOcto, FoeGotchi, OutGotchi, BrokeGuitar, BrokeWindow, BrokeGamepad, BrokeLaptop, BrokeBalloon, BrokeCamera, BrokeUmbrella, BrokeCup, BrokeYarn };
 enum class Set : uint8_t { BurstGold, BurstBlue, BurstGreen, BurstViolet, BurstRed, Arena, Den, Bathroom, Clinic };
@@ -108,6 +109,8 @@ static constexpr const char* kToy[kToys] = {"Ball", "Yarn", "Toy mouse", "Glow s
 static constexpr const char* kFoe[kFoes] = {"Glitch bug", "Copycat hotspot", "Sneaky keyboard", "Signal snipper", "Card snatcher", "Peeping camera", "Pop-up swarm", "Follower tag", "Door knocker", "Handshake thief"};
 
 constexpr uint32_t cat(int fit, int stage, Act a) { return stage > 2 && !(kFitStage[fit] == 15 || kFitStage[fit] == 8) ? cat(fit, 2, a) : 0x01000000u | uint32_t(fit) << 16 | uint32_t(stage) << 8 | uint32_t(a); }
+// Another animal on a play date, from guests.pak. kind: 1 for a dog. Outfits by its own numbers, moves by these, size 0 or 1.
+constexpr uint32_t guest(int kind, int fit, int size, Act a) { return uint32_t(4 + kind) << 24 | uint32_t(fit) << 16 | uint32_t(size) << 8 | uint32_t(a); }
 constexpr uint32_t place(int theme) { return 0x02000000u | uint32_t(theme) << 8; }
 constexpr uint32_t over(int theme) { return place(theme) | 1; }
 constexpr uint32_t set(Set s) { return 0x03000000u | uint32_t(s) << 8; }

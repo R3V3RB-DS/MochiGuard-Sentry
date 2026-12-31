@@ -32,11 +32,12 @@ static constexpr const char* kDiary = "/" PRODUCT_FILE "-feelings.csv";
 static constexpr const char* kDiaryOld = "/" PRODUCT_FILE "-feelings-old.csv";
 static constexpr uint32_t kMaxFound = 20000000;  // about 200,000 finds, and as many again in the older file
 static constexpr uint32_t kMaxBytes = 1000000;  // about 10,000 events, then the older file is replaced
+static constexpr uint32_t kWorthIt = 1000000, kLowSectors = 16384;  // 8 MB left
 static constexpr uint32_t kWriteMs = 60000, kRetryMs = 600000;  // looking for a missing card stalls the sentry a little
 static constexpr uint32_t kRoom = 9000;         // the file system needs about 1.5 KB for a moment
 
 static SPIClass spi(VSPI);
-static State state = {false, false, false, 0, 0, 0};
+static State state = {};
 static uint8_t drive = 0xFF;                    // set while the card is powered up and answering
 static bool held = false;
 static fat::Disk disk;                          // while the file system is in use
@@ -95,6 +96,7 @@ bool hold(uint32_t hz) {
   state.present = held;
   return held;
 }
+bool nearlyFull() { return state.present && state.low; }
 bool awake() { return drive != 0xFF; }
 void release() { held = false; unmount(); speed = 8000000; }  // slow is safe for the log
 
@@ -130,7 +132,7 @@ Found find(int number, File& out) {
   Found r = Found::No;
   fat::File f = fat::file();
   char name[24];
-  snprintf(name, sizeof(name), number == kWords ? "%c:/words.pak" : number ? "%c:/sentry%d.pak" : "%c:/sentry.pak", '0' + drive, number + 1);
+  snprintf(name, sizeof(name), number == kWords ? "%c:/words.pak" : number == kGuests ? "%c:/guests.pak" : number ? "%c:/sentry%d.pak" : "%c:/sentry.pak", '0' + drive, number + 1);
   if (f && f_open(f.get(), name, FA_READ) == FR_OK) {
     FATFS* fs = f->obj.fs;
     uint32_t step = fs->csize, count = 0;
@@ -158,10 +160,31 @@ static Path on(const char* name) { Path p; snprintf(p.s, sizeof(p.s), "%c:%s", '
 static bool there(const char* name) { FILINFO i; return f_stat(on(name).s, &i) == FR_OK; }
 static uint32_t sizeOf(const char* name) { FILINFO i; return f_stat(on(name).s, &i) == FR_OK ? uint32_t(i.fsize) : 0; }
 static void unlink(const char* name) { f_unlink(on(name).s); }
-static bool put(const char* s, size_t n) { UINT did = 0; return out && f_write(out.get(), s, UINT(n), &did) == FR_OK && did == n; }
+static bool noRoom = false;  // the card took only part of it: it is full
+static bool put(const char* s, size_t n) {
+  UINT did = 0;
+  if (!out || f_write(out.get(), s, UINT(n), &did) != FR_OK) return false;
+  if (did == n) return true;
+  noRoom = true;
+  f_lseek(out.get(), f_tell(out.get()) - did);  // no half lines
+  f_truncate(out.get());
+  return false;
+}
 static bool shut() { bool ok = out && f_close(out.get()) == FR_OK; out.reset(); return ok; }
 
 void begin(bool fitted) { state.possible = fitted; }
+
+// Nothing is ever deleted without asking. The question comes while there is still some room, and only when the logs are what fills
+// the card. The free space is read from the card's own note, because counting it takes seconds on a large card.
+static void measure() {
+  FATFS* fs = disk.get();
+  DWORD left = fs->free_clst;
+  if (left > fs->n_fatent - 2) {
+    if (fs->fsize > 512 || f_getfree(on("").s, &left, &fs) != FR_OK) left = 0xFFFFFFFF;
+  }
+  const uint32_t logs = sizeOf(kLog) + sizeOf(kOld) + sizeOf(kFound) + sizeOf(kFoundOld);
+  state.low = (noRoom && logs) || (logs > kWorthIt && left != 0xFFFFFFFF && uint64_t(left) * fs->csize < kLowSectors);
+}
 
 static bool appendTo(const char* path, const char* old, uint32_t most, const char* head) {
   if (sizeOf(path) > most) { unlink(old); f_rename(on(path).s, on(old).s); }
@@ -208,6 +231,8 @@ void flush() {
     if (ok) app.journal.written();
   }
   if (ok && found) { writeFound(); ok = foundOk; }
+  if (ok) noRoom = false;
+  measure();
   state.full = !ok;
   if (!ok) Serial.println("[card] could not write the log");
   unmount();
@@ -278,6 +303,7 @@ bool diary(const char* line, uint32_t len) {
   if (!mount()) return false;
   bool ok = appendTo(kDiary, kDiaryOld, kMaxBytes, mc::kDiaryHead) && put(line, len);
   if (out) ok = shut() && ok;
+  measure();
   unmount();
   return ok;
 }
@@ -299,6 +325,7 @@ bool erase() {
   bool ok = !there(kLog) && !there(kOld) && !there(kFound) && !there(kFoundOld);
   unmount();
   state.bytes = state.found = 0;
+  if (ok) { state.low = state.full = noRoom = false; nextAt = millis() + 3000; }
   return ok;
 }
 

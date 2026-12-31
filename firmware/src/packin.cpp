@@ -22,6 +22,7 @@ static char disk = '0';
 static void path(char* out, size_t cap, int number, const char* end = "pak") {  // 0: the one that is on its way
   if (!number) snprintf(out, cap, "%c:/sentry-new.tmp", disk);
   else if (number == kWords) snprintf(out, cap, "%c:/words.%s", disk, end);
+  else if (number == kGuests) snprintf(out, cap, "%c:/guests.%s", disk, end);
   else if (number == 1) snprintf(out, cap, "%c:/sentry.%s", disk, end);
   else snprintf(out, cap, "%c:/sentry%d.%s", disk, number, end);
 }
@@ -41,7 +42,7 @@ uint32_t have() { return got; }
 const char* start(char drive, int number, uint32_t at, uint32_t total, uint32_t art) {
   stop();
   disk = drive;
-  if (number < 1 || (number > kMost && number != kWords) || total < 1024) return "That is not a card file. They are called words.pak, or sentry7.pak and so on.";
+  if (number < 1 || (number > kMost && number != kWords && number != kGuests) || total < 1024) return "That is not a card file. They are called words.pak, or sentry7.pak and so on.";
   if (at && (at != got || number != number_ || total != size)) return "Start again from the beginning.";
   fat::File file = fat::file();
   buf.reset(new (std::nothrow) uint8_t[kBuf]);
@@ -83,7 +84,7 @@ static const char* place() {  // everything is there: give it its name
   FILINFO i;
   bool there = f_stat(name, &i) == FR_OK;
   if (!ok) { f_unlink(now); return "That is not a card file. Nothing was changed."; }
-  if (there && number_ != kWords && h[7] != art_) { f_unlink(now); return "That file belongs to another version, and one with its name is in use. Nothing was changed."; }
+  if (there && number_ != kWords && number_ != kGuests && h[7] != art_) { f_unlink(now); return "That file belongs to another version, and one with its name is in use. Nothing was changed."; }
   f_unlink(old);
   if ((there && f_rename(name, old) != FR_OK) || f_rename(now, name) != FR_OK) { if (there) f_rename(old, name); f_unlink(now); return "The card can't be written to."; }
   if (there) f_unlink(old);

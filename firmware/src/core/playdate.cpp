@@ -15,7 +15,7 @@ void PlayDate::say(uint8_t o[kBytes]) const {
   o[0] = 'M'; o[1] = 'S'; o[2] = kVersion;
   two(3, me_.id);
   o[5] = me_.name; o[6] = me_.coat; o[7] = me_.fit;
-  o[8] = uint8_t((me_.stage & 3) | (me_.open ? 4 : 0) | (friends() >= kFriends ? 8 : 0));
+  o[8] = uint8_t((me_.stage & 3) | (me_.open ? 4 : 0) | (friends() >= kFriends ? 8 : 0) | (me_.kind & 3) << 4);
   for (int i = 0; i < 3; i++) two(9 + 2 * i, me_.with[i]);
   two(15, me_.want);
   o[17] = me_.mood; o[18] = me_.moods;
@@ -24,6 +24,8 @@ void PlayDate::say(uint8_t o[kBytes]) const {
   two(21, me_.seed);
   o[23] = me_.a; o[24] = me_.b;
   two(25, me_.target);
+  if (!me_.open) { o[5] = kNameless; o[6] = 0; o[7] = 1; o[8] &= 8; o[17] = o[18] = 0; }  // who it is only shows in the den
+  else if (me_.code && friends() && !me_.state) { o[8] |= 64; two(21, uint16_t(me_.code)); two(25, uint16_t(me_.code >> 16)); }
 }
 
 const Buddy* PlayDate::find(uint16_t id) const { if (id) for (const Buddy& b : b_) if (b.id == id) return &b; return nullptr; }
@@ -41,10 +43,11 @@ bool PlayDate::hear(const uint8_t* p, size_t len, int8_t rssi, uint32_t now) {
   if (b->id != id) *b = Buddy();
   b->rssi = b->id && now - b->heard < 5000 ? int8_t((b->rssi * 2 + rssi) / 3) : rssi;
   b->id = id; b->heard = now;
-  b->name = p[5]; b->coat = p[6]; b->fit = p[7]; b->stage = p[8] & 3; b->open = p[8] & 4; b->full = p[8] & 8;
+  b->name = p[5]; b->coat = p[6]; b->fit = p[7]; b->stage = p[8] & 3; b->open = p[8] & 4; b->full = p[8] & 8; b->kind = p[8] >> 4 & 3;
   for (int i = 0; i < 3; i++) b->with[i] = two(9 + 2 * i);
   b->want = two(15); b->mood = p[17]; b->moods = p[18];
   b->game = Date(p[19] & 15); b->state = p[19] >> 4 & 3; b->number = p[20]; b->seed = two(21); b->a = p[23]; b->b = p[24]; b->target = two(25);
+  if (p[8] & 64) { b->code = two(21) | uint32_t(two(25)) << 16; b->seed = b->target = 0; }
   return true;
 }
 

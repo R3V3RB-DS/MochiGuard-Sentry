@@ -81,6 +81,14 @@ void loadPlaces(mc::Places& t) {
   if (n && n <= sizeof(buf) && p.getBytes("places", buf, n) == n) t.load(buf, n);
   p.end();
 }
+void savePals(const mc::Pals& p) { put("pals", p.blob(), mc::Pals::blobSize()); }
+void loadPals(mc::Pals& t) {
+  Preferences p;
+  uint8_t buf[mc::Pals::blobSize()];
+  if (!p.begin(kSpace, true)) return;
+  if (p.getBytesLength("pals") == sizeof(buf) && p.getBytes("pals", buf, sizeof(buf)) == sizeof(buf)) t.load(buf, sizeof(buf));
+  p.end();
+}
 void savePet(const mc::Pet& p) { put("pet", p.blob(), p.blobSize()); }
 void loadPet(mc::Pet& p) {
   Preferences f;

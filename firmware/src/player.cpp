@@ -16,7 +16,7 @@ static constexpr uint32_t kPictureMs = 66;
 
 // One for each card file there is. They are found once, at the start, and on the heap because most cards have few.
 struct Held { card::File file; Pack pack; };
-static std::unique_ptr<Held> held[card::kFiles];
+static std::unique_ptr<Held> held[card::kFiles], guest;  // guest: the other animal's play date pictures
 static int files = 0;
 static State now_ = State::NoCard;
 static Stats st = {};
@@ -62,6 +62,7 @@ State test() {
   st.best = -1;
   st.files = files = 0;
   for (auto& h : held) h.reset();
+  guest.reset();
   now_ = State::NoCard;
   if (!card::hold(uint32_t(kMHz[0]) * 1000000)) return now_;
   now_ = State::NoFile;
@@ -95,6 +96,10 @@ State test() {
     if (files) { good = 1; now_ = State::Ready; }
 #endif
     st.files = files = good;
+    if (now_ == State::Ready) {
+      guest.reset(new (std::nothrow) Held);
+      if (guest && !(card::find(card::kGuests, guest->file) == card::Found::Yes && guest->pack.open(guest->file) && guest->pack.art == cast::kGuests && guest->pack.sectors <= guest->file.sectors)) guest.reset();
+    }
   }
   for (int i = files; i < card::kFiles; i++) held[i].reset();
   card::release();
@@ -103,6 +108,7 @@ State test() {
 
 State state() { return now_; }
 bool ready() { return now_ == State::Ready; }
+bool hasGuest(int kind) { return guest && guest->pack.find(cast::guest(kind, 1, 1, cast::Act::Idle)); }
 bool hasFit(int f) { for (int i = 0; i < files; i++) if (held[i]->pack.fit(f)) return true; return false; }
 void place(int x, int y, int crop, int rows, bool s) { px = x; py = y; cropFrom = crop; cropRows = rows; small = s; }
 const Stats& stats() { return st; }
@@ -130,12 +136,18 @@ static void load(int i) {
   const bool cat = p.id >> 24 == 1;
   for (; from < files && !at; from++) if (cat ? held[from]->pack.fit(int(p.id >> 16 & 255)) : !from) at = held[from]->pack.find(p.id);
   if (!at && cat && files) { from = 1; at = held[0]->pack.find((p.id & 0xFF00FFFF) | 0x10000); }  // rather no clothes than no cat
-  if (!at) return;
+  Held* in = from ? held[from - 1].get() : nullptr;
+  if (!at && p.id >> 24 > 4 && guest) {  // rather another outfit or move than nobody
+    in = guest.get();
+    const uint32_t bare = (p.id & 0xFF00FFFF) | 0x10000;
+    if (!(at = in->pack.find(p.id)) && !(at = in->pack.find(bare))) at = in->pack.find(bare & 0xFFFFFF00);
+  }
+  if (!at || !in) return;
   int sectors = i == Place ? 3 : 2;
   slot[i].buffer.reset(new (std::nothrow) uint8_t[size_t(sectors) * Pack::kSector]);
   if (slot[i].buffer) slot[i].layer.reset(new (std::nothrow) Layer(slot[i].buffer.get(), sectors));
   if (!slot[i].layer) { slot[i].buffer.reset(); Serial.println("[player] no memory for a layer"); return; }
-  if (!slot[i].layer->open(held[from - 1]->file, at, p.coat, shade)) { fail(); return; }
+  if (!slot[i].layer->open(in->file, at, p.coat, shade)) { fail(); return; }
   slot[i].layer->put(p.dx, p.dy, p.flip);
   slot[i].nextAt = millis() + 1000u / uint32_t(slot[i].layer->rate());
   stage->layer[i] = slot[i].layer.get();

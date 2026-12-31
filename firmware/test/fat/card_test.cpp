@@ -34,6 +34,15 @@ int main(){static BYTE w[65536];MKFS_PARM m={FM_FAT32,0,0,0,4096};assert(f_mkfs(
   assert(card::eraseDiary());on();assert(f_stat("0:/mochiguard-feelings.csv",&i)!=FR_OK&&f_stat("0:/words.pak",&i)==FR_OK);off();
   left_=2;card::diary(l,uint32_t(strlen(l)));left_=-1;assert(card::diary(l,uint32_t(strlen(l)))&&card::eraseDiary());}
  for(long k=0;k<8;k++){left_=k;add(5);card::flush();left_=-1;items.clear();add(1);card::flush();assert(items.empty()&&card::check().present&&down(true).size()>100000);}  // a card that fails for a moment
+ {// a full card: it says so, nothing is touched without a yes, no line is cut in half, the diary stays, and it carries on after clearing
+  add(3000);for(int k=0;k<300;k++){add(40);card::flush();}assert(!card::nearlyFull());
+  auto fill=[&](DWORD leave){on();FIL f;f_open(&f,"0:/filler.bin",FA_OPEN_APPEND|FA_WRITE);DWORD n;FATFS*q;f_getfree("0:",&n,&q);if(n>leave)f_lseek(&f,f_size(&f)+FSIZE_t(n-leave)*q->csize*512);f_close(&f);f_getfree("0:",&n,&q);assert(n<=leave);off();};
+  const char*l="\"2026-12-31\",\"12:00\",\"Good\"\r\n";assert(card::diary(l,uint32_t(strlen(l))));
+  fill(1500);add(1);card::flush();assert(card::nearlyFull()&&!card::check().full&&down(true).size()>1000000);
+  fill(0);for(int k=0;k<200;k++){add(40);card::flush();}assert(!items.empty()&&card::nearlyFull()&&card::check().full);
+  auto z=down(true);assert(z.size()>1000000&&z.back()=='\n');for(int k=0;k<300;k++)card::diary(l,uint32_t(strlen(l)));
+  assert(card::erase()&&!card::nearlyFull()&&!card::check().full);card::flush();assert(items.empty()&&!card::nearlyFull()&&down(true).size()>1000&&card::diary(l,uint32_t(strlen(l))));
+  on();FILINFO j;assert(f_stat("0:/mochiguard-feelings.csv",&j)==FR_OK&&(j.fsize-strlen(mc::kDiaryHead))%strlen(l)==0&&f_stat("0:/sentry.pak",&j)==FR_OK&&f_stat("0:/words.pak",&j)==FR_OK);f_unlink("0:/filler.bin");off();assert(card::eraseDiary());puts("full card: fine");}
  for(int r=0;r<8000;r++){add(40);card::flush();if(r%500==0)d.size();}                                                        // past 20 MB: the older half moves away
  on();FILINFO i;assert(f_stat("0:/mochiguard-found-old.csv",&i)==FR_OK&&i.fsize>20000000);off();
  assert(card::erase()&&down(true).empty()&&down(false).empty());puts("the card is fine");}

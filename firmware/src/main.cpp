@@ -41,7 +41,7 @@ App app;
 enum class View { Home, Alert, Portal, Hunt, Message, Menu };
 enum class Ride : uint8_t { Off, Asked, On, No };  // No: in a car, but not wanted
 static Ride riding = Ride::Off;
-enum class Page { Main, You, Forget, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, Always, Sweep, Results, Update, Game, Badges, Invite, Car, Driving };
+enum class Page { Main, You, Forget, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, Always, Sweep, Results, Update, Game, Badges, Invite, Car, Driving, CardFull };
 static Page page = Page::Main;
 static int pageStart = 0;
 static char inviteText[96];
@@ -793,7 +793,7 @@ static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Ba
 static const char* const kTools[] = {"Channel map", "Bluetooth mix", "Badges", "Saved", "Back"};
 static const char* const kUpdate[] = {"Back"};
 static const char* const kAlways[] = {"Always guard", "Cat decides", "Back"};
-static const char* const kInvite[] = {"Yes, let's play", "Not now"};
+static const char* const kInvite[] = {"Yes", "No"}, * const kCardFull[] = {"Yes", "No"};
 static const char* const kCar[] = {"Yes", "No"}, * const kDriving[] = {"I'm out of the car", "Menu", "Back"};
 static const char* const kLaunch[] = {"Launch portal", "Close"};
 static const char* const kPower[] = {"Yes, power off", "No, stay on guard"};
@@ -1207,6 +1207,7 @@ static void drawMenu(bool force) {
     case Page::PowerOff: ui::menu(g, "Power off?", PRODUCT_NAME " cannot protect you while it is off.", kPower, 2); return;
     case Page::Car: ui::menu(g, "Are you in a car?", "No need to tap. I'll start driving mode by myself.", kCar, 2); return;
     case Page::Driving: ui::menu(g, "Driving mode", "Watching for road cameras and police gear that give off a signal.", kDriving, 3); return;
+    case Page::CardFull: ui::menu(g, "Memory card", "My memory card is nearly full. Clear its log?", kCardFull, 2); return;
     case Page::Invite: ui::menu(g, "Play date?", inviteText, kInvite, 2); return;
     case Page::Launch: ui::menu(g, "Open the portal?", "Use it on your phone to change anything.", kLaunch, 2); return;
     case Page::ClearLog: ui::menu(g, "What to clear?", kClearText, kClear, 3); return;
@@ -1585,6 +1586,15 @@ static void onMenuTap(const Screen::Tap& t) {
       if (hit == 0) openYoru(yoru::Scr::Friends); else show(View::Home);
       break;
     }
+    case Page::CardFull: {
+      int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit == 0) {
+        const bool ok = card::erase();
+        say(ok ? "Log cleared" : "Not cleared", ok ? "There is room on my card again." : "I can't change the memory card right now.", ok ? 0x2FBF71u : 0xE8A33Du, 3000);
+        backToMenu = false;
+      } else if (hit > 0) show(View::Home);
+      break;
+    }
     case Page::Car: {
       int hit = ui::menuHit(g, 2, t.x, t.y);
       if (hit >= 0) { ride(hit == 0 ? Ride::On : Ride::No); show(View::Home); }
@@ -1751,7 +1761,7 @@ static void updateScreen(uint32_t now) {
   if (view == View::Menu && int32_t(now - menuUntil) >= 0) { if (page == Page::Invite) friends::invited(false); show(View::Home); }
   if (view != View::Menu) learningAlert = 0;
   // Alerts take over the screen, except while someone is hunting or setting up. Only red ones interrupt the menu.
-  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game || page == Page::Invite || page == Page::Car);
+  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game || page == Page::Invite || page == Page::Car || page == Page::CardFull);
   // A tracker that was just found shows at once, over the menus too, unless someone is in the middle of something.
   if (view == View::Menu && a && a->ev.threat == Threat::TrackerFound)
     urgent = page != Page::Hunting && page != Page::Group && page != Page::Detail && page != Page::Remove && page != Page::ClearLog && page != Page::Update && page != Page::PowerOff && page != Page::Sweep && page != Page::Game;
@@ -1782,6 +1792,14 @@ static void updateScreen(uint32_t now) {
     snprintf(inviteText, sizeof(inviteText), "%s", q);
     openMenu(Page::Invite);
     if (app.settings.v4.sound && app.settings.v18.cat) sound::play(sound::Tune::Meow, app.settings.v4.loud);
+  }
+  static uint32_t cardAsked = 0;  // once a day at most
+  static bool cardQuiet = false;
+  if (cardQuiet && now - cardAsked >= 86400000u) cardQuiet = false;
+  if (view == View::Home && !a && card::nearlyFull() && !cardQuiet && riding != Ride::On && yoru::at() == yoru::Scr::Home && !yoru::busy() && !quietNow()) {
+    cardAsked = now;
+    cardQuiet = true;
+    openMenu(Page::CardFull);
   }
   // Told once each time the home WiFi goes away, not again and again.
   static uint32_t lostAt = 0;

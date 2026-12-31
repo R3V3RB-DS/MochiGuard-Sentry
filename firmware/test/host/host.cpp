@@ -92,19 +92,20 @@ namespace sound { void begin(bool) {} bool possible() { return true; } void play
 static int coat = 0, fit = 255, theme = 255; static uint32_t xp = 0;
 namespace store {
 void load(Settings& s, DeviceLists&, MacSet<96>&, MacSet<12>&, LogBook&, Journal&, Team&) { s.setupDone = true; s.v4.noJoin = true; s.board = 0; }
-void saveSettings(const Settings&) {} void saveLists(const DeviceLists&) {} void saveLog(const LogBook&) {} void saveJournal(const Journal&) {} void saveTeam(Team&) {} void savePlaces(const Places&) {} void loadPlaces(Places&) {} void savePet(const Pet&) {} void saveKnown(const MacSet<96>&) {} void saveTrusted(const MacSet<12>&) {} bool saveFailed() { return false; } void wipe() {}
+void saveSettings(const Settings&) {} void saveLists(const DeviceLists&) {} void saveLog(const LogBook&) {} void saveJournal(const Journal&) {} void saveTeam(Team&) {} void savePlaces(const Places&) {} void loadPlaces(Places&) {} void savePals(const Pals& p) { printf("  pals saved, %d\n", p.size()); } void loadPals(Pals&) {} void savePet(const Pet&) {} void saveKnown(const MacSet<96>&) {} void saveTrusted(const MacSet<12>&) {} bool saveFailed() { return false; } void wipe() {}
 void loadPet(Pet&) {} }
 
-static std::vector<FILE*> paks; static FILE* text = nullptr;
+static std::vector<FILE*> paks; static FILE *text = nullptr, *guestPak = nullptr;
 namespace card {
 uint32_t bytesRead = 0, microsRead = 0;
 void begin(bool) {} extern bool awake_; bool hold(uint32_t) { return awake_ = !paks.empty(); } void release() { awake_ = false; } void tick(uint32_t) {} void flush() {}
-bool File::read(uint32_t s, void* to, int n) { uint32_t us = uint32_t(n) * 512 * 1000 / 1600 + 60; hostMicros += us; bytesRead += uint32_t(n) * 512; memset(to, 0, size_t(n) * 512); return [&] { FILE* o = piece[0].from == 1000 ? text : paks[piece[0].from]; return !fseek(o, long(s) * 512, SEEK_SET) && fread(to, 1, size_t(n) * 512, o) > 0; }(); }
-bool awake_ = false;
+bool File::read(uint32_t s, void* to, int n) { uint32_t us = uint32_t(n) * 512 * 1000 / 1600 + 60; hostMicros += us; bytesRead += uint32_t(n) * 512; memset(to, 0, size_t(n) * 512); return [&] { FILE* o = piece[0].from == 1000 ? text : piece[0].from == 1001 ? guestPak : paks[piece[0].from]; return !fseek(o, long(s) * 512, SEEK_SET) && fread(to, 1, size_t(n) * 512, o) > 0; }(); }
+bool awake_ = false, low_ = false;
+bool nearlyFull() { return low_; } bool erase() { puts("  card logs deleted"); low_ = false; return true; }
 bool awake() { return awake_ && !paks.empty(); }
 bool diary(const char* l, uint32_t n) { if (paks.empty()) return false; printf("  diary: %.*s\n", int(n) - 2, l); return true; }
 bool eraseDiary() { puts("  diary deleted"); return !paks.empty(); }
-Found find(int i, File& f) { if (i == kWords) { if (!text) return Found::No; fseek(text, 0, SEEK_END); f.sectors = uint32_t(ftell(text) / 512); f.piece[0].from = 1000; f.pieces = 1; return Found::Yes; } if (i >= int(paks.size())) return Found::No; fseek(paks[size_t(i)], 0, SEEK_END); f.sectors = uint32_t(ftell(paks[size_t(i)]) / 512); f.piece[0].from = uint32_t(i); f.pieces = 1; return Found::Yes; }
+Found find(int i, File& f) { if (i == kGuests) { if (!guestPak) return Found::No; fseek(guestPak, 0, SEEK_END); f.sectors = uint32_t(ftell(guestPak) / 512); f.piece[0].from = 1001; f.pieces = 1; return Found::Yes; } if (i == kWords) { if (!text) return Found::No; fseek(text, 0, SEEK_END); f.sectors = uint32_t(ftell(text) / 512); f.piece[0].from = 1000; f.pieces = 1; return Found::Yes; } if (i >= int(paks.size())) return Found::No; fseek(paks[size_t(i)], 0, SEEK_END); f.sectors = uint32_t(ftell(paks[size_t(i)]) / 512); f.piece[0].from = uint32_t(i); f.pieces = 1; return Found::Yes; }
 }
 
 // ---- other Sentries ----
@@ -173,6 +174,7 @@ int main(int argc, char** argv) {
     std::istringstream i(line); std::string c; i >> c; if (c.empty() || c[0] == '#') continue;
     int a = 0, b = 0, d = 0;
     printf("%7.1f %s\n", hostMicros / 1e6, line.c_str());
+    if (c == "guests") { std::string p; i >> p; guestPak = fopen(p.c_str(), "rb"); continue; }
     if (c == "words") { std::string p; i >> p; text = fopen(p.c_str(), "rb"); continue; }
     if (c == "card") { std::string p; while (i >> p) if (FILE* f = fopen(p.c_str(), "rb")) paks.push_back(f); continue; }
     if (c == "hour") { i >> a; hostClock = 1767139200 + a * 3600; continue; }
@@ -207,7 +209,7 @@ int main(int argc, char** argv) {
     else if (c == "wifi") wifis = !wifis;
     else if (c == "deauth") { i >> a; for (int k = 0; k < a; k++) { MgmtFrame f; f.subtype = 12; f.sa = f.bssid = made(1, 0); f.da = made(2, 1); f.reason = 7; f.rssi = -50; f.rxChannel = 6; f.seq = uint16_t(k * 3); frames.push_back(f); if (k % 5 == 4) run(100); } }
     else if (c == "flood") { i >> a; for (int k = 0; k < a; k++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(k), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (k % 5 == 4) run(50); } }
-    else if (c == "buddy") { i >> a; auto p = std::make_unique<Peer>(); p->d.setMe(uint16_t(1000 + a), uint8_t(a * 7), uint8_t(a * 5 % 24), 1, uint8_t(a & 3)); p->mac = made(3, a); p->d.open(millis()); peers.push_back(std::move(p)); }
+    else if (c == "buddy" || c == "dog" || c == "closed") { i >> a; auto p = std::make_unique<Peer>(); p->d.setMe(uint16_t(1000 + a), uint8_t(a * 7), uint8_t(a * 5 % 24), 1, uint8_t(a & 3), uint8_t(c == "dog")); p->d.setCode(uint32_t(70000 + a)); p->mac = made(3, a); if (c != "closed") p->d.open(millis()); peers.push_back(std::move(p)); }
     else if (c == "near") { i >> a; for (auto& p : peers) p->rssi = a; }
     else if (c == "propose") { i >> a; peers[0]->d.propose(Date(a), millis(), esp_random()); }
     else if (c == "peermood") { i >> a; peers[0]->d.mood(uint8_t(a)); }
@@ -220,6 +222,7 @@ int main(int argc, char** argv) {
     else if (c == "broke") { i >> a; yoru::pet.broke(a); }
     else if (c == "days") { i >> a; yoru::pet.pass(uint32_t(a) * 1440); }
     else if (c == "wear") { i >> a >> b >> d; yoru::pet.dress(a, b); yoru::pet.decorate(d); yoru::paint(); }
+    else if (c == "cardlow") card::low_ = true;
     else if (c == "named") yoru::pet.rename(0);
     else if (c == "fuzz") { i >> a; for (int k = 0; k < a; k++) { tap(int(esp_random() % uint32_t(W)), int(esp_random() % uint32_t(H))); run(esp_random() % 900); if (!(esp_random() % 9)) { Screen::Tap r; r.rub = true; r.x = int(esp_random() % uint32_t(W)); r.y = int(esp_random() % uint32_t(H)); taps.push_back(r); } if (!(esp_random() % 400)) yoru::pet.gain(120); if (!(esp_random() % 300)) yoru::pet.pass(esp_random() % 6000); if (!(esp_random() % 150)) for (int q = 0; q < 200; q++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(q), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (q % 5 == 4) run(50); } if (!(esp_random() % 60) && peers.size()) peers[0]->d.propose(Date(1 + esp_random() % 4), millis(), esp_random(), uint16_t(esp_random())); } }
     else if (c == "seed") { i >> a; seed = uint32_t(a) * 7919 + 1; }

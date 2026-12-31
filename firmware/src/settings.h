@@ -5,6 +5,7 @@
 #include "core/places.h"
 #include "core/lists.h"
 #include "core/logbook.h"
+#include "core/pals.h"
 #include "core/pet.h"
 
 struct Settings {
@@ -69,6 +70,8 @@ struct Settings {
 };
 
 namespace store {
+void savePals(const mc::Pals& p);
+void loadPals(mc::Pals& p);
 void savePlaces(const mc::Places& p);
 void loadPlaces(mc::Places& p);
 void load(Settings& s, mc::DeviceLists& lists, mc::MacSet<96>& known, mc::MacSet<12>& trusted, mc::LogBook& log, mc::Journal& journal, mc::Team& team);

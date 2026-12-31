@@ -13,10 +13,12 @@ enum class Date : uint8_t { None, Battle, BugHunt, Race, Hide, No = 15 };
 struct Buddy {                     // another Sentry
   uint16_t id = 0;                 // 0: an empty place
   uint8_t name = 0, coat = 0, fit = 1, stage = 0;
+  uint8_t kind = 0;                // what animal, see kCat. The look is a number in the lists of that animal
   bool open = false, full = false;
   int8_t rssi = 0;
   uint32_t heard = 0;
   uint16_t with[3] = {0}, want = 0, target = 0, seed = 0;
+  uint32_t code = 0;               // for the list of friends. Only told to those it is together with, and not during a game
   uint8_t mood = 0, moods = 0;     // the last message, and how many it sent
   Date game = Date::None;
   uint8_t state = 0, number = 0, a = 0, b = 0;
@@ -25,12 +27,15 @@ struct Buddy {                     // another Sentry
 
 class PlayDate {
  public:
+  static constexpr uint8_t kCat = 0, kDog = 1;           // 2 bits. Build 27 leaves them at 0 and doesn't look
+  static constexpr uint8_t kNameless = 255;              // the name of one whose den is closed
   static constexpr int kBytes = 27, kBuddies = 8, kFriends = 3, kRounds = 5;
   static constexpr uint8_t kHidden = 1, kShown = 2;      // a move that was picked, and one that everybody may see
   enum class Ask : uint8_t { None, Play, Join, Swap, Game };  // what the person is asked. Play: shall we. Join: it wants to join
   enum class State : uint8_t { None, Agreed, On, Over };
 
-  void setMe(uint16_t id, uint8_t name, uint8_t coat, uint8_t fit, uint8_t stage) { me_.id = id ? id : 1; me_.name = name; me_.coat = coat; me_.fit = fit; me_.stage = stage; }
+  void setMe(uint16_t id, uint8_t name, uint8_t coat, uint8_t fit, uint8_t stage, uint8_t kind = kCat) { me_.kind = kind; me_.id = id ? id : 1; me_.name = name; me_.coat = coat; me_.fit = fit; me_.stage = stage; }
+  void setCode(uint32_t c) { me_.code = c; }
   void open(uint32_t now);         // at the den, ready to play
   void close();                    // leaves everybody
   bool isOpen() const { return me_.open; }

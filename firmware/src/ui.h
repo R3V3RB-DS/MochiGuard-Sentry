@@ -63,12 +63,14 @@ int knobHit(Gfx& g, int count, int x, int y);
 // after a change. Around: the last button is a small one in the corner, the others are shared between two sides. Pick: the buttons
 // are use, next, previous, perhaps random, and back.
 // Talk: words along the top, the picture under them, and up to six answers. The last button closes it.
-enum class Frame : uint8_t { None, Around, Pick, Talk };
+// Den: words along the top, cats at their full size below them, and up to six large buttons. On small screens held sideways the picture is small.
+enum class Frame : uint8_t { None, Around, Pick, Talk, Den };
 void frame(Frame f);
 void frameNeeds(Gfx& g, const int of10[4], int growth);  // for Around: growth is percent, or -1 for fully grown
 void frameCaption(Gfx& g, const char* head, const char* line, uint32_t colour);  // for Pick
 
-void frameTalk(Gfx& g, const char* text, bool picture);  // for Talk. picture: there is one, or else a sign of a cat goes there
+void frameTalk(Gfx& g, const char* text, bool picture);  // for Talk and Den. picture: there is one, or else a sign of a cat goes there
+void frameNote(Gfx& g, const char* head, const char* line, uint32_t colour, int percent, bool onlyBar, bool picture);  // for Den, when nobody says anything
 
 void homeNoCard(Gfx& g, const art::Look& l, const char* what, const char* todo);
 

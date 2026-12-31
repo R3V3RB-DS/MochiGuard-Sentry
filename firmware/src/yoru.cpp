@@ -117,6 +117,15 @@ static void frameWords(const Words& w) {
     wordsStale = false;
     return;
   }
+  if (around() == ui::Frame::Den) {
+    const bool same = !wordsStale && !w.say[0] && !drawn_.say[0] && !strcmp(w.head, drawn_.head) && !strcmp(w.line, drawn_.line) && w.hue == drawn_.hue && (w.percent < 0) == (drawn_.percent < 0);
+    if (w.say[0]) { if (wordsStale || strcmp(w.say, drawn_.say)) ui::frameTalk(g, w.say, player::ready()); }
+    else if (!same || w.percent != drawn_.percent) ui::frameNote(g, w.head, w.line, w.hue, w.percent, same, player::ready());
+    player::hole(0, 0, 0, 0, 0, 0); player::hole(1, 0, 0, 0, 0, 0);
+    drawn_ = w;
+    wordsStale = false;
+    return;
+  }
   static int cells[4];
   int now[4];
   for (int i = 0; i < 4; i++) now[i] = pet.need(Need(i));
@@ -266,7 +275,7 @@ static void startWaiting() {
     case QCross: { Beat& b = add(Act::Angry, 7000, 0, int(Fx::Puffs)); b.head = "I'm off duty!"; b.line = "Feed, wash and play with me"; b.hue = 0xFF6B5Eu; b.tune = sound::Tune::Hiss; break; }
     case QBack: { Beat& b = add(Act::Cheer, 4000, 0, int(Fx::Confetti)); b.head = "Back on guard!"; b.line = "Thank you for looking after me"; b.hue = 0x3DD68Cu; b.tune = sound::Tune::Win; break; }
     case QFriend: {
-      Beat& b = add(Act::Wave, 3500, cast::set(cast::Set::BurstGold), int(Fx::Hearts), int(Fx::SignFriends)); b.head = "A new friend!"; snprintf(lineText, sizeof(lineText), "%s says hello", kNames[size_t(w.a) < size_t(kNameCount) ? w.a : 0]); b.line = lineText; b.hue = 0xFF7BB0u; b.tune = sound::Tune::Happy;
+      Beat& b = add(Act::Wave, 3500, cast::set(cast::Set::BurstGold), int(Fx::Hearts), int(Fx::SignFriends)); b.head = "Someone new!"; snprintf(lineText, sizeof(lineText), "%s says hello", kNames[size_t(w.a) < size_t(kNameCount) ? w.a : 0]); b.line = lineText; b.hue = 0xFF7BB0u; b.tune = sound::Tune::Happy;
       break;
     }
   }
@@ -931,7 +940,7 @@ static void knobs(Panel& p) {
 static bool talking() { return scr == Scr::Talk && !breathing; }
 static bool caring() { return (scr >= Scr::Care && scr <= Scr::Names); }
 static bool away_() { return busy() && beat[beatAt].look.place; }  // in the bath or at the doctor's: the whole picture, and no buttons
-ui::Frame around() { return talking() ? ui::Frame::Talk : !caring() || !player::ready() || away_() ? ui::Frame::None : scr == Scr::Care || scr == Scr::Style ? ui::Frame::Around : ui::Frame::Pick; }
+ui::Frame around() { return talking() ? ui::Frame::Talk : scr == Scr::Friends && !busy() ? ui::Frame::Den : !caring() || !player::ready() || away_() ? ui::Frame::None : scr == Scr::Care || scr == Scr::Style ? ui::Frame::Around : ui::Frame::Pick; }
 void draw(bool full) {
   static Panel p;
   knobs(p);

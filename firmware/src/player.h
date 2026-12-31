@@ -21,6 +21,7 @@ static constexpr int kMHz[4] = {8, 16, 20, 25};
 State test();                        // looks for the card and measures it. Takes about two seconds
 State state();
 bool ready();                        // there is a card with everything on it
+bool hasGuest(int kind);             // whether the card has the play date pictures of that animal. Reads the card, which has to be in use
 bool hasFit(int fit);                // whether this outfit is on the card
 void place(int x, int y, int crop, int rows, bool small = false);  // the picture goes at x, y, starting with its row number crop. small: at two thirds
 void start();                        // draws everything again

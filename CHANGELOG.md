@@ -1,5 +1,21 @@
 # Changes
 
+## Build 28
+
+No new card files are needed.
+
+Added
+- A list of friends under Friends: who it has met, how often, how many games, and when last. Add friend is one tap during a play date.
+- When the memory card is nearly full it asks to clear its log. Yes deletes the card's lists of alerts and finds, never the diary. No asks again after a day, and guarding carries on either way.
+- Ready for the dog version: a dog on a play date hides in a box until its pictures (`guests.pak`) are on the card.
+
+Changed
+- Play dates have large buttons around the cats: Talk, Play, Add friend and Bye. Asking "Shall we play?" opens the games. Also when the board is held sideways.
+- The pop-up says "Another cat is nearby! Do you want a play date?"
+- Questions on the screen have larger words.
+- With its den closed a Sentry no longer sends its name or look, and it takes a new number and Bluetooth address every quarter of an hour, so nobody can follow it by them.
+- After a goodbye it no longer asks at once for another play date.
+
 ## Build 27
 
 The complete cat version. It needs new card files.
