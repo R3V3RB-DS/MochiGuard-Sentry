@@ -101,6 +101,8 @@ class WifiDetector {
   uint32_t deauthsSeen() const { return deauthTotal_; }
 
  private:
+  Mac cameraWas_;
+  uint32_t cameraAt_ = 0;
   void onDeauth(const MgmtFrame& f, uint32_t now);
   void onBeacon(const MgmtFrame& f, uint32_t now);
   void judge(ApRecord& a, const MgmtFrame& f, uint32_t now);

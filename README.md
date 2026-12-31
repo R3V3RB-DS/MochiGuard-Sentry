@@ -3,7 +3,7 @@
 The memory card version of [MochiGuard](https://github.com/R3V3RB-DS/MochiGuard): a cat that lives in an ESP32 CYD board, guards against WiFi and Bluetooth attacks,
 and needs looking after. Private while V1 is being tried out.
 
-**V1 (build 20)**
+**V1 (build 21)**
 
 - Every detector and alert of MochiGuard 17, always in sentry mode.
 - One cat per board: 24 cats, 73 outfits, 52 places, about 200 names. Kitten, young cat, grown cat, legendary cat.
@@ -23,6 +23,10 @@ Without the card the board guards just the same and shows a still picture.
 **Grown-ups' code:** `MIDNIGHT-SNACK`. Type it in the portal, on the Cat page. It opens the Always guard switch.
 
 The card also gets two logs: `mochiguard-log.csv` with the alerts, and `mochiguard-found.csv` with everything found. Both can be downloaded in the portal, under Log.
+
+**Driving mode.** It notices a ride in a car from how quickly networks come and go, and asks. Nobody has to tap: without an answer it starts by itself, the cat gets in the car, and it ends once networks stay around again. Tags in passing cars stay quiet, and Flock Safety cameras and Axon police gear are told at once. Every other alert carries on. It only finds what gives off a WiFi or Bluetooth signal, which many road cameras do not, so silence never means a road has no cameras.
+
+**New card files** can be put on the memory card through the portal, under Settings. The card stays in.
 
 ## Build
 

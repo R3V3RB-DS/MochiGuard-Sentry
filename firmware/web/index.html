@@ -338,7 +338,7 @@ async function catPage() {
     el('div', {class: 'card'}, needs, el('p', {class: 'dim'}, `WiFi scanning level ${c.wifi}, Bluetooth level ${c.bluetooth}. ${c.days} days together. Friends met: ${c.friends}.`)),
     !c.card && el('p', {class: 'dim'}, 'The animations are on the memory card, which is not in or not complete.'),
     el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('Cat', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'),
-    el('h2', {}, 'For grown-ups'), c.unlockAll && flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden),
+    el('h2', {}, 'For grown-ups'), c.unlockAll && flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden), flip('Notice when it is in a car, and start driving mode', 'car', c.car),
     grownUps(c, catPage),
     el('h2', {}, 'Field guide'), el('p', {class: 'dim'}, `${c.learned} of ${c.lessons} questions answered.`), el('h3', {}, 'Things around you'), g.items.filter(x => !x.attack).map(lessonCard), el('h3', {}, 'Attacks and tricks'), g.items.filter(x => x.attack).map(lessonCard));
   openTopic = -1;
@@ -395,7 +395,7 @@ async function settingsPage() {
     el('h2', {}, 'WiFi to protect'), net.box, el('div', {class: 'acts'}, btn('Save WiFi choice', () => post('wifi', {ssid: net.ssid(), pass: net.pass(), noJoin: net.noJoin()})), btn('Learn my network again', () => post('relearn'))),
     el('h2', {}, '%NAME% password'), ...field('Current password', old), ...field('New password', n1), el('div', {class: 'acts'}, btn('Change password', async () => { if ((await post('password', {old: old.value, new: n1.value})).ok) old.value = n1.value = ''; })),
     el('h2', {}, 'Screen'), el('p', {class: 'dim'}, `Set to: ${s.board}. Screen chip answers: ${s.chip || 'none'}.`), screenBox, el('div', {class: 'acts'}, btn('Turn the screen', () => post('turn'), 'main'), btn('Change board or colours', async () => { screenBox.replaceChildren(await displayForm()); }), s.resistive && btn('Line up the touch screen', () => post('calibrate'))),
-    ...updateBox(s.version),
+    ...updateBox(s.version), ...packBox(),
     el('h2', {}, 'Power and reset'), el('div', {class: 'acts'}, btn('Power off', () => { if (sure('off')) return post('off'); }), btn('Restart', () => post('reset', {what: 'restart'})), btn('Clear alerts', () => post('reset', {what: 'alerts'})), btn('Empty all lists', () => { if (sure('lists')) return post('reset', {what: 'lists'}); }), btn('Sign out', async () => { await post('logout'); start(); })),
     ...field('To erase everything, type your %NAME% password', fpw), el('div', {class: 'acts'}, btn('Erase everything', () => post('reset', {what: 'factory', password: fpw.value}), 'bad')));
 }
@@ -404,6 +404,24 @@ function grownUps(s, again) {
   const code = el('input', {autocapitalize: 'characters', autocomplete: 'off'});
   return el('details', {class: 'card'}, el('summary', {}, el('strong', {}, 'Grown-ups\' code')), el('p', {class: 'dim'}, 'Opens the switch that keeps the cat guarding, however badly it is looked after. The code is in %NAME%\'s README on GitHub.'),
     ...field('Code', code), el('div', {class: 'acts'}, btn('Open', async () => { if ((await post('grownups', {code: code.value})).ok) again(); })));
+}
+function packBox() {
+  const file = el('input', {type: 'file', accept: '.pak'}), bar = el('progress', {max: 100, value: 0, hidden: true}), note = el('p', {class: 'dim'}, 'New outfits, places and moves can come as an extra file for the memory card, such as sentry9.pak. The card stays in, and a broken upload never harms what is on it. A big file takes several minutes, so keep this page open.');
+  const send = async () => {
+    const f = file.files[0], n = f && /^sentry(\d*)[^\d]*\.pak$/i.exec(f.name.replace(/ ?\(\d+\)/, ''));
+    if (!n) return toast('Choose a card file first, such as sentry9.pak');
+    clearInterval(timer); bar.hidden = false;
+    let at = 0, wrong = 0, m = '', began = Date.now(), done = false;
+    while (!done && wrong < 6) {
+      let r = null;
+      try { r = await (await fetch('/api/pack', {method: 'POST', headers: {'X-Sentry': '1', 'X-At': at, 'X-Total': f.size, 'X-Number': n[1] || 1, 'Content-Type': 'application/octet-stream'}, body: f.slice(at, at + 131072)})).json(); } catch (e) {}
+      if (r && r.ok) { wrong = 0; done = r.done; at = r.have; bar.value = done ? 100 : at / f.size * 100;
+        const left = (Date.now() - began) / at * (f.size - at) / 60000; note.textContent = done ? 'It is on the card.' : `${Math.round(at / 1048576)} of ${Math.round(f.size / 1048576)} MB, ${left < 1 ? 'less than a minute' : 'about ' + Math.ceil(left) + ' minutes'} to go. Keep this page open.`; }
+      else { wrong++; m = r ? r.message : 'The connection dropped'; if (r && /belongs|not a card|no room|Sign/.test(m)) break; if (r) at = r.have; await new Promise(w => setTimeout(w, 1500)); }
+    }
+    bar.hidden = true; toast(done ? 'The card file is in' : m); if (!done) note.textContent = m + ' The files already on the card are fine.';
+  };
+  return [el('h2', {}, 'Memory card file'), note, ...field('Card file', file), bar, el('div', {class: 'acts'}, btn('Put on the card', send))];
 }
 function updateBox(version) {
   const file = el('input', {type: 'file', accept: '.bin'}), bar = el('progress', {max: 100, value: 0, hidden: true});

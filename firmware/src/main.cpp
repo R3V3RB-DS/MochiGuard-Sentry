@@ -1,5 +1,6 @@
 // MochiGuard: a WiFi and Bluetooth sentry for ESP32 CYD boards.
 #include "core/name.h"
+#include "core/motion.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <driver/rtc_io.h>
@@ -34,7 +35,9 @@ SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 App app;
 
 enum class View { Home, Alert, Portal, Hunt, Message, Menu };
-enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Game, Badges, Invite };
+enum class Ride : uint8_t { Off, Asked, On, No };  // No: in a car, but not wanted
+static Ride riding = Ride::Off;
+enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Game, Badges, Invite, Car, Driving };
 static Page page = Page::Main;
 static int pageStart = 0;
 static char inviteText[96];
@@ -319,10 +322,38 @@ static void huntSample(int8_t rssi) {
 
 // ---- sentry ----
 
+// A ride in a car: noticed from how fast networks come and go. The cat gets in, passing tags stay quiet, and road cameras and
+// police gear are told at once. Every other alert carries on as always.
+static Motion motion;
+static bool carAhead = false;
+static void ride(Ride r) {
+  const bool was = riding == Ride::On, is = r == Ride::On;
+  if (riding == Ride::Off && r != Ride::Off) motion.depart();
+  riding = r;
+  carAhead = false;
+  if (was == is) return;
+  app.ble.road(is);
+  app.alerts.road(is);
+  radio::roadside(is);
+  yoru::drive(is);
+  yoru::say(is ? "Buckle up! I'm watching the road." : "Back to normal. That was fun!");
+  Serial.printf("[ride] %s\n", is ? "on" : "off");
+}
+static void feelMotion(uint32_t now) {
+  static uint32_t last = 0, home = 0;
+  uint32_t ms = now - last;
+  last = now;
+  if (radio::roaming() && view != View::Hunt && ms < 1000) motion.tick(ms);
+  if (!radio::online()) home = now;
+  carAhead = riding == Ride::Off && app.settings.setupDone && !app.settings.v18.noCar && motion.fast();
+  if (riding != Ride::Off && riding != Ride::Asked && (motion.settled() || int32_t(now - home) > 60000 || app.settings.v18.noCar)) ride(Ride::Off);
+}
+
 static void readRadio(uint32_t now) {
   MgmtFrame f;
   for (int i = 0; i < 40 && radio::next(f); i++) {
     app.wifi.onFrame(f, now);
+    if (f.subtype == SubBeacon) motion.hear(f.bssid, f.rssi);
     bool forged = f.subtype == SubDeauth || f.subtype == SubDisassoc;
     if (forged && !f.sealed && !radio::online()) radio::linger();
     if (!forged) app.alerts.sighting(f.sa, Source::Wifi, f.rssi, f.rxChannel);
@@ -347,6 +378,7 @@ static void readRadio(uint32_t now) {
     if (view == View::Hunt && target.source != Source::Wifi && s.mac == target.mac) huntSample(s.rssi);
   }
   keepTrail(now);
+  feelMotion(now);
   if (view == View::Hunt && target.source == Source::Lan) {
     huntSample(radio::followed());
     // A quiet device is asked if it is there, so that it sends something to follow.
@@ -689,6 +721,7 @@ static const char* const kTools[] = {"Channel map", "Bluetooth mix", "Badges", "
 static const char* const kUpdate[] = {"Back"};
 static const char* const kGrownUps[] = {"Launch portal", "Back"}, * const kAlways[] = {"Always guard on", "Always guard off", "Back"};
 static const char* const kInvite[] = {"Yes, let's play", "Not now"};
+static const char* const kCar[] = {"Yes", "No"}, * const kDriving[] = {"I'm out of the car", "Menu", "Back"};
 static const char* const kLaunch[] = {"Launch portal", "Close"};
 static const char* const kPower[] = {"Yes, power off", "No, stay on guard"};
 
@@ -1064,6 +1097,8 @@ static void drawMenu(bool force) {
       return;
     }
     case Page::PowerOff: ui::menu(g, "Power off?", PRODUCT_NAME " cannot protect you while it is off.", kPower, 2); return;
+    case Page::Car: ui::menu(g, "Are you in a car?", "No need to tap. I'll start driving mode by myself.", kCar, 2); return;
+    case Page::Driving: ui::menu(g, "Driving mode", "Watching for road cameras and police gear that give off a signal.", kDriving, 3); return;
     case Page::Invite: ui::menu(g, "Play date?", inviteText, kInvite, 2); return;
     case Page::Launch: ui::menu(g, "Open the portal?", "Use it on your phone to change anything.", kLaunch, 2); return;
     case Page::ClearLog: ui::menu(g, "What to clear?", kClearText, kClear, 3); return;
@@ -1387,6 +1422,17 @@ static void onMenuTap(const Screen::Tap& t) {
       if (hit == 0) openYoru(yoru::Scr::Friends); else show(View::Home);
       break;
     }
+    case Page::Car: {
+      int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit >= 0) { ride(hit == 0 ? Ride::On : Ride::No); show(View::Home); }
+      break;
+    }
+    case Page::Driving: {
+      int hit = ui::menuHit(g, 3, t.x, t.y);
+      if (hit == 0) ride(Ride::No);
+      if (hit == 1) openMenu(lastMenu); else if (hit >= 0) show(View::Home);
+      break;
+    }
     case Page::Remove: {
       int hit = ui::menuHit(g, 2, t.x, t.y);
       if (hit == 0) app.forget(picked.mac);
@@ -1434,7 +1480,7 @@ static void onTap(const Screen::Tap& t) {
       if (t.button) { openMenu(Page::Launch); break; }
       if (yoru::tap(t.x, t.y)) break;
       // Wait a moment to see whether a second tap follows.
-      if (firstTapAt) { firstTapAt = 0; openMenu(tapTile < 0 && tapHero ? lastMenu : Page::Main); }
+      if (firstTapAt) { firstTapAt = 0; openMenu(riding == Ride::On ? Page::Driving : tapTile < 0 && tapHero ? lastMenu : Page::Main); }
       else { firstTapAt = millis() | 1; tapTile = ui::homeTile(app.screen.gfx(), !(app.settings.v4.noJoin || !app.settings.ssid[0]), t.x, t.y); tapHero = ui::homeHeroHit(app.screen.gfx(), t.x, t.y); }
       break;
     case View::Menu:
@@ -1529,7 +1575,7 @@ static void updateScreen(uint32_t now) {
   if (view == View::Menu && int32_t(now - menuUntil) >= 0) { if (page == Page::Invite) friends::invited(false); show(View::Home); }
   if (view != View::Menu) learningAlert = 0;
   // Alerts take over the screen, except while someone is hunting or setting up. Only red ones interrupt the menu.
-  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game || page == Page::Invite);
+  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game || page == Page::Invite || page == Page::Car);
   // A tracker that was just found shows at once, over the menus too, unless someone is in the middle of something.
   if (view == View::Menu && a && a->ev.threat == Threat::TrackerFound)
     urgent = page != Page::Hunting && page != Page::Group && page != Page::Detail && page != Page::Remove && page != Page::ClearLog && page != Page::Update && page != Page::PowerOff && page != Page::Sweep && page != Page::Game;
@@ -1548,6 +1594,12 @@ static void updateScreen(uint32_t now) {
       yoru::did(Mission::Sweep);
       page = Page::Results; pageStart = 0; backToMenu = true;
     } else if (view == View::Home && yoru::at() == yoru::Scr::Home) openMenu(Page::Results);
+  }
+  if (riding == Ride::Asked && (view != View::Menu || page != Page::Car)) ride(Ride::On);  // nobody has to tap anything while driving
+  if (view == View::Home && !a && carAhead && yoru::at() == yoru::Scr::Home && !yoru::busy()) {
+    ride(Ride::Asked);
+    openMenu(Page::Car);
+    menuUntil = now + 15000;
   }
   if (uint32_t seed; view == View::Home && friends::bugHunt(seed)) startGame(seed);
   if (view == View::Home && !a && yoru::at() == yoru::Scr::Home && !yoru::busy() && !quietNow()) if (const char* q = friends::invite()) {

@@ -8,6 +8,7 @@ const char* cameraMaker(const Mac& m);
 // True for names that cameras use for their own setup hotspot.
 bool cameraSsid(const char* ssid);
 // Flock Safety number plate cameras, by the maker's address or their own network names.
+constexpr uint32_t kFlockOui = 0xB41E52;
 bool flockWifi(const Mac& bssid, const char* ssid);
 // Hotspots of WiFi attack tools. Returns the tool's name, or nullptr. open: it has no password.
 const char* attackTool(const Mac& bssid, const char* ssid, bool open = false);

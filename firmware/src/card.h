@@ -17,6 +17,10 @@ const State& check();         // looks at the card again
 bool open(uint32_t& bytes, bool found = false);   // for downloading the log or the list of finds: open, read until 0, close
 int read(uint8_t* buf, int cap);
 void close();
+// One piece of a card file from the portal, see packin.h. nullptr, or what is wrong.
+const char* takeIn(int number, uint32_t at, uint32_t total);
+const char* tookIn(bool& done);
+void stopTaking();
 bool erase();                 // MochiGuard's log files only
 
 // One card file: which sectors of the card it is made of. A file copied to a fresh card is in one piece.

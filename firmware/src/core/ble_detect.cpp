@@ -75,6 +75,7 @@ static BleKind makerKind(uint16_t id) {
     case 0x034D: return BleKind::BodyCamera;
     case 0x08AA: return BleKind::Dji;
     case 0x067C: return BleKind::Tile;
+    case 0x09C8: return BleKind::FlockGear;  // Xuntong, in their batteries. Only believed with a fitting name, see parseAdv
     default: return BleKind::Other;
   }
 }
@@ -159,6 +160,7 @@ BleInfo parseAdv(const uint8_t* a, size_t len) {
       }
     }
   }
+  if (r.kind == BleKind::FlockGear && !flockBluetoothName(r.name) && strspn(r.name, "0123456789") < 8) r.kind = BleKind::Other;
   if (r.kind == BleKind::Other) {
     if (!strncmp(r.name, "Flipper ", 8)) r.kind = BleKind::Flipper;
     else if (skimmerName(r.name)) r.kind = BleKind::SkimmerModule;
@@ -395,7 +397,7 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
   }
   // A tracker is told at its first message, so that it can be hunted before it changes address. With its owner around it only
   // counts close by, because a street is full of those. Five a minute is plenty: made-up tags come in floods.
-  if (isTracker(r.kind) && !r.announced && (!ownerNear(r.kind) || !r.strength.far())) {
+  if (!road_ && isTracker(r.kind) && !r.announced && (!ownerNear(r.kind) || !r.strength.far())) {
     if (!tagsAt_ || int32_t(now - tagsAt_) > 60000) { tagsAt_ = now | 1; tags_ = 0; }
     if (tags_ < 5) {
       tags_++;
@@ -426,7 +428,7 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
     snprintf(d, sizeof(d), "%s", r.name[0] ? r.name : "No name given");
     r.reported = true;
     emit(Threat::Flipper, r, d);
-  } else if (isCamera(r.kind) && !maybeCamera(r.kind)) {
+  } else if (isCamera(r.kind) && (!maybeCamera(r.kind) || (road_ && r.kind == BleKind::BodyCamera))) {
     snprintf(d, sizeof(d), "%s%s%s", bleKindName(r.kind), r.name[0] ? ", " : "", r.name);
     r.reported = true;
     emit(Threat::Camera, r, d);

@@ -19,6 +19,7 @@
 #include "card.h"
 #include "core/camera_match.h"
 #include "core/firmware_file.h"
+#include "packin.h"
 #include "lan.h"
 #include "radio.h"
 #include "sound.h"
@@ -444,7 +445,7 @@ static void getCat() {
   j.stream();
   j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
    .str("says", feelings[std::min(8, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit()).num("theme", c.theme())
-   .yes("always", c.always()).yes("hidden", app.settings.v18.hidden).yes("unlockAll", app.settings.v7.unlockAll).yes("card", player::ready())
+   .yes("always", c.always()).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("unlockAll", app.settings.v7.unlockAll).yes("card", player::ready())
    .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
   for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
   j.close(']').list("names");
@@ -470,6 +471,7 @@ static void postCat() {
   else if (what == "theme" && ((v >= 0 && v < cast::kThemes) || v == Pet::kAuto)) { c.decorate(v); yoru::paint(); text = "Nice place!"; }
   else if (what == "always") { c.setAlways(v); text = v ? "It guards whatever happens" : "It stops guarding when it is badly neglected"; }
   else if (what == "hidden") { app.settings.v18.hidden = v; store::saveSettings(app.settings); text = v ? "Other Sentries can't see it" : "Other Sentries can see it"; }
+  else if (what == "car") { app.settings.v18.noCar = !v; store::saveSettings(app.settings); text = v ? "It asks when it notices a ride" : "It never switches to driving mode"; }
   else return reply(false, "Unknown choice");
   yoru::save();
   reply(true, text);
@@ -689,6 +691,35 @@ static void receiveUpdate() {
     if (!before && update::started()) ui::message(app.screen.gfx(), "Updating", "Keep me plugged in. This takes about a minute, then I restart.", 0xE8A33Du);
   }
 }
+// A card file, a piece at a time, so that the sentry keeps listening in between.
+static const char* packWrong = nullptr;
+static bool packOpen = false;
+static void receivePack() {
+  if (!server.hasRaw()) return;
+  HTTPRaw& raw = server.raw();
+  if (raw.status == RAW_START) {
+    packOpen = false;
+    packWrong = "Sign in again";
+    if (!viaHotspot() || server.header("X-Sentry") != "1" || !signedIn()) return;
+    lastUse = millis();
+    player::release();
+    packWrong = card::takeIn(server.header("X-Number").toInt(), uint32_t(strtoul(server.header("X-At").c_str(), nullptr, 10)), uint32_t(strtoul(server.header("X-Total").c_str(), nullptr, 10)));
+    packOpen = !packWrong;
+  } else if (!packOpen) return;
+  else if (raw.status == RAW_WRITE) packin::feed(raw.buf, raw.currentSize);
+  else if (raw.status == RAW_ABORTED) { card::stopTaking(); packOpen = false; }
+}
+static void postPack() {
+  bool done = false;
+  if (packOpen) packWrong = card::tookIn(done);
+  else if (!packWrong) packWrong = "No file arrived";
+  packOpen = false;
+  if (done) player::test();
+  Json j;
+  j.obj().yes("ok", !packWrong).yes("done", done).num("have", long(packin::have())).str("message", packWrong ? packWrong : done ? "The card file is in" : "").close('}');
+  packWrong = nullptr;
+  sendJson(j);
+}
 static void postUpdate() {
   if (!updateAllowed) return reply(false, "No file arrived");
   updateAllowed = false;
@@ -751,8 +782,8 @@ static void sendPage() {
 }
 
 static void route() {
-  static const char* wanted[] = {"Cookie", "X-Sentry", "X-Code"};
-  server.collectHeaders(wanted, 3);
+  static const char* wanted[] = {"Cookie", "X-Sentry", "X-Code", "X-At", "X-Total", "X-Number"};
+  server.collectHeaders(wanted, 6);
   server.on("/", HTTP_GET, sendPage);
   on("/api/status", HTTP_GET, Anyone, getStatus);
   on("/api/login", HTTP_POST, Anyone, postLogin);
@@ -796,6 +827,7 @@ static void route() {
     if (updateAllowed) return postUpdate();
     reply(false, "That is not the code on " PRODUCT_NAME "'s screen", 403);
   }, receiveUpdate);
+  server.on("/api/pack", HTTP_POST, []() { if (allowed(SignedIn)) postPack(); }, receivePack);
   on("/api/off", HTTP_POST, SignedIn, postOff);
   on("/api/health", HTTP_GET, SignedIn, getHealth);
   on("/api/reset", HTTP_POST, SignedIn, postReset);

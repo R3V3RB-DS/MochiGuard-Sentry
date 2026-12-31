@@ -81,6 +81,8 @@ class BleDetector {
  public:
   static constexpr int kMax = 96;
   explicit BleDetector(EventSink& sink) : sink_(sink) {}
+  // In a car: tags in passing cars are not worth a pop-up, but police gear is. A tracker that comes along is still told.
+  void road(bool on) { road_ = on; }
   void setSensitivity(Sensitivity s) { sens_ = s; }
   void setTrackerMinutes(uint8_t m) { trackerMs_ = uint32_t(m) * 60000u; }
   void onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t rssi, uint32_t now, bool privateAddress = false);
@@ -101,6 +103,7 @@ class BleDetector {
   void suspect(BleRecord& r, bool keyboard, uint32_t now);
   Mac from_, to_;
   bool moved_ = false;
+  bool road_ = false;
   uint32_t tagsAt_ = 0;
   int tags_ = 0;            // trackers announced in the minute since then
   void emit(Threat t, const BleRecord& r, const char* detail);

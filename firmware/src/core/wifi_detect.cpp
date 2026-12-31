@@ -70,6 +70,7 @@ bool parseMgmt(const uint8_t* p, size_t len, int8_t rssi, uint8_t channel, MgmtF
   const uint8_t* body = p + 24;
   size_t n = len - 24;
   switch (f.subtype) {
+    case SubProbeReq: return f.sa.oui() == kFlockOui;  // only these matter, and there are a lot of them
     case SubDeauth:
     case SubDisassoc:
       // With protected frames the reason is encrypted, so only read it in clear.
@@ -125,6 +126,9 @@ void WifiDetector::onFrame(const MgmtFrame& f, uint32_t now) {
     case SubDeauth: case SubDisassoc: onDeauth(f, now); break;
     case SubBeacon: case SubProbeResp: onBeacon(f, now); break;
     case SubAuth: case SubAssocReq: case SubReassocReq: onJoin(f, now); break;
+    case SubProbeReq:  // a camera that looks for its network
+      if (!cameraAt_ || now - cameraAt_ > 600000 || cameraWas_ != f.sa) { cameraAt_ = now | 1; cameraWas_ = f.sa; emit(Threat::Camera, f.sa, f, "Flock Safety camera, looking for its network"); }
+      break;
     default: break;
   }
 }

@@ -32,9 +32,13 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 ## Other
 
 - Memory is the tight spot: with WiFi and Bluetooth on, test 1 had 23 KB free and 4 KB at the lowest. `__wrap_esp_wifi_init` in `src/radio.cpp` holds WiFi to 14 buffers. Put big things on the heap for a moment, not in static memory.
-- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20.
+- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21.
 - A tap or `enter()` can be newer than the `now` of the round. Compare as `int32_t(now - then)`, never as a plain unsigned difference: that closed every cat screen at once in build 19. The simulator's clock runs during a round to catch it.
 - `TrackerFound` shows a tag at its first message, one alert for all, gone after 40 seconds. `successor()` keeps a hunt on a tag that changed address. `freshScan()` empties the lists, never the detectors.
+- `src/core/motion`: a strong network that is gone within 25 seconds was passed at speed, six in a minute is a car. Its clock only runs while all channels are walked through (`radio::roaming`). `ride()` in `main.cpp` does the rest. Nobody may ever have to tap something in a car.
+- Normal updates are one firmware file. New art is saved up for one big card update (sentry9.pak), and the person is told clearly when the card needs something.
+- `src/packin`: card files from the portal, in pieces of 128 KB with the main loop in between. Tested against the real FatFs with `test/fat/packin_test.cpp` (needs `ff.c` of ESP-IDF 5.5).
+- A new card file has its own `kArt`. `player::test` skips files whose number differs, and `player::load` looks for places and props only in the first file. Both need a change when sentry9.pak is made, so that the old eight stay valid. Only ever add to the ends of the lists in `art.h`.
 - Keep the board simple: cat, name, outfit and theme all in Style. The portal is for fine tuning.
 - Known fault in 17, fixed here: the stuck check in `bootguard::watch` could, very rarely, restart a healthy board.
 - Never tried on a real board: play dates, cat sounds, the new layers from the card, a week of neglect, and all that MochiGuard 17's notes list.

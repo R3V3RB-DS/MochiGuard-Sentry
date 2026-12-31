@@ -80,7 +80,7 @@ static uint8_t words[27]; static bool speaks = false;
 namespace bt { bool begin() { return true; } void end() {} void tick() {} void focus(bool) {} void trail(bool) {} bool next(Seen& o) { if (air.empty()) return false; o = air.front(); air.pop_front(); return true; }
   void shout(const uint8_t* w, bool) { speaks = w; if (w) memcpy(words, w, 27); } }
 static bool online_ = false;
-namespace radio { void begin(const char*, bool) {} void end() {} void join(const Settings&) {} void leave() {} bool online() { return online_; } bool everFailed() { return false; } uint8_t channel() { return 6; } Mac connectedBssid() { return Mac(); } void tick() {}
+namespace radio { bool roaming() { return !online_; } void roadside(bool) {} void begin(const char*, bool) {} void end() {} void join(const Settings&) {} void leave() {} bool online() { return online_; } bool everFailed() { return false; } uint8_t channel() { return 6; } Mac connectedBssid() { return Mac(); } void tick() {}
   bool next(MgmtFrame& o) { if (frames.empty()) return false; o = frames.front(); frames.pop_front(); return true; } uint32_t dropped() { return 0; } void openHotspot(const char*, const char*) {} void closeHotspot() {} bool hotspotOpen() { return false; } int hotspotClients() { return 0; }
   void scan() {} void scanChannel(uint8_t, const Mac&) {} bool scanning() { return false; } void follow(const Mac&) {} int8_t followed() { return 0; } void allowBackgroundScan(bool) {} void favourite(uint8_t) {} void linger() {} }
 namespace lan { void begin() {} void tick(bool) {} bool next(LanRecord&) { return false; } void setBlocked(const DeviceLists&) {} void setGateway(uint32_t, const Mac&) {} uint32_t blockedCount() { return 0; } uint32_t myIp() { return 0; } uint32_t gatewayIp() { return 0; } void sendBait() {} void startSweep() {} bool sweeping() { return false; } void ask(uint32_t) {} void askName(uint32_t) {} void checkCamera(LanHost&) {} }
@@ -111,6 +111,7 @@ static void adv(const Mac& m, std::vector<uint8_t> d, int rssi) { bt::Seen s; s.
 
 static int gadgets = 0; static bool tracker = false, wifis = false; static int tagNow = 500;
 static uint32_t slowest = 0;
+static double speed = -1, along = 0;  // metres a second past houses with a router each 15 metres, below 0 for none
 static void world() {
   static uint32_t next = 0, count = 0;
   uint32_t now = millis();
@@ -125,6 +126,17 @@ static void world() {
     std::vector<uint8_t> v = {30, 0xFF, 0xFF, 0xFF}; uint8_t b[27]; p->d.say(b); v.insert(v.end(), b, b + 27);
     adv(p->mac, v, p->rssi);
     for (auto& q : peers) if (q != p) q->d.hear(b, 27, -50, now);
+  }
+  static uint32_t hopAt = 0; static int ch = 0;
+  if (speed >= 0 && int32_t(now - hopAt) >= 0) {
+    hopAt = now + 350; ch = ch % 13 + 1; along += speed * 0.35;
+    for (int k = int(along / 15) - 8; k <= int(along / 15) + 8; k++) {
+      if (k * 5 % 13 + 1 != ch) continue;
+      double x = k * 15 - along, m = std::sqrt(x * x + 144 + (k & 3) * 200);
+      int r = int(-37 - 30 * std::log10(m)) - int(esp_random() % 6);
+      if (r < -92) continue;
+      MgmtFrame f; f.subtype = 8; f.sa = f.bssid = made(4, k * 16); f.bssid.b[1] = uint8_t(k * 7); f.rssi = int8_t(r); f.rxChannel = f.apChannel = uint8_t(ch); snprintf(f.ssid, sizeof(f.ssid), "House %d", k); frames.push_back(f);
+    }
   }
   if (int32_t(now - next) < 0) return;
   next = now + 1000; count++;
@@ -172,6 +184,9 @@ int main(int argc, char** argv) {
     else if (c == "gap") i >> gadgets;
     else if (c == "tracker") tracker = !tracker;
     else if (c == "retag") tagNow++;
+    else if (c == "speed") { i >> speed; }
+    else if (c == "axon") adv(made(0, 900), {5, 0xFF, 0x4D, 0x03, 1, 2}, -60);
+    else if (c == "flock") { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = Mac((const uint8_t*)"\xB4\x1E\x52\x01\x02\x03"); f.rssi = -60; f.rxChannel = 6; strcpy(f.ssid, "Flock-A1B2C3"); frames.push_back(f); }
     else if (c == "wifi") wifis = !wifis;
     else if (c == "deauth") { i >> a; for (int k = 0; k < a; k++) { MgmtFrame f; f.subtype = 12; f.sa = f.bssid = made(1, 0); f.da = made(2, 1); f.reason = 7; f.rssi = -50; f.rxChannel = 6; f.seq = uint16_t(k * 3); frames.push_back(f); if (k % 5 == 4) run(100); } }
     else if (c == "flood") { i >> a; for (int k = 0; k < a; k++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(k), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (k % 5 == 4) run(50); } }

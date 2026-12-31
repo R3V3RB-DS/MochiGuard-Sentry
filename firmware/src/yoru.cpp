@@ -55,6 +55,9 @@ static int themeFor(int t) {
   int day, month = localMonth(clockNow(), app.settings.v4.tzMinutes, day);
   return seasonTheme(month, day, hour());
 }
+static bool driving = false;
+static int carTheme() { for (int i = 0; i < cast::kThemes; i++) if (!strcmp(cast::kTheme[i].name, "Road trip")) return i; return 0; }
+static int placeNow() { return driving ? carTheme() : themeFor(pet.theme()); }
 static int fitFor(int f) {
   if (f >= cast::kFits) { int hat = cast::kTheme[themeNow].hat; f = hat >= 0 ? hat : 1; }
   return f > 1 && !player::hasFit(f) ? 1 : f;
@@ -439,7 +442,8 @@ void enter(Scr s) {
 }
 Scr at() { return scr; }
 
-void paint() { themeNow = themeFor(scr == Scr::Themes ? (choice ? choice - 1 : Pet::kAuto) : pet.theme()); ui::paint(cast::kTheme[themeNow].colour); }
+void drive(bool on) { driving = on; }
+void paint() { themeNow = scr == Scr::Themes ? themeFor(choice ? choice - 1 : Pet::kAuto) : placeNow(); ui::paint(cast::kTheme[themeNow].colour); }
 
 struct Panel { const char* head; Icon icon; ui::Knob k[7]; int n; };
 static void knobs(Panel& p) {
@@ -728,7 +732,7 @@ void tick(uint32_t now) {
   if (guards != pet.guarding()) { guards = !guards; later(guards ? QBack : QCross, 0); }
   if (warns != pet.warned()) { warns = !warns; if (warns) later(QWarn, 0); }
   static int theme = -1;
-  int want = themeFor(pet.theme());
+  int want = placeNow();
   if (theme != want && scr != Scr::Themes) { theme = want; paint(); knobsStale = true; }
 }
 

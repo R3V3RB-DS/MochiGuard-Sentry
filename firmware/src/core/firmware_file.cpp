@@ -3,7 +3,7 @@
 namespace mc {
 
 // Still the old name, because version 12 and older only accept a file that carries it.
-const char kFirmwareStamp[] = "MoonCake-firmware:20;";
+const char kFirmwareStamp[] = "MoonCake-firmware:21;";
 static constexpr size_t kPrefix = 18;  // up to and including the colon
 
 int firmwareVersion() {

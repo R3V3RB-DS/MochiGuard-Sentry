@@ -20,8 +20,10 @@
 
 #include "app.h"
 #include "around.h"
+#include "core/art.h"
 #include "bootguard.h"
 #include "core/clock.h"
+#include "packin.h"
 
 namespace card {
 
@@ -249,6 +251,15 @@ void close() {
   if (reading >= 0) { ::close(reading); reading = -1; }
   unmount();
 }
+
+const char* takeIn(int number, uint32_t at, uint32_t total) {
+  if (!mount()) return "I can't read a memory card right now.";
+  const char* wrong = packin::start(char('0' + drive), number, at, total, mc::cast::kArt);
+  if (wrong) unmount();
+  return wrong;
+}
+const char* tookIn(bool& done) { const char* wrong = packin::finish(done); unmount(); return wrong; }
+void stopTaking() { packin::stop(); unmount(); }
 
 bool erase() {
   if (!mount()) return false;

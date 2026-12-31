@@ -21,6 +21,7 @@ void away();                     // something else is on the screen now
 bool tap(int x, int y);
 void stroke();
 void say(const char* text, uint32_t ms = 6000);
+void drive(bool on);             // it sits in the car, whatever place was chosen
 void paint();                    // gives every screen the colours of the theme
 
 // Things that happened.

@@ -37,8 +37,8 @@ static bool allOf(const char* s, size_t n, bool hex) {
 // Names and address block from public research into these cameras. Many also use
 // WiFi parts shared with other products, which would give false alarms.
 bool flockWifi(const Mac& m, const char* s) {
-  return m.oui() == 0xB41E52 || (startsWithNoCase(s, "FLOCK-") && allOf(s + 6, 6, true)) ||
-         !strcmp(s, "test_flck") || !strcmp(s, "Flock Camera net.") || !strcmp(s, "FS Ext Battery");
+  return m.oui() == kFlockOui || (startsWithNoCase(s, "FLOCK-") && allOf(s + 6, 6, true)) ||
+         !strcmp(s, "Flock") || !strcmp(s, "test_flck") || !strcmp(s, "Flock Camera net.") || !strcmp(s, "FS Ext Battery");
 }
 bool hobbyChip(const Mac& m) {
   Mac real = m;
