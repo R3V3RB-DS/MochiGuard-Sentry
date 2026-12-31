@@ -1,5 +1,12 @@
 # Changes
 
+## Build 26
+
+Added
+- Angry, as a fifth feeling under Talk, Feel. The feelings have large buttons all around the cat now.
+- Each feeling has its own reaction and takes turns with its lines: three ways to share it and four pieces of advice.
+- A next step lights up afterwards: Calm for angry or worried, Joke for so-so.
+
 ## Build 25
 
 Added

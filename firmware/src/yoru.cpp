@@ -105,7 +105,7 @@ static void frameWords(const Words& w) {
   static int cells[4];
   int now[4];
   for (int i = 0; i < 4; i++) now[i] = pet.need(Need(i));
-  if (around() == ui::Frame::Around) { if (wordsStale || memcmp(now, cells, sizeof(now))) { memcpy(cells, now, sizeof(now)); ui::frameNeeds(g, cells, pet.stage() >= Pet::kStages - 1 ? -1 : pet.growth()); } }
+  if (around() == ui::Frame::Around) { if (scr != Scr::Talk && (wordsStale || memcmp(now, cells, sizeof(now)))) { memcpy(cells, now, sizeof(now)); ui::frameNeeds(g, cells, pet.stage() >= Pet::kStages - 1 ? -1 : pet.growth()); } }
   else if (w.top == Top::Caption && (wordsStale || strcmp(w.head, drawn_.head) || strcmp(w.line, drawn_.line) || w.hue != drawn_.hue)) ui::frameCaption(g, w.head, w.line, w.hue);
   player::hole(0, 0, 0, 0, 0, 0);
   ui::Box t;
@@ -648,22 +648,45 @@ static const char* const kTip[] = {
   "Don't share your school or address online.", "Someone online asks for a secret? Tell a grown-up.", "Lock your screen when you walk away.", "Three random words make a great password.", "Cover the camera when you don't use it.",
   "Free game money? It's nearly always a trick.", "Never meet an online friend on your own.", "A pop-up says you have a virus? Close it.", "Ask before you post a photo of a friend.", "If a chat feels wrong, stop and tell someone.",
   "Mistakes happen. Telling someone soon always helps.", "Different password for every game. Ask for help to store them."};
+// Each feeling has its own reaction, and takes turns with its lines. First how the cat shares it, then something that helps.
+struct Mood { Act act, then; int fx, thenFx; sound::Tune tune; int next; const char* share[3]; const char* help[4]; const char* end; };
+static const Mood kMoods[] = {
+  {Act::Cheer, Act::Dance, int(Fx::Stars), int(Fx::Notes), sound::Tune::Happy, -1,
+   {"Yay, %s! That makes my tail wiggle.", "Good? Then I'm good too, %s!", "Best news today, %s!"},
+   {"What made it good? Do a bit more of that.", "Tell someone about it. Good things grow when shared.", "Remember this one for a rainy day.", "Got some to spare? Do something kind for someone."}, nullptr},
+  {Act::Look, Act::Wave, int(Fx::Qmarks), -1, sound::Tune::Meow, 2,
+   {"So-so days happen, %s. I like you anyway.", "Not great, not awful. I get those too, %s.", "Thanks for being honest, %s."},
+   {"A drink of water and a big stretch can help.", "Pick one small job and finish it. That feels nice.", "Some fresh air might wake you up a bit.", "Put on a song you love."}, "Or shall I tell you a joke?"},
+  {Act::Sad, Act::Happy, -1, int(Fx::Hearts), sound::Tune::Purr, -1,
+   {"I'm sorry you're sad, %s. I'm right here.", "Oh, %s. Come and sit with me.", "It's okay to be sad, %s. It's okay to cry too."},
+   {"Feelings are like weather. This one will move on.", "Try drawing it, or writing it down.", "Do one cosy thing: a blanket, a book, a warm drink.", "You don't have to cheer up right away."}, "A hug or a chat with someone you trust helps too."},
+  {Act::Angry, Act::Idle, int(Fx::Puffs), -1, sound::Tune::Hiss, 1,
+   {"Grr! I puff up when I'm angry too, %s.", "Hmph! Let it out, %s. I can take it.", "Being angry is allowed, %s."},
+   {"Count to ten slowly before you say anything.", "Squeeze a pillow hard, then let go.", "Walk away for a bit. You can talk about it later.", "When you're calm, say: I felt angry because..."}, "Still cross? Breathe with me. If it stays, talk to someone you trust."},
+  {Act::Look, Act::Happy, int(Fx::Sweat), int(Fx::Hearts), sound::Tune::Purr, 1,
+   {"Thank you for telling me, %s.", "Worries feel bigger alone, %s. Now we're two.", "I get wobbly paws sometimes too, %s."},
+   {"Name five things you can see. It slows your thoughts.", "Is there one small thing you can do about it now?", "Write the worry down, so your head can let go.", "Put your feet flat on the floor and drop your shoulders."}, "Tell someone you trust as well. You don't have to fix it alone."}};
+static int talkNext = -1;        // the button that would help now
 static void talkKnob(int hit) {
   static uint32_t jokeAt = rnd(100), tipAt = rnd(100);
-  const bool last = hit == (talkOf == 2 ? 0 : 4);
+  const bool last = hit == (talkOf == 2 ? 0 : talkOf == 1 ? 5 : 4);
   if (last && !talkOf) { enter(Scr::Home); return; }
   knobsStale = true;
+  talkNext = -1;
   if (last) { talkOf = 0; return; }
   if (pet.asleep()) sleepNow(false);
   clearShow();
   if (talkOf == 1) {
     talkOf = 0;
-    static char t[72];
-    Beat& a = add(hit == 0 ? Act::Cheer : hit == 1 ? Act::Wave : Act::Happy, 4200, 0, hit == 0 ? int(Fx::Stars) : hit == 1 ? -1 : int(Fx::Hearts));
-    snprintf(t, sizeof(t), hit == 0 ? "Yay, %s! That makes my tail wiggle." : hit == 1 ? "So-so days happen, %s. I like you anyway." : hit == 2 ? "I'm sorry you're sad, %s. I'm right here." : "Thank you for telling me, %s.", you());
-    a.say = t; a.tune = hit ? sound::Tune::Purr : sound::Tune::Happy;
-    if (hit) { Beat& b = add(Act::Idle, 5000); b.say = hit == 1 ? "Shall we play something together?" : hit == 2 ? "A hug or a chat with someone you trust helps too." : "Tell someone you trust as well. You don't have to fix it alone."; }
-    if (hit == 3) { Beat& c = add(Act::Wave, 4200); c.say = "Want to breathe with me? Press Calm."; }
+    static char t[84];
+    static uint8_t turn[5] = {uint8_t(rnd(12)), uint8_t(rnd(12)), uint8_t(rnd(12)), uint8_t(rnd(12)), uint8_t(rnd(12))};
+    const Mood& m = kMoods[hit];
+    const int i = turn[hit]++ % 12;
+    snprintf(t, sizeof(t), m.share[i % 3], you());
+    Beat& a = add(m.act, 4200, 0, m.fx); a.say = t; a.tune = m.tune;
+    Beat& b = add(m.then, 5500, 0, m.thenFx); b.say = m.help[i % 4];
+    if (m.end) { Beat& c = add(Act::Wave, 5500); c.say = m.end; }
+    talkNext = m.next;
     play();
     return;
   }
@@ -676,7 +699,7 @@ static void talkKnob(int hit) {
   play();
 }
 static void talk(uint32_t now, Look& l, Words& w) {
-  if (talkOf == 1) { l.act = Act::Look; snprintf(w.say, sizeof(w.say), "How do you feel, %s? You can tell me.", you()); return; }
+  if (talkOf == 1) { l.act = Act::Look; snprintf(w.say, sizeof(w.say), "How do you feel, %s?", you()); return; }
   if (talkOf != 2) { l.act = Act::Idle; snprintf(w.say, sizeof(w.say), "I'm all ears, %s.", you()); return; }
   // In for four seconds, hold for two, out for six, five times: a minute.
   const uint32_t gone = now - breathFrom, in = gone % 12000, turn = gone / 12000;
@@ -720,7 +743,7 @@ void enter(Scr s) {
   if (s == Scr::Names) choice = pet.nameIndex();
   if (s == Scr::Food && pet.tasted(pet.favourite())) choice = pet.favourite();
   if (s == Scr::Care && before == Scr::Home) present();
-  if (s == Scr::Talk) talkOf = 0;
+  if (s == Scr::Talk) talkOf = 0, talkNext = -1;
   if (s == Scr::Friends) friends::enter();
   if (s >= Scr::Duel && s <= Scr::Boxes) startGame();
   if (before == Scr::Themes) paint();
@@ -762,23 +785,24 @@ static void knobs(Panel& p) {
     case Scr::Talk:
       p.head = "Talk"; p.icon = Icon::Message;
       if (talkOf == 2) { put(Icon::Close, "Stop"); break; }
-      if (talkOf == 1) { put(Icon::Smile, "Good"); put(Icon::Paw, "So-so"); put(Icon::Heart, "Sad"); put(Icon::Warning, "Worried"); put(Icon::Back, "Back"); break; }
-      put(Icon::Heart, "Feel"); put(Icon::Moon, "Calm"); put(Icon::Smile, "Joke"); put(Icon::Shield, "Tip"); put(Icon::Back, "Back");
+      if (talkOf == 1) { put(Icon::Smile, "Good"); put(Icon::Paw, "So-so"); put(Icon::Heart, "Sad"); put(Icon::Loud, "Angry"); put(Icon::Warning, "Worried"); put(Icon::Back, "Back"); break; }
+      put(Icon::Heart, "Feel"); put(Icon::Moon, "Calm", talkNext == 1); put(Icon::Smile, "Joke", talkNext == 2); put(Icon::Shield, "Tip"); put(Icon::Back, "Back");
       break;
     case Scr::Friends: p.head = "Friends"; p.icon = Icon::Friends; p.n = friends::knobs(p.k); break;
     default: break;
   }
 }
 
-static bool caring() { return scr >= Scr::Care && scr <= Scr::Names && scr != Scr::Home; }
+static bool feeling() { return scr == Scr::Talk && talkOf == 1; }  // large buttons all around, as on Care
+static bool caring() { return (scr >= Scr::Care && scr <= Scr::Names) || feeling(); }
 static bool away_() { return busy() && beat[beatAt].look.place; }  // in the bath or at the doctor's: the whole picture, and no buttons
-ui::Frame around() { return !caring() || !player::ready() || away_() ? ui::Frame::None : scr == Scr::Care || scr == Scr::Style ? ui::Frame::Around : ui::Frame::Pick; }
+ui::Frame around() { return !caring() || !player::ready() || away_() ? ui::Frame::None : scr == Scr::Care || scr == Scr::Style || feeling() ? ui::Frame::Around : ui::Frame::Pick; }
 void draw(bool full) {
   static Panel p;
   knobs(p);
   if (scr == Scr::Home) return;
   if (caring() && away_()) p.n = 0;
-  ui::knobs(app.screen.gfx(), around() == ui::Frame::Around ? pet.name() : p.head, p.icon, p.k, p.n, full);
+  ui::knobs(app.screen.gfx(), around() == ui::Frame::Around && !feeling() ? pet.name() : p.head, p.icon, p.k, p.n, full);
   if (around() != ui::Frame::None) wordsStale = true;
 }
 
