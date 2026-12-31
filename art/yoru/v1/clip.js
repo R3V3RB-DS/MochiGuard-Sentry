@@ -2,7 +2,8 @@
 const {Resvg}=require('/tmp/npmt/node_modules/@resvg/resvg-js');const {spawnSync}=require('child_process');const fs=require('fs');
 const {wear,COATS,g}=require('./rig.js');const {draw,put}=require('./rig2.js');
 const FD=fs.readdirSync(__dirname+'/fonts').map(f=>__dirname+'/fonts/'+f);
-const raw=(svg)=>{const im=new Resvg(svg,{font:{loadSystemFonts:false,fontFiles:FD,defaultFontFamily:'Fredoka'}}).render();return im.pixels};
+const none=/<(?:circle|ellipse)[^>]* (?:r|rx|ry)="-?(?:0(?:\.0*)?|[\d.]+e-\d+)"[^>]*?\/>/g;
+const raw=(svg)=>{svg=svg.replace(none,"");const im=new Resvg(svg,{font:{loadSystemFonts:false,fontFiles:FD,defaultFontFamily:'Fredoka'}}).render();return im.pixels};
 function pack(frames,W,H,K,rate,bg){const h=Buffer.alloc(24);[W,H,K,frames.length,rate,bg].forEach((v,i)=>h.writeInt32LE(v,i*4));
  const r=spawnSync('/tmp/encode',[],{input:Buffer.concat([h,...frames]),maxBuffer:1<<30,env:Object.assign({},process.env,{OMP_NUM_THREADS:'1'})});if(r.status!==0)throw new Error('encode '+r.stderr);return {out:r.stdout,log:String(r.stderr)}}
 const TOP=[84,48,0];

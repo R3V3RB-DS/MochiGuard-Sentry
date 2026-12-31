@@ -1,7 +1,10 @@
-// Keeps a longer log on a microSD card, if there is one. The card is only in use for a moment
-// at a time, so it can be pulled out whenever MochiGuard is not writing.
+// The microSD card: a longer log, and the files with Yoru's animations. For the animations it is read sector by sector, because
+// the file system would keep 8 KB of memory for every file. It only comes in for a moment, to find out where the files are and
+// to write the log.
 #pragma once
 #include <cstdint>
+
+#include "core/stage.h"
 
 namespace card {
 void begin(bool fitted);      // false on boards wired differently
@@ -15,4 +18,17 @@ bool open(uint32_t& bytes);   // for downloading: open, read until 0, close
 int read(uint8_t* buf, int cap);
 void close();
 bool erase();                 // MochiGuard's log files only
+
+// One card file: which sectors of the card it is made of. A file copied to a fresh card is in one piece.
+struct File : mc::Pack::Source {
+  static constexpr int kPieces = 6;
+  uint32_t sectors = 0;
+  struct { uint32_t from, at; } piece[kPieces];
+  int pieces = 0;
+  bool read(uint32_t sector, void* to, int count) override;
+};
+static constexpr int kFiles = 14;                 // sentry.pak, sentry2.pak and so on
+enum class Found : uint8_t { No, Yes, Pieces };   // Pieces: too scattered over the card
+Found find(int number, File& f);                  // the card has to be held
+extern uint32_t bytesRead, microsRead;
 }

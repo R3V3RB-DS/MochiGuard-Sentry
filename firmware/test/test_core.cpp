@@ -5,7 +5,8 @@
 #include <vector>
 
 #include <vector>
-#include "../src/core/pak.h"
+#include "../src/core/stage.h"
+#include "../src/core/pet.h"
 #include "../src/core/clock.h"
 #include "../src/core/crowd.h"
 #include "../src/core/team.h"
@@ -1171,54 +1172,123 @@ static void test_attackers() {
 }
 
 // ---- the animations on the card ----
-struct FakeCard : Pak::Source {
+struct FakeCard : Pack::Source {
   std::vector<uint8_t> d;
-  bool read(uint32_t at, void* to, uint32_t len) override {
-    if (at % 512 || len % 512 || at + len > d.size()) return false;
-    memcpy(to, d.data() + at, len);
+  bool read(uint32_t sector, void* to, int n) override {
+    if ((size_t(sector) + size_t(n)) * 512 > d.size()) return false;
+    memcpy(to, d.data() + sector * 512, size_t(n) * 512);
     return true;
   }
+  void put(size_t at, std::vector<int> v) { for (int b : v) d[at++] = uint8_t(b); }
 };
-struct FakeCanvas : Pak::Canvas {
-  uint16_t px[4][8] = {};
-  int x = 0, y = 0, w = 0, h = 0, row = 0;
-  void box(int a, int b, int c, int e) override { x = a; y = b; w = c; h = e; row = 0; }
-  void pixels(const uint16_t* p, int n) override { CHECK(n == w && row < h); for (int i = 0; i < n; i++) px[y + row][x + i] = p[i]; row++; }
+struct FakeCanvas : Stage::Canvas {
+  uint16_t px[252][240] = {};
+  void line(int x, int y, int n, const uint16_t* p) override { CHECK(x >= 0 && y >= 0 && n > 0 && x + n <= 240 && y < 252); for (int i = 0; i < n; i++) px[y][x + i] = p[i]; }
 };
-static void testPak() {
-  FakeCard card;
-  card.d.assign(512 * 6, 0);
-  auto put = [&](size_t at, std::vector<int> v) { for (int b : v) card.d[at++] = uint8_t(b); };
-  memcpy(card.d.data(), "SNTRYPAK", 8);
-  put(8, {1, 0, 1, 0, 8, 0, 4, 0, 0, 12, 0, 0});
-  memcpy(card.d.data() + 64, "Nap", 3);
-  put(64 + 28, {2, 0, 15, 0, 0, 2, 0, 0, 0, 4, 0, 0});          // colours at 512, index at 1024
-  put(512 + 2, {1, 0, 2, 0});                                   // colours 1 and 2
-  put(1024, {0, 6, 0, 0, 6, 0, 0, 0, 0, 8, 0, 0, 7, 0, 0, 0, 0, 10, 0, 0, 6, 0, 0, 0});
-  put(1536, {0, 0, 7, 3, 32 + 125, 1});                         // all of it colour 1
-  put(2048, {2, 1, 1, 0, 1, 2, 0});                             // two pixels: colours 2 and 0
-  put(2560, {2, 1, 1, 0, 1, 1});                                // cut short
-  Pak p;
-  CHECK(p.open(card) && p.clips() == 1 && !p.select(1) && p.select(0) && !strcmp(p.name(), "Nap") && p.rate() == 15);
-  FakeCanvas c;
-  CHECK(p.next() && p.draw(c) == Pak::Step::Done && c.px[0][0] == c.px[3][7] && c.px[0][0]);
-  uint16_t one = c.px[0][0];
-  CHECK(p.next() && p.draw(c) == Pak::Step::Done && c.px[1][2] != one && c.px[1][3] == 0 && c.px[1][4] == one);
-  CHECK(p.next() && p.draw(c) == Pak::Step::Failed);            // a damaged card must never crash the sentry
-  CHECK(p.next());                                              // back at the second picture
-  p.crop(2, 2);
-  CHECK(p.select(0) && p.next());
-  c = FakeCanvas();
-  CHECK(p.draw(c) == Pak::Step::Done && c.px[1][0] == one && c.px[2][0] == 0);
-  put(1536, {7});
-  CHECK(p.select(0) && p.next() && p.draw(c) == Pak::Step::Failed);  // a box that sticks out
+static void testStage() {
+  static FakeCard card;
+  card.d.assign(512 * 8, 0);
+  memcpy(card.d.data(), "SNTRYPK2", 8);
+  card.put(8, {1, 0, 0, 0});
+  card.d[24] = 8;                                                   // sectors
+  card.put(512, {7, 0, 0, 1, 2, 0, 0, 0});                          // clip 0x01000007 at sector 2
+  card.put(1024, {10, 20, 4, 2, 1, 15, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0});
+  size_t at = 1024 + 16 + 484, start = at - 1024;
+  card.put(1024 + 12, {int(start & 255), int(start >> 8), 0, 0});
+  card.put(1024 + 16, {0x12, 0x34, 0x56, 0x78});
+  card.put(at, {9, 0, 0, 1, 0, 0, 0});
+  Pack p;
+  uint8_t buf[1024];
+  CHECK(p.open(card) && p.find(0x01000007) == 2 && !p.find(0x01000008) && !p.fit(3));
+  Layer l(buf, 2);
+  // Whatever is on a damaged card, it must never crash the sentry.
+  srand(5);
+  static FakeCanvas c;
+  for (int round = 0; round < 3000; round++) {
+    for (size_t i = at; i < at + 200; i++) card.d[i] = uint8_t(rand());
+    if (round & 1) for (int i = 0; i < 12; i++) card.d[size_t(1024 + rand() % 16)] = uint8_t(rand());
+    else card.put(1024, {10, 20, 4, 2, 1, 15, 1, 0, 2, 0, 0, 0, int(start & 255), int(start >> 8), 0, 0});
+    if (!l.open(card, 2, rand() % 3, Tint())) continue;
+    l.put(rand() % 300 - 150, rand() % 300 - 150, rand() & 1);
+    Stage s;
+    s.layer[0] = &l;
+    for (int pic = 0; pic < 3 && l.active(); pic++) {
+      s.begin();
+      Stage::Step r;
+      int n = 0;
+      while ((r = s.step(c)) == Stage::Step::More) CHECK(++n < 2000);
+      if (r == Stage::Step::Failed || !l.next(1)) break;
+    }
+  }
   CHECK(crc32(0, reinterpret_cast<const uint8_t*>("123456789"), 9) == 0xCBF43926u);
+  Tint night{20, 22, 30, 0, 0};
+  CHECK(Tint().on(0xFFFF) == 0xFFFF && night.on(0xFFFF) != 0xFFFF && night.on(0) == 0);
   card.d[0] = 'X';
   CHECK(!p.open(card));
 }
 
+static void testPet() {
+  Pet p;
+  CHECK(p.fresh());
+  p.hatch(4);
+  CHECK(!p.fresh() && !strcmp(p.name(), "Yoru") && p.stage() == 0 && p.guarding() && !p.warned() && p.favourite() == 4);
+  while (p.need(Need::Food) < 10 && p.feed(1) == Care::Done) {}
+  CHECK(p.feed(1) == Care::Enough && p.tasted(1) && !p.tasted(2));
+  p.wash(); while (p.percent(Need::Happy) < 99) p.play(0);
+  // A day alone leaves it hungry for a meal, not poorly.
+  Pet day = p; day.pass(1440);
+  CHECK(!day.ill() && day.guarding() && day.percent(Need::Food) > 35 && day.percent(Need::Food) < 60);
+  // The clock jumping by days gives the same as living through them.
+  Pet slow = p; for (int i = 0; i < 1440; i++) slow.pass(1);
+  CHECK(abs(slow.percent(Need::Food) - day.percent(Need::Food)) <= 1 && abs(slow.percent(Need::Clean) - day.percent(Need::Clean)) <= 1);
+  Pet week = p; week.pass(1440 * 7);
+  CHECK(week.guarding());
+  Pet gone = p;
+  int days = 0;
+  while (gone.guarding() && days < 100) { gone.pass(1440); days++; }
+  CHECK(days >= 9 && days <= 21 && gone.ill() && gone.feeling() == Feeling::Cross && !gone.canTrain());
+  printf("  stops guarding after %d days alone\n", days);
+  // Care brings it back.
+  Pet back = gone;
+  back.medicine();
+  int steps = 0;
+  while (!back.guarding() && steps++ < 20) { back.feed(2); back.wash(); back.play(1); }
+  CHECK(back.guarding() && steps < 8 && !back.ill() && back.canTrain() == (back.percent(Need::Energy) >= 12));
+  gone.setAlways(true);
+  CHECK(gone.guarding());
+  // Sleep fills it up again, and it wakes by itself.
+  Pet tired = p; while (tired.canTrain()) tired.train(true);
+  CHECK(tired.level(true) > 1 && tired.level(false) == 1);
+  tired.sleep(true); CHECK(tired.asleep() && tired.feed(1) == Care::Asleep);
+  tired.pass(120); CHECK(!tired.asleep() && tired.percent(Need::Energy) > 90);
+  CHECK(p.scanMs(false) == 20000);
+  Pet best = p; for (int i = 0; i < 200; i++) best.train(false);
+  CHECK(best.level(false) == Pet::kLevels && best.scanMs(false) == 2000 && best.levelPercent(false) == 100);
+  // Growing up.
+  Pet g = p; CHECK(!g.grew()); g.gain(60); CHECK(g.stage() >= 1 && g.grew() && !g.grew()); g.gain(2000); CHECK(g.stage() == 3 && g.nextAt() == 0 && g.growth() == 100);
+  // Missions: three different ones, each rewarded once.
+  Pet m = p; m.tick(0, 1800000000, false);
+  CHECK(m.mission(0) != m.mission(1) && m.mission(1) != m.mission(2) && m.mission(0) != m.mission(2));
+  m.justFinished();
+  uint32_t before = m.xp();
+  for (int i = 0; i < 3; i++) for (int k = 0; k < 5; k++) m.did(m.mission(i));
+  CHECK(m.finished(0) && m.finished(1) && m.finished(2) && m.xp() == before + 20 && m.justFinished() == 2 && m.justFinished() == -1);
+  m.tick(1000, 1800000000 + 86400, false); CHECK(m.streak() == 1 && !m.finished(0));
+  m.tick(2000, 1800000000 + 3 * 86400, false); CHECK(m.streak() == 0);
+  // One fight a day teaches it something.
+  uint32_t x = m.xp(); m.fought(1800000000 + 3 * 86400); m.fought(1800000000 + 3 * 86400 + 50); CHECK(m.xp() == x + 4 && m.fights() == 2);
+  CHECK(m.meet(77) && !m.meet(77) && m.friends() == 1);
+  // Saved and loaded.
+  Pet l; CHECK(l.load(m.blob(), m.blobSize()) && l.xp() == m.xp() && !l.load(m.blob(), 3));
+  std::vector<uint8_t> junk(m.blobSize(), 0xFF); junk[0] = 1;
+  for (size_t i = 6; i < 12; i++) junk[i] = 1;
+  CHECK(l.load(junk.data(), junk.size()) && l.name() && l.level(true) == Pet::kLevels && l.scanMs(true) == 2000);
+  l.tick(5, 0, true); l.missionText(l.mission(0));
+}
+
 int main() {
-  testPak();
+  testStage();
+  testPet();
   test_attackers();
   test_wifi_tools(); test_fake_hotspots(); test_forged_moves(); test_keyboards(); test_pairing_mode(); test_name_floods();
   test_parse_security(); test_parse_survives_garbage(); test_deauth(); test_evil_twin(); test_mesh_learned();

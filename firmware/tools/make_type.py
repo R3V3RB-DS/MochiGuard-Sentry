@@ -12,7 +12,9 @@ TEXT = [chr(c) for c in range(32, 127)] + ['\u2019', '\u2026', '\u00b7']
 ICONS = ['shield-check', 'shield-alert', 'wifi', 'map-pin', 'cctv', 'bluetooth', 'router', 'cpu', 'credit-card', 'wrench', 'radar',
          'scan-search', 'graduation-cap', 'settings', 'scroll-text', 'bookmark', 'smartphone', 'ellipsis', 'x', 'download', 'rotate-cw',
          'lock-open', 'power', 'chevron-left', 'chevron-right', 'check', 'triangle-alert', 'crosshair', 'bell-off', 'info', 'trash-2',
-         'key-round', 'star', 'trophy', 'house', 'lock', 'heart', 'gamepad-2', 'candy', 'hand', 'message-square']
+         'key-round', 'star', 'trophy', 'house', 'lock', 'heart', 'gamepad-2', 'candy', 'hand', 'message-square',
+         'utensils', 'shower-head', 'moon', 'syringe', 'shirt', 'dices', 'palette', 'paw-print', 'cat', 'sun', 'chevron-up', 'chevron-down', 'users', 'swords', 'music', 'calendar-check',
+         'volume-2', 'volume-x', 'sparkles', 'timer', 'gift', 'flag', 'eye', 'bug', 'brick-wall', 'wand-sparkles', 'pencil', 'swatch-book', 'smile', 'thumbs-up']
 FONTS = [('Body11', nunito, 12.5, 15), ('Body14', nunito, 14, 17), ('Body18', nunito, 18, 22), ('Body24', nunito, 23, 28),
          ('Head16', fredoka, 16, 19), ('Head21', fredoka, 21, 25), ('Head30', fredoka, 30, 35)]
 out = ['// Made by tools/make_type.py. Do not edit.', '#pragma once', '#include "type.h"', 'namespace type {']

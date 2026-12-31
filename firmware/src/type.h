@@ -24,7 +24,9 @@ extern const Font Body11, Body14, Body18, Body24, Head16, Head21, Head30;
 // The order matches ICONS in tools/make_type.py.
 enum class Icon : uint8_t {
   Shield, ShieldAlert, Wifi, Pin, Camera, Bluetooth, Router, Chip, CreditCard, Wrench, Radar, Sweep, Learn, Gear, Log, Saved, Phone, More, Close,
-  Download, Rotate, Unlock, Power, Back, Next, Check, Warning, Hunt, Mute, Info, Bin, Key, Star, Trophy, Home, Lock, Heart, Game, Treat, Hand, Message, None
+  Download, Rotate, Unlock, Power, Back, Next, Check, Warning, Hunt, Mute, Info, Bin, Key, Star, Trophy, Home, Lock, Heart, Game, Treat, Hand, Message,
+  Food, Shower, Moon, Syringe, Shirt, Dice, Palette, Paw, Cat, Sun, Up, Down, Friends, Swords, Music, Missions, Loud, Silent, Sparkles, Timer, Gift, Flag, Eye, Bug, Wall, Trick,
+  Name, Look, Smile, Thumb, None
 };
 // Centred on a point. size is one of 14, 20, 28 and 40.
 void icon(lgfx::LGFXBase& g, Icon i, int cx, int cy, int size, uint32_t colour, uint32_t under);

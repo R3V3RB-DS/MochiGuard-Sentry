@@ -1,0 +1,121 @@
+// The cat as a pet: what it needs, how it feels, how it grows and what it has learned. It never decides anything about alerts,
+// except for one thing the person asked for: a cat that has been left alone for well over a week stops guarding until it has been
+// looked after, unless a grown-up has switched on "Always guard".
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+namespace mc {
+
+enum class Need : uint8_t { Food, Clean, Happy, Energy, Count };
+enum class Feeling : uint8_t { Fine, Glad, Hungry, Dirty, Lonely, Tired, Asleep, Ill, Cross };  // Cross: not guarding
+enum class Mission : uint8_t { Feed, Wash, Play, TrainWifi, TrainBluetooth, Hunt, Learn, WinGame, Sweep, Dress, Pet, Dance, Count };
+enum class Care : uint8_t { Done, Enough, Ill, Asleep, Cross };  // Enough: it does not need that now
+
+class Pet {
+ public:
+  static constexpr int kStages = 4, kTop = 10000, kLevels = 10, kMissions = 3;
+  static constexpr uint8_t kAuto = 255;            // the theme follows the season and the hour
+
+  // now: milliseconds since the start. clock: seconds since 1970, or 0 while nobody has told the time.
+  void tick(uint32_t now, uint32_t clock, bool night);
+
+  int need(Need n) const { return s_.need[int(n)] / 1000; }   // 0 to 10
+  int percent(Need n) const { return s_.need[int(n)] / 100; }
+  Feeling feeling() const;
+  bool ill() const { return s_.ill; }
+  bool asleep() const { return s_.asleep; }
+  bool guarding() const { return !s_.cross || s_.always; }
+  bool warned() const { return !s_.cross && average() < 2600; }  // it will soon stop guarding
+
+  Care feed(int food);
+  Care wash();
+  Care play(int toy);
+  Care medicine();
+  void sleep(bool on);                              // wakes up by itself when rested
+  void stroke();                                    // a tap on the cat
+  bool canTrain() const { return !s_.ill && !s_.asleep && !s_.cross && s_.need[int(Need::Energy)] >= 1200; }
+  // Training: a scan that gets quicker with every level. Returns true when it reached a new level.
+  uint32_t scanMs(bool bluetooth) const;
+  bool train(bool bluetooth);
+  int level(bool bluetooth) const { return s_.level[bluetooth]; }
+  int levelPercent(bool bluetooth) const;
+
+  int stage() const { return stageAt(s_.xp); }      // 0 kitten, 1 young cat, 2 grown cat, 3 legendary
+  static int stageAt(uint32_t xp);
+  static const char* stageName(int stage);
+  uint32_t xp() const { return s_.xp; }
+  uint32_t nextAt() const;                          // 0 at the top
+  int growth() const;                               // percent of the way to the next stage
+  bool gain(int xp);                                // true when it reached a new stage
+  bool grew() { bool g = grew_; grew_ = false; return g; }
+
+  // A fight costs energy but never stops it guarding, and only the first of a day teaches it something.
+  void fought(uint32_t clock);
+
+  // Three small jobs a day.
+  Mission mission(int i) const { return Mission(s_.mission[i]); }
+  int done(int i) const { return s_.count[i]; }
+  int wanted(int i) const;
+  bool finished(int i) const { return done(i) >= wanted(i); }
+  static const char* missionText(Mission m);
+  void did(Mission m);
+  int justFinished() { int m = fresh_; fresh_ = -1; return m; }  // which one, or -1
+  int streak() const { return s_.streak; }
+
+  void result(bool won) { s_.played++; if (won) { s_.won++; gain(3); did(Mission::WinGame); } touch(); }
+  int won() const { return s_.won; }
+  int played() const { return s_.played; }
+  int fights() const { return s_.fights; }
+  bool meet(uint32_t id);                           // another Sentry. True the first time
+  int friends() const { return s_.friends; }
+  uint32_t daysTogether() const { return s_.minutes / 1440; }
+
+  // Looks.
+  int coat() const { return s_.coat; }
+  int fit() const { return s_.fit; }
+  int theme() const { return s_.theme; }
+  void dress(int coat, int fit) { s_.coat = uint8_t(coat); s_.fit = uint8_t(fit); did(Mission::Dress); touch(); }
+  void decorate(int theme) { s_.theme = uint8_t(theme); touch(); }
+  const char* name() const;
+  int nameIndex() const { return s_.name; }
+  void rename(int i) { s_.name = uint8_t(i); s_.named = true; touch(); }
+  bool named() const { return s_.named; }
+  bool always() const { return s_.always; }
+  void setAlways(bool on) { s_.always = on; touch(); }
+  bool tasted(int food) const { return s_.foods >> food & 1; }
+  int favourite() const { return s_.favourite; }    // the food that makes it happiest
+
+  void hatch(uint32_t random);                      // a new cat
+  bool fresh() const { return !s_.born; }
+
+  const void* blob() const { return &s_; }
+  size_t blobSize() const { return sizeof(s_); }
+  bool load(const void* data, size_t len);
+  bool changed() { bool c = changed_; changed_ = false; return c; }
+  void pass(uint32_t minutes);                      // time goes by. Public for the tests
+
+ private:
+  struct Saved {
+    uint8_t version = 1, coat = 0, fit = 1, theme = kAuto, name = 0, favourite = 0;
+    bool born = false, named = false, ill = false, cross = false, asleep = false, always = false;
+    int16_t need[4] = {7000, 9000, 8000, 10000};
+    uint32_t xp = 0, clock = 0, minutes = 0, day = 0, fightDay = 0;
+    uint8_t level[2] = {1, 1}, runs[2] = {0, 0};
+    uint8_t mission[kMissions] = {0, 2, 3}, count[kMissions] = {0};
+    uint8_t rewarded = 0, sickness = 0;
+    uint16_t streak = 0, played = 0, won = 0, fights = 0, foods = 0, friends = 0;
+    uint32_t met[8] = {0};
+    uint8_t spare[32] = {0};
+  } s_;
+  int average() const { return (s_.need[0] + s_.need[1] + s_.need[2]) / 3; }
+  void add(Need n, int much);
+  void touch() { changed_ = true; }
+  void newDay(uint32_t day);
+  uint32_t minuteAt_ = 0, strokeAt_ = 0;
+  uint16_t carry_ = 0, rest_[4] = {0};
+  bool started_ = false, grew_ = false, changed_ = false;
+  int fresh_ = -1;
+};
+
+}  // namespace mc
