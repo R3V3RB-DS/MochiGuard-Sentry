@@ -455,7 +455,7 @@ Wave -: Tell them today if you can. Start with: can I tell you something?
 Happy Hearts: That's hard, and I'm glad you told me.
 [ct] Look -: A teacher or a doctor can help. Or Childline.
 [ct] Look -: Childline, UK: 0800 1111. Free, day and night.
-[a] Look -: Samaritans listen to anyone. UK: 116 123. Free, day and night.
+[a] Look -: Samaritans listen to anyone, free, day and night. UK: 116 123.
 > Thumb Okay -> end_hard
 
 @end_hard write
@@ -513,9 +513,9 @@ Wave -: Tell them today. If the first one doesn't help, tell another.
 @help secret keep
 Sad -: I'm just a small cat. I can't call anyone for you.
 [t] Look -: You can also text SHOUT to 85258, in the UK.
-[a] Look -: Hurt at home? UK: 0808 2000 247. Free, day and night.
-[ct] Look -: UK: Childline 0800 1111. Free, day and night. In danger? Call 999.
-[a] Look -: UK: Samaritans 116 123. Free, day and night. In danger? Call 999.
+[a] Look -: Hurt at home? Free, day and night, UK: 0808 2000 247.
+[ct] Look -: UK: Childline 0800 1111. Free, any time. In danger? Call 999.
+[a] Look -: UK: Samaritans 116 123. Free, any time. In danger? Call 999.
 > Phone Say again -> help
 > Check Done -> DONE
 
