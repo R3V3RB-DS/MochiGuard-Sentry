@@ -1312,7 +1312,7 @@ static void testPet() {
   p.wash(); while (p.percent(Need::Happy) < 99) p.play(0);
   // A day alone leaves it hungry for a meal, not poorly.
   Pet day = p; day.pass(1440);
-  CHECK(!day.ill() && day.guarding() && day.percent(Need::Food) > 35 && day.percent(Need::Food) < 60);
+  CHECK(!day.ill() && day.guarding() && day.percent(Need::Food) >= 34 && day.percent(Need::Food) < 60);
   // The clock jumping by days gives the same as living through them.
   Pet slow = p; for (int i = 0; i < 1440; i++) slow.pass(1);
   CHECK(abs(slow.percent(Need::Food) - day.percent(Need::Food)) <= 1 && abs(slow.percent(Need::Clean) - day.percent(Need::Clean)) <= 1);
@@ -1350,6 +1350,20 @@ static void testPet() {
   CHECK(m.finished(0) && m.finished(1) && m.finished(2) && m.xp() == before + 20 && m.justFinished() == 2 && m.justFinished() == -1);
   m.tick(1000, 1800000000 + 86400, false); CHECK(m.streak() == 1 && !m.finished(0));
   m.tick(2000, 1800000000 + 3 * 86400, false); CHECK(m.streak() == 0);
+  // Every stage gets hungry more slowly, and a kitten asks for food after a few hours.
+  int asks[4];
+  for (int st = 0; st < 4; st++) {
+    static constexpr int kXp[] = {0, 60, 250, 900};
+    Pet h; h.hatch(1); h.gain(kXp[st] - int(h.xp())); while (h.feed(0) == Care::Done) {}
+    if (h.stage() != st) { CHECK(st == 0); }
+    asks[st] = 0; while (h.percent(Need::Food) >= 40 && asks[st] < 5000) { h.pass(10); asks[st] += 10; }
+  }
+  CHECK(asks[0] >= 180 && asks[0] <= 300 && asks[1] > asks[0] && asks[2] > asks[1] && asks[3] > asks[2] && asks[3] < 1440);
+  // Something broke: it sulks but guards, and playing or two hours make it better. A weekend away does not make it ill.
+  Pet u = p; u.sleep(false); u.broke(3); CHECK(u.upset() && u.feeling() == Feeling::Upset && u.guarding() && u.broken() == 3);
+  Pet v = u; CHECK(v.play(0) == Care::Done && !v.upset()); u.pass(119); CHECK(u.upset()); u.pass(1); CHECK(!u.upset());
+  Pet away = p; away.pass(60 * 62); CHECK(!away.ill() && away.guarding());
+  Fights fi; CHECK(fi.begin(6, 1000) && !fi.begin(6, 60000) && !fi.begin(2, 90000) && fi.begin(3, 400000) && !fi.begin(6, 1700000) && !fi.begin(6, 3000000) && fi.begin(6, 5000000) && !fi.begin(-1, 0) && !fi.begin(99, 0));
   // One fight a day teaches it something.
   uint32_t x = m.xp(); m.fought(1800000000 + 3 * 86400); m.fought(1800000000 + 3 * 86400 + 50); CHECK(m.xp() == x + 4 && m.fights() == 2);
   CHECK(m.meet(77) && !m.meet(77) && m.friends() == 1);

@@ -338,8 +338,7 @@ async function catPage() {
     el('div', {class: 'card'}, needs, el('p', {class: 'dim'}, `WiFi scanning level ${c.wifi}, Bluetooth level ${c.bluetooth}. ${c.days} days together. Friends met: ${c.friends}.`)),
     !c.card && el('p', {class: 'dim'}, 'The animations are on the memory card, which is not in or not complete.'),
     el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('Cat', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'),
-    el('h2', {}, 'For grown-ups'), c.unlockAll && flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden), flip('Notice when it is in a car, and start driving mode', 'car', c.car),
-    grownUps(c, catPage),
+    el('h2', {}, 'Settings'), flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden), flip('Notice when it is in a car, and start driving mode', 'car', c.car),
     el('h2', {}, 'Field guide'), el('p', {class: 'dim'}, `${c.learned} of ${c.lessons} questions answered.`), el('h3', {}, 'Things around you'), g.items.filter(x => !x.attack).map(lessonCard), el('h3', {}, 'Attacks and tricks'), g.items.filter(x => x.attack).map(lessonCard));
   openTopic = -1;
 }
@@ -398,12 +397,6 @@ async function settingsPage() {
     ...updateBox(s.version), ...packBox(),
     el('h2', {}, 'Power and reset'), el('div', {class: 'acts'}, btn('Power off', () => { if (sure('off')) return post('off'); }), btn('Restart', () => post('reset', {what: 'restart'})), btn('Clear alerts', () => post('reset', {what: 'alerts'})), btn('Empty all lists', () => { if (sure('lists')) return post('reset', {what: 'lists'}); }), btn('Sign out', async () => { await post('logout'); start(); })),
     ...field('To erase everything, type your %NAME% password', fpw), el('div', {class: 'acts'}, btn('Erase everything', () => post('reset', {what: 'factory', password: fpw.value}), 'bad')));
-}
-function grownUps(s, again) {
-  if (s.unlockAll) return el('div', {class: 'acts'}, btn('Lock the grown-ups\' part', async () => { await post('grownups', {off: 1}); again(); }));
-  const code = el('input', {autocapitalize: 'characters', autocomplete: 'off'});
-  return el('details', {class: 'card'}, el('summary', {}, el('strong', {}, 'Grown-ups\' code')), el('p', {class: 'dim'}, 'Opens the switch that keeps the cat guarding, however badly it is looked after. The code is in %NAME%\'s README on GitHub.'),
-    ...field('Code', code), el('div', {class: 'acts'}, btn('Open', async () => { if ((await post('grownups', {code: code.value})).ok) again(); })));
 }
 function packBox() {
   const file = el('input', {type: 'file', accept: '.pak'}), bar = el('progress', {max: 100, value: 0, hidden: true}), note = el('p', {class: 'dim'}, 'New outfits, places and moves can come as an extra file for the memory card, such as sentry9.pak. The card stays in, and a broken upload never harms what is on it. A big file takes several minutes, so keep this page open.');

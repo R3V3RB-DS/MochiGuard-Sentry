@@ -7,7 +7,7 @@ and needs looking after. Private while V1 is being tried out.
 
 - Every detector and alert of MochiGuard 17, always in sentry mode.
 - One cat per board: 24 cats, 73 outfits, 52 places, about 200 names. Kitten, young cat, grown cat, legendary cat.
-- Care: food, wash, play, sleep, medicine. A cat that is left alone for well over a week stops guarding until it has been looked after. Grown-ups can switch that off with **Always guard**.
+- Care: food, wash, play, sleep, medicine. A kitten gets hungry after about four hours, and every stage needs less. Now and then something it plays with breaks, and it sulks until you play with it. Caring, missions, games, scans and hunts make it grow. A cat that is left alone for well over a week stops guarding until it has been looked after. **Always guard** under Settings switches that off.
 - Hunt lists only what gives off a signal now. Trackers have a screen of their own, and a pop-up the moment one is found. Hunt, Trackers and Nearby start a fresh scan each time. The hunt suits tags that only send every few seconds. When one goes quiet, it leads you back to about where it was last heard, by comparing the WiFi networks around. Radar, full sweep, nearby, log, lessons.
 - Games: bug hunt, battle, copy me, pounce, lucky box. Training makes the scans quicker.
 - Play dates: up to four Sentries near each other share a den, with ready-made messages, battles, bug hunts, signal races, and hide and seek.
@@ -19,8 +19,6 @@ and needs looking after. Private while V1 is being tried out.
 2. Update from the portal or the update page with the program file, as with MochiGuard. Settings and lists stay.
 
 Without the card the board guards just the same and shows a still picture.
-
-**Grown-ups' code:** `MIDNIGHT-SNACK`. Type it in the portal, on the Cat page. It opens the Always guard switch.
 
 The card also gets two logs: `mochiguard-log.csv` with the alerts, and `mochiguard-found.csv` with everything found. Both can be downloaded in the portal, under Log.
 

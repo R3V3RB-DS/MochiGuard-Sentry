@@ -208,6 +208,7 @@ int main(int argc, char** argv) {
     else if (c == "peermood") { i >> a; peers[0]->d.mood(uint8_t(a)); }
     else if (c == "byes") peers.clear();
     else if (c == "xp") { i >> a; yoru::pet.gain(a); }
+    else if (c == "broke") { i >> a; yoru::pet.broke(a); }
     else if (c == "days") { i >> a; yoru::pet.pass(uint32_t(a) * 1440); }
     else if (c == "wear") { i >> a >> b >> d; yoru::pet.dress(a, b); yoru::pet.decorate(d); yoru::paint(); }
     else if (c == "named") yoru::pet.rename(0);

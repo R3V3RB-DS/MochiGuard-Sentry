@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
       ui::menu(s, "Guard", "", m, 9); save(s, p + "menu.png");
       static const char* const m2[] = {"Care", "Games", "Friends", "Style", "Training", "Missions", "Hackerdex", "Learn", "My cat", "Guard", "Settings"};
       ui::menu(s, "Play", "", m2, 11); save(s, p + "play.png");
-      static const char* const m3[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Grown-ups", "Brightness", "Board", "Power off", "Back"};
+      static const char* const m3[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Guarding", "Brightness", "Board", "Power off", "Back"};
       ui::menu(s, "Settings", "", m3, 10); save(s, p + "more.png");
       static const char* const m4[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
       ui::menu(s, "Games", "", m4, 7); save(s, p + "games.png");
@@ -134,8 +134,7 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
           ui::list(s, "Log", l, ui::listRows(s), "", "More", 1, 6, "Clear"); save(s, p + "log.png");
           static const char* const c[] = {"Log and devices", "Log only", "Keep all"}; ui::menu(s, "What to clear?", "Found devices count again from zero. Saved devices and points stay.", c, 3); save(s, p + "clearlog.png"); ui::list(s, "Log", l, 0, "Nothing has happened yet.", nullptr, 1, 0, "Clear"); save(s, p + "logempty.png"); }
         ui::list(s, "Worth a look", q, std::min(7, ui::listRows(s)), "", ui::listRows(s) < 7 ? "More" : nullptr, 1, 2); save(s, p + "results.png");
-        static const char* const m[] = {"Launch portal", "Back"}; ui::menu(s, "Grown-ups", "Launch the portal, open Heroes and type the code from the README.", m, 2); save(s, p + "grownups.png");
-        ui::message(s, "Not yet", "Radar screen opens in 23 more points. Find new things or answer a question under Learn. Grown-ups can open it now: Menu, Settings, Grown-ups.", 0xE8A33Du); save(s, p + "locked.png"); }
+        ui::message(s, "Not yet", "Radar screen opens in 23 more points. Find new things or answer a question under Learn. ", 0xE8A33Du); save(s, p + "locked.png"); }
       {
         Game q; q.start(1000, 7); uint32_t t = 1000; int done = 0;
         for (; t < 14000; t += 50) { q.tick(t); if (t % 700 == 0) for (int i = 0; i < 9; i++) if (q.at(i) && q.at(i)->threat && done < 5) { q.tap(i, t); done++; break; } }

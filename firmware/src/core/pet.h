@@ -8,7 +8,7 @@
 namespace mc {
 
 enum class Need : uint8_t { Food, Clean, Happy, Energy, Count };
-enum class Feeling : uint8_t { Fine, Glad, Hungry, Dirty, Lonely, Tired, Asleep, Ill, Cross };  // Cross: not guarding
+enum class Feeling : uint8_t { Fine, Glad, Hungry, Dirty, Lonely, Tired, Asleep, Ill, Cross, Upset };  // Cross: not guarding. Upset: something broke, it still guards
 enum class Mission : uint8_t { Feed, Wash, Play, TrainWifi, TrainBluetooth, Hunt, Learn, WinGame, Sweep, Dress, Pet, Dance, Count };
 enum class Care : uint8_t { Done, Enough, Ill, Asleep, Cross };  // Enough: it does not need that now
 
@@ -32,6 +32,10 @@ class Pet {
   Care wash();
   Care play(int toy);
   Care medicine();
+  // Something it was playing with broke. It sulks until someone plays with it, or two hours have passed. It guards all the same.
+  void broke(int what);
+  bool upset() const { return s_.upset; }
+  int broken() const { return s_.broken; }
   void sleep(bool on);                              // wakes up by itself when rested
   void stroke();                                    // a tap on the cat
   bool canTrain() const { return !s_.ill && !s_.asleep && !s_.cross && s_.need[int(Need::Energy)] >= 1200; }
@@ -63,7 +67,7 @@ class Pet {
   int justFinished() { int m = fresh_; fresh_ = -1; return m; }  // which one, or -1
   int streak() const { return s_.streak; }
 
-  void result(bool won) { s_.played++; if (won) { s_.won++; gain(3); did(Mission::WinGame); } touch(); }
+  void result(bool won) { s_.played++; if (won) { s_.won++; gain(3); did(Mission::WinGame); } else gain(1); touch(); }
   // The Hackerdex: which attackers it has met. True the first time.
   bool spot(int foe) { if (s_.foes >> foe & 1) return false; s_.foes = uint16_t(s_.foes | 1u << foe); touch(); gain(4); return true; }
   bool spotted(int foe) const { return s_.foes >> foe & 1; }
@@ -117,7 +121,8 @@ class Pet {
     uint16_t foes = 0, bestMs = 0;
     uint8_t bestCopy = 0, spare0 = 0;
     uint16_t id = 0;
-    uint8_t spare[24] = {0};
+    uint8_t upset = 0, broken = 0;                  // minutes left to sulk, and over what
+    uint8_t spare[22] = {0};
   } s_;
   int average() const { return (s_.need[0] + s_.need[1] + s_.need[2]) / 3; }
   void add(Need n, int much);

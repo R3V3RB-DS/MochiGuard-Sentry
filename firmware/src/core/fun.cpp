@@ -43,4 +43,14 @@ int seasonTheme(int month, int day, int hour) {
   return named(dark ? "Night city" : "Cyberpunk");
 }
 
+bool Fights::begin(int foe, uint32_t now) {
+  if (foe < 0 || foe >= kFoes) return false;
+  now |= 1;
+  bool again = at_[foe] && now - at_[foe] < 30 * 60000u, busy = any_ && now - any_ < 3 * 60000u;
+  at_[foe] = now;
+  if (again || busy) return false;
+  any_ = now;
+  return true;
+}
+
 }  // namespace mc

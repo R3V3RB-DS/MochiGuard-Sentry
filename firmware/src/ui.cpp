@@ -831,7 +831,7 @@ static const Entry kEntries[] = {
   {"Care", Icon::Paw, kGold}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
   {"Foes", Icon::Bug, kCoral}, {"Toys", Icon::Paw, kSky}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
   {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
-  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Adults", Icon::Key, kGold}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
+  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Guarding", Icon::Shield, kGold}, {"Always guard", Icon::Shield, 0}, {"Cat decides", Icon::Cat, 0}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
   {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kLilac}, {"Badges", Icon::Trophy, kGold}, {"All sounds", Icon::Loud, 0}, {"Alerts only", Icon::Warning, 0}, {"Silent", Icon::Silent, 0},
   {"Launch portal", Icon::Phone, 0}, {"Yes, power off", Icon::Power, 0}, {"No, stay on guard", Icon::Shield, 0}, {"Yes, remove", Icon::Bin, 0}, {"No, keep it", Icon::Close, 0},
   {"Hunt it", Icon::Hunt, 0}, {"Allow", Icon::Check, 0}, {"Remove", Icon::Bin, 0}, {"Log and devices", Icon::Bin, 0}, {"Log only", Icon::Log, 0}, {"Keep all", Icon::Close, 0}};
@@ -908,7 +908,7 @@ void menu(Gfx& g, const char* head, const char* note, const char* const* labels,
   bool tiles = count >= 5;
   g.startWrite();
   g.fillScreen(kBg);
-  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"What to clear?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Adults", Icon::Key}, {"Update me", Icon::Download}, {"Tools", Icon::Wrench}, {"Settings", Icon::Gear}, {"Play", Icon::Game}, {"Games", Icon::Game}, {"Sound", Icon::Loud}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"What to clear?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Guarding", Icon::Shield}, {"Update me", Icon::Download}, {"Tools", Icon::Wrench}, {"Settings", Icon::Gear}, {"Play", Icon::Game}, {"Games", Icon::Game}, {"Sound", Icon::Loud}};
   Icon hi = tiles ? Icon::Shield : Icon::Info;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   header(g, head, hi, "", tiles ? hi == Icon::Shield ? kGreen : kTeal : kGold);

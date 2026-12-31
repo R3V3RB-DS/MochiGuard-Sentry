@@ -29,6 +29,7 @@ void drive(bool on);             // it sits in the car, whatever place was chose
 void paint();                    // gives every screen the colours of the theme
 
 // Things that happened.
+void caught(const mc::Mac& m);   // a hunt ended right beside it
 void fought(mc::Threat t);       // an attack was dealt with
 void found(int kind, int total); // something new nearby, 0 to 4 as in mc::Find: a tracker, a camera, a Flipper, a skimmer, a gadget
 void offline(bool lost);

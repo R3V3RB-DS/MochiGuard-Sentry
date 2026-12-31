@@ -7,10 +7,11 @@
 
 namespace mc {
 
-// How many minutes it takes to lose a point of ten thousand: quickly while there is plenty, so a visit a day is welcome, and
-// slowly after that, so a few days away do no harm.
-struct Pace { int16_t line; int16_t fast, slow; };  // points an hour above and below the line
-static constexpr Pace kPace[] = {{5000, 300, 15}, {5000, 140, 15}, {5000, 240, 15}, {3000, 400, 20}};
+// Points of ten thousand lost in an hour: quickly down to the line, where it asks for something, and slowly after that, so a few
+// days away do no harm. A kitten is hungry again after some four hours, and every stage needs less than the one before.
+struct Pace { int16_t line; int16_t fast[Pet::kStages], slow; };
+static constexpr Pace kPace[] = {{3800, {1500, 1000, 600, 300}, 9}, {3800, {500, 350, 220, 120}, 9}, {3800, {1100, 750, 450, 220}, 9}, {3000, {400, 400, 400, 300}, 20}};
+static constexpr int kBad = 3200;  // hungry or dirty enough to fall ill after a day of it
 static constexpr uint32_t kGrowAt[Pet::kStages] = {0, 60, 250, 900};
 
 void Pet::add(Need n, int much) {
@@ -34,6 +35,7 @@ const char* Pet::name() const { return kNames[s_.name < kNameCount ? s_.name : 0
 void Pet::pass(uint32_t minutes) {
   minutes = std::min<uint32_t>(minutes, 60 * 24 * 60);
   s_.minutes += minutes;
+  const int age = stage();
   while (minutes) {
     uint32_t step = std::min<uint32_t>(minutes, 10);
     minutes -= step;
@@ -41,18 +43,19 @@ void Pet::pass(uint32_t minutes) {
     carry_ = uint16_t((carry_ + step) % 60);
     for (int i = 0; i < 4; i++) {
       if (i == int(Need::Energy) && s_.asleep) continue;
-      int perHour = s_.need[i] > kPace[i].line ? kPace[i].fast : kPace[i].slow;
+      int perHour = s_.need[i] > kPace[i].line ? kPace[i].fast[age] : kPace[i].slow;
       if (s_.asleep) perHour /= 2;
       rest_[i] = uint16_t(rest_[i] + perHour * int(step));  // in sixtieths of a point
       s_.need[i] = int16_t(std::max(0, s_.need[i] - rest_[i] / 60));
       rest_[i] %= 60;
     }
+    s_.upset = uint8_t(s_.upset > step ? s_.upset - step : 0);
     if (s_.asleep) {
       s_.need[3] = int16_t(std::min(int(kTop), s_.need[3] + int(step) * 110));  // an hour and a half from empty to full
       if (s_.need[3] >= kTop) s_.asleep = false;
     }
     // Hungry or dirty for days on end makes it poorly. Medicine and rest help, and it never gets worse than that.
-    bool badly = s_.need[0] < 3400 || s_.need[1] < 3400;
+    bool badly = s_.need[0] < kBad || s_.need[1] < kBad;
     if (!badly) s_.sickness = 0;
     else if (!s_.ill && hour && ++s_.sickness >= 24) { s_.ill = true; s_.sickness = 0; }
     if (average() < 1500 && !s_.cross) s_.cross = true;
@@ -104,6 +107,7 @@ Feeling Pet::feeling() const {
   if (s_.cross) return Feeling::Cross;
   if (s_.ill) return Feeling::Ill;
   if (s_.asleep) return Feeling::Asleep;
+  if (s_.upset) return Feeling::Upset;
   int low = 4000;
   Feeling f = Feeling::Fine;
   static constexpr Feeling kOf[] = {Feeling::Hungry, Feeling::Dirty, Feeling::Lonely, Feeling::Tired};
@@ -146,6 +150,7 @@ Care Pet::play(int) {
   if (s_.need[3] < 500) return Care::Enough;
   if (s_.need[2] < 9000) gain(2);
   add(Need::Happy, 2200);
+  s_.upset = 0;
   add(Need::Energy, -350);
   add(Need::Food, -120);
   did(Mission::Play);
@@ -164,6 +169,7 @@ Care Pet::medicine() {
   touch();
   return Care::Done;
 }
+void Pet::broke(int what) { s_.upset = 120; s_.broken = uint8_t(what); add(Need::Happy, -1200); }
 void Pet::sleep(bool on) { s_.asleep = on && !s_.cross; touch(); }
 void Pet::stroke() {
   uint32_t t = minuteAt_ | 1;

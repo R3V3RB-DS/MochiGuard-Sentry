@@ -51,8 +51,6 @@ struct App {
   void startHunt(const HuntTarget& t);
   // Hunts a device heard in the last few minutes. False when it is not around.
   bool huntDevice(const mc::Mac& m);
-  // Takes the grown-ups' code. It is printed in the README, so it only keeps small children out.
-  bool grownUps(const char* code);
   art::Look look() const;
   void startLanScan();
   void startBluetoothScan();

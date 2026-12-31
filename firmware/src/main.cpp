@@ -38,7 +38,7 @@ App app;
 enum class View { Home, Alert, Portal, Hunt, Message, Menu };
 enum class Ride : uint8_t { Off, Asked, On, No };  // No: in a car, but not wanted
 static Ride riding = Ride::Off;
-enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Game, Badges, Invite, Car, Driving };
+enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, Always, Sweep, Results, Update, Game, Badges, Invite, Car, Driving };
 static Page page = Page::Main;
 static int pageStart = 0;
 static char inviteText[96];
@@ -272,14 +272,6 @@ bool App::huntDevice(const Mac& m) {
   return true;
 }
 
-bool App::grownUps(const char* code) {
-  static const char kCode[] = "MIDNIGHT-SNACK";  // also in README.md
-  if (strcasecmp(code, kCode)) return false;
-  settings.v7.unlockAll = true;
-  store::saveSettings(settings);
-  return true;
-}
-
 // The still picture, for when there is no card and for the pages that show the cat in a corner.
 art::Look App::look() const {
   art::Look l;
@@ -340,7 +332,7 @@ static void huntSample(int8_t rssi) {
   warmth.hear(rssi, now);
   if (warmth.step() <= Warmth::Hot) onItTold = false;
   if (warmth.step() < Warmth::OnIt || onItTold) return;
-  onItTold = true;
+  onItTold = true; yoru::caught(target.mac);
   onItUntil = (now + 4000) | 1;
   if (app.settings.v4.sound && app.settings.v18.cat) sound::play(sound::Tune::Happy, app.settings.v4.loud);
 }
@@ -792,11 +784,11 @@ static void since(uint32_t then, char* out, size_t cap) {
 static const char* const kMenu[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
 static const char* const kPlay[] = {"Care", "Games", "Toys", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
 static const char* const kGames[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
-static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Adults", "Light", "Board", "Power off", "Back"};
+static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Guarding", "Light", "Board", "Power off", "Back"};
 static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Back"};
 static const char* const kTools[] = {"Channel map", "Bluetooth mix", "Badges", "Saved", "Back"};
 static const char* const kUpdate[] = {"Back"};
-static const char* const kGrownUps[] = {"Launch portal", "Back"}, * const kAlways[] = {"Always guard on", "Always guard off", "Back"};
+static const char* const kAlways[] = {"Always guard", "Cat decides", "Back"};
 static const char* const kInvite[] = {"Yes, let's play", "Not now"};
 static const char* const kCar[] = {"Yes", "No"}, * const kDriving[] = {"I'm out of the car", "Menu", "Back"};
 static const char* const kLaunch[] = {"Launch portal", "Close"};
@@ -1162,9 +1154,8 @@ static void drawMenu(bool force) {
       else ui::menu(g, "Update me", radio::online() ? "The update page has closed. Go back and press Update to open it again." : "I'm not on your home WiFi now. You can also update in the portal, under Settings.", kUpdate, 1);
       return;
     }
-    case Page::GrownUps:
-      if (app.settings.v7.unlockAll) ui::menu(g, "Grown-ups", yoru::pet.always() ? "Always guard is on: the cat never stops guarding, however cross it is." : "Always guard is off: a cat left alone for over a week stops guarding until it is looked after.", kAlways, 3);
-      else ui::menu(g, "Grown-ups", "Launch the portal, open Cat and type the code from the README. Then Always guard can be switched here.", kGrownUps, 2);
+    case Page::Always:
+      ui::menu(g, "Guarding", yoru::pet.always() ? "On: the cat always guards, however long it is left alone." : "Now a cat left alone for over a week stops guarding until it is looked after.", kAlways, 3);
       return;
     case Page::Sweep: {
       static int drawn = -1;
@@ -1433,7 +1424,7 @@ static void onMenuTap(const Screen::Tap& t) {
         case 2: openMenu(Page::Sounds); break;
         case 3: app.turnScreen(); break;
         case 4: portal::openUpdates(); openMenu(Page::Update); break;
-        case 5: openMenu(Page::GrownUps); break;
+        case 5: openMenu(Page::Always); break;
         case 6: app.settings.brightness = app.settings.brightness > 170 ? 40 : app.settings.brightness > 90 ? 255 : app.settings.brightness > 30 ? 120 : 200; store::saveSettings(app.settings); break;
         case 7: openMenu(Page::Board); break;
         case 8: openMenu(Page::PowerOff); break;
@@ -1446,12 +1437,10 @@ static void onMenuTap(const Screen::Tap& t) {
       if (portal::updatesOpen() ? hit == ui::ListHit::Back || hit == ui::ListHit::More : ui::menuHit(g, 1, t.x, t.y) == 0) { portal::closeUpdates(); openMenu(Page::Settings); }
       break;
     }
-    case Page::GrownUps: {
-      bool open = app.settings.v7.unlockAll;
-      int hit = ui::menuHit(g, open ? 3 : 2, t.x, t.y);
-      if (hit == (open ? 2 : 1)) openMenu(Page::Settings);
-      else if (hit >= 0 && open) { yoru::pet.setAlways(hit == 0); yoru::save(); redraw = true; }
-      else if (hit == 0) launchPortal();
+    case Page::Always: {
+      int hit = ui::menuHit(g, 3, t.x, t.y);
+      if (hit == 2) openMenu(Page::Settings);
+      else if (hit >= 0) { yoru::pet.setAlways(hit == 0); yoru::save(); redraw = true; }
       break;
     }
     case Page::Sweep: {

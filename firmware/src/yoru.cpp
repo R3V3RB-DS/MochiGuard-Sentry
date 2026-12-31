@@ -166,14 +166,25 @@ static Beat& add(Act act, uint16_t ms, uint32_t place = 0, int front = -1, int s
 static void play() { beatAt = 0; beatUntil = 0; }
 bool busy() { return beats > 0; }
 
-struct Waiting { uint8_t kind = 0; int a = 0; };
+struct Waiting { uint8_t kind = 0; int a = 0; bool b = false; };
 static Waiting queue_[4];
 static int queued = 0;
-enum : uint8_t { QGrew = 1, QLevel, QMission, QFoe, QFight, QFound, QFriend, QWarn, QCross, QBack };
-static void later(uint8_t kind, int a) {
+enum : uint8_t { QGrew = 1, QLevel, QMission, QFoe, QFight, QFound, QFriend, QBroke, QWarn, QCross, QBack };
+static void later(uint8_t kind, int a, bool b = false) {
   for (int i = 0; i < queued; i++) if (queue_[i].kind == kind && queue_[i].a == a) return;
-  if (queued < 4) queue_[queued++] = {kind, a};
+  if (queued < 4) queue_[queued++] = {kind, a, b};
 }
+
+// What can break while it plays with it. Kept by number in the save, so only add to the end.
+struct Breaks { Act act; Fx with; const char *head, *line, *thing; };
+static constexpr Breaks kBreaks[] = {
+  {Act::Idle, Fx::Guitar, "Twang!", "The guitar broke", "that guitar"}, {Act::Play, Fx::ToyBall, "Crash!", "There goes the window", "that window"},
+  {Act::Idle, Fx::Gamepad, "Crack!", "The gamepad broke", "that gamepad"}, {Act::Idle, Fx::Laptop, "Bzzt!", "The laptop died", "that laptop"},
+  {Act::Idle, Fx::Balloon, "Bang!", "The balloon popped", "that balloon"}, {Act::Idle, Fx::Camera, "Crunch!", "The camera broke", "that camera"},
+  {Act::Idle, Fx::Umbrella, "Snap!", "The umbrella broke", "that umbrella"}, {Act::Look, Fx::Cupfall, "Smash!", "The cup is in bits", "that cup"},
+  {Act::Play, Fx::ToyYarn, "Oh no!", "The yarn is one big knot", "that yarn"}};
+static constexpr int kBreakables = sizeof(kBreaks) / sizeof(kBreaks[0]);
+static const char* brokenThing() { return kBreaks[pet.broken() < kBreakables ? pet.broken() : 0].thing; }
 
 static void startWaiting() {
   if (!queued || busy()) return;
@@ -211,7 +222,7 @@ static void startWaiting() {
       snprintf(lineText, sizeof(lineText), "%s fights it off", pet.name()); b.line = lineText;
       Beat& s = add(Act::Fight, 1600, arena, int(cast::foe(w.a))); s.look.dx = -50; s.look.sign = int8_t(Fx::Slashes); s.look.signDx = 34; s.head = b.head; s.line = lineText; s.hue = b.hue; s.tune = sound::Tune::Hiss;
       Beat& c = add(Act::Dizzy, 2200, arena, int(cast::beaten(w.a)), -1); c.look.dx = -50; c.head = "Got it!"; c.hue = 0xF2AE45u;
-      Beat& d = add(Act::Cheer, 2400, arena, int(Fx::Confetti)); d.head = "Still standing"; d.line = "Let me rest a bit after this"; d.hue = 0x3DD68Cu; d.tune = sound::Tune::Win;
+      Beat& d = add(Act::Cheer, 2400, arena, int(Fx::Confetti)); d.head = "Still standing"; d.line = w.b ? "New in my list of foes!" : "Let me rest a bit after this"; d.hue = 0x3DD68Cu; d.tune = sound::Tune::Win;
       break;
     }
     case QFound: {
@@ -221,6 +232,13 @@ static void startWaiting() {
         {"A hacker's gadget", "I'm keeping an eye on it", Fx::SignHack, cast::Set::BurstViolet, 0xA86BFFu}};
       auto& f = kFound[w.a];
       Beat& b = add(w.a == 0 || w.a == 3 ? Act::Alert : Act::Look, 2600, cast::set(f.set), w.a == 1 ? int(Fx::Magnify) : -1, int(f.sign)); b.head = f.head; b.line = f.line; b.hue = f.hue; b.tune = sound::Tune::Meow;
+      break;
+    }
+    case QBroke: {
+      auto& k = kBreaks[w.a];
+      add(k.act, 1600, 0, int(k.with));
+      Beat& b = add(Act::Alert, 1900, 0, int(Fx::Puffs), int(Fx::SignBang)); b.head = k.head; b.line = k.line; b.hue = 0xE8A33Du; b.tune = sound::Tune::Hiss;
+      Beat& c = add(Act::Angry, 3200, 0, int(Fx::Puffs)); c.head = k.line; c.line = "Play with me to cheer me up"; c.hue = 0xE8A33Du;
       break;
     }
     case QWarn: { Beat& b = add(Act::Sad, 5000, 0, int(Fx::Sweat)); b.head = "Don't forget me!"; b.line = "Soon I'll stop guarding"; b.hue = 0xE8A33Du; b.tune = sound::Tune::Meow; break; }
@@ -255,6 +273,7 @@ static constexpr Idle kIdle[] = {
 static uint64_t seen = 0;         // which of them it did already: every one comes by before any comes back
 static_assert(sizeof(kIdle) / sizeof(kIdle[0]) < 64);
 static Idle doing = {Act::Idle, -1, 0};
+static uint32_t breakAt = 0;      // from then on, the next thing it plays with that can break does
 static uint32_t doneAt = 0, talkAt = 20000;
 
 static const char* const kChat[] = {
@@ -280,6 +299,7 @@ static void chat() {
     case Feeling::Dirty: say(any(kDirtyLine)); return;
     case Feeling::Lonely: say(any(kLonely)); return;
     case Feeling::Tired: say(any(kTired)); return;
+    case Feeling::Upset: snprintf(t, sizeof(t), rnd(2) ? "I'm still cross about %s." : "I don't want to talk about %s. Play with me?", brokenThing()); say(t); return;
     default: break;
   }
   if (pet.warned()) { say("I feel forgotten. Soon I'll stop guarding."); return; }
@@ -304,21 +324,32 @@ static void chat() {
 static Look idleLook(uint32_t now) {
   Look l;
   Feeling f = pet.feeling();
-  static constexpr int8_t kSign[] = {-1, -1, int8_t(Fx::SignFood), int8_t(Fx::SignWash), int8_t(Fx::SignPlay), int8_t(Fx::SignZzz), -1, int8_t(Fx::SignIll), int8_t(Fx::SignAngry)};
+  static constexpr int8_t kSign[] = {-1, -1, int8_t(Fx::SignFood), int8_t(Fx::SignWash), int8_t(Fx::SignPlay), int8_t(Fx::SignZzz), -1, int8_t(Fx::SignIll), int8_t(Fx::SignAngry), int8_t(Fx::SignPlay)};
   l.sign = kSign[int(f)];
   bool turn = now / 9000 % 3 == 0;
   switch (f) {
     case Feeling::Asleep: l.act = Act::Sleep; l.front = int8_t(Fx::Zzz); return l;
     case Feeling::Ill: l.act = Act::Poorly; return l;
     case Feeling::Cross: l.act = turn ? Act::Angry : Act::Sulk; return l;
+    case Feeling::Upset: l.act = turn ? Act::Sad : Act::Angry; return l;
     case Feeling::Dirty: l.act = Act::Dirty; return l;
     case Feeling::Tired: l.act = turn ? Act::Yawn : Act::Tired; return l;
     case Feeling::Hungry: case Feeling::Lonely: if (turn || pet.percent(f == Feeling::Hungry ? Need::Food : Need::Happy) < 20) { l.act = Act::Sad; return l; } break;
     default: break;
   }
   if (!doneAt) doneAt = (now + 9000) | 1;
+  if (!breakAt) breakAt = (now + 15 * 60000u) | 1;
   if (int32_t(now - doneAt) >= 0) {
-    if (doing.on) { doing = {Act::Idle, -1, 0}; doneAt = (now + 5000 + rnd(8000)) | 1; }
+    if (doing.on && !driving && int32_t(now - breakAt) >= 0) {
+      for (int i = 0; i < kBreakables; i++) if (int(kBreaks[i].with) == doing.front && kBreaks[i].act == doing.act) {
+        // Kittens are the clumsiest: about every two hours, and less often with every stage.
+        breakAt = (now + uint32_t(90 + rnd(60)) * 60000u * uint32_t(1 + pet.stage())) | 1;
+        pet.broke(i);
+        later(QBroke, i);
+        break;
+      }
+    }
+    if (doing.on) { doing = {Act::Idle, -1, 0}; doneAt = (now + 3000 + rnd(4000)) | 1; }
     else {
       constexpr int n = sizeof(kIdle) / sizeof(kIdle[0]);
       if (seen == (uint64_t(1) << n) - 1) seen = 0;
@@ -356,10 +387,11 @@ static void feed(int food) {
   play();
 }
 static void playWith(int toy) {
+  const bool upset = pet.upset();
   if (refused(pet.play(toy))) return;
   clearShow();
   Beat& a = add(Act::Play, 5200, 0, int(cast::toy(toy))); a.tune = sound::Tune::Happy;
-  Beat& b = add(Act::Cheer, 2200, 0, int(Fx::Stars)); b.say = any((const char* const[]){"Again! Again!", "I win. As always.", "Best human ever."}); b.tune = sound::Tune::Meow;
+  Beat& b = add(Act::Cheer, 2200, 0, int(Fx::Stars)); b.say = any((const char* const[]){"Again! Again!", "I win. As always.", "Best human ever."}); if (upset) b.say = "Okay. All is forgiven."; b.tune = sound::Tune::Meow;
   play();
 }
 static void wash() {
@@ -490,7 +522,7 @@ static void knobs(Panel& p) {
       p.head = "Care"; p.icon = Icon::Heart;
       Feeling f = pet.feeling();
       put(Icon::Food, "Food", f == Feeling::Hungry || (f == Feeling::Cross && pet.need(Need::Food) < 5)); put(Icon::Shower, "Wash", f == Feeling::Dirty || (f == Feeling::Cross && pet.need(Need::Clean) < 5));
-      put(Icon::Paw, "Play", f == Feeling::Lonely); put(pet.asleep() ? Icon::Sun : Icon::Moon, pet.asleep() ? "Wake" : "Sleep", f == Feeling::Tired);
+      put(Icon::Paw, "Play", f == Feeling::Lonely || f == Feeling::Upset); put(pet.asleep() ? Icon::Sun : Icon::Moon, pet.asleep() ? "Wake" : "Sleep", f == Feeling::Tired);
       put(Icon::Syringe, "Heal", pet.ill(), !pet.ill()); put(Icon::Shirt, "Style"); put(Icon::Close, "Close");
       break;
     }
@@ -837,10 +869,10 @@ const char* foeLine(int i) {
 void fought(Threat t) {
   int f = foeOf(t);
   if (f < 0) return;
-  static uint32_t last = 0;
+  static Fights fights;
   bool fresh = pet.spot(f);
-  if (!last || millis() - last > (threatInfo(t).critical ? 60000u : 900000u)) { last = millis() | 1; later(QFight, f); pet.fought(clockNow()); }
-  if (fresh) later(QFoe, f);
+  if (fights.begin(f, millis())) { later(QFight, f, fresh); pet.fought(clockNow()); }
+  else if (fresh) say("Another new one for my list of foes!");
 }
 void found(int kind, int) {
   static uint32_t last[5] = {0};
@@ -852,6 +884,15 @@ void found(int kind, int) {
   later(QFound, kind);
 }
 void offline(bool lost) { say(lost ? "I can't hear our WiFi. I'll guard without it." : "We're back on the WiFi!", 7000); }
+// Finding something teaches it more than a game does, but the same thing only once.
+void caught(const Mac& m) {
+  static uint32_t last[8];
+  static int at = 0;
+  const uint32_t id = fnv1a(m.b, 6) | 1;
+  for (uint32_t l : last) if (l == id) return;
+  last[at] = id; at = (at + 1) % 8;
+  pet.gain(6);
+}
 void did(Mission m) { pet.did(m); }
 void friendMet(uint32_t id, int name) { if (pet.meet(id)) later(QFriend, name); }
 

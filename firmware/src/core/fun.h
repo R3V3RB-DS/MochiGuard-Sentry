@@ -45,6 +45,16 @@ class CopyCat {
   int length_ = 0, at_ = 0;
 };
 
+// One attack often sets off several alerts. The cat fights each kind of attacker once, and again only when it has been quiet for half
+// an hour. Two different ones shortly after each other are one fight as well.
+class Fights {
+ public:
+  bool begin(int foe, uint32_t now);
+ private:
+  static constexpr int kFoes = 16;
+  uint32_t at_[kFoes] = {0}, any_ = 0;
+};
+
 // A theme for the time of year and the hour. month 1 to 12 or 0 when unknown, hour 0 to 23 or -1.
 int seasonTheme(int month, int day, int hour);
 bool darkHour(int hour);  // when the pictures are a little darker

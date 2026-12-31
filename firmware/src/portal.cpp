@@ -440,12 +440,12 @@ static void postHunt() {
 
 static void getCat() {
   const mc::Pet& c = yoru::pet;
-  static const char* const feelings[] = {"I feel great!", "I'm happy you're here!", "I'm hungry.", "I need a wash.", "I'm bored. Play with me?", "I'm tired.", "Zzz...", "I feel poorly.", "I'm cross, so I'm not guarding. Feed me, wash me and play with me."};
+  static const char* const feelings[] = {"I feel great!", "I'm happy you're here!", "I'm hungry.", "I need a wash.", "I'm bored. Play with me?", "I'm tired.", "Zzz...", "I feel poorly.", "I'm cross, so I'm not guarding. Feed me, wash me and play with me.", "Something broke and I'm sulking. Play with me?"};
   Json j;
   j.stream();
   j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
-   .str("says", feelings[std::min(8, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit()).num("theme", c.theme())
-   .yes("always", c.always()).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("unlockAll", app.settings.v7.unlockAll).yes("card", player::ready())
+   .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit()).num("theme", c.theme())
+   .yes("always", c.always()).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("card", player::ready())
    .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
   for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
   j.close(']').list("names");
@@ -533,14 +533,6 @@ static void postQuiz() {
   reply(true, text);
 }
 
-static void postGrownUps() {
-  if (flag("off")) { app.settings.v7.unlockAll = false; store::saveSettings(app.settings); return reply(true, "Locked"); }
-  String code = server.arg("code");
-  code.trim();
-  if (!app.grownUps(code.c_str())) return reply(false, "That is not the code. It is in " PRODUCT_NAME "'s README on GitHub.");
-  reply(true, "The grown-ups' part is open");
-}
-
 static void getSettings() {
   const Settings& s = app.settings;
   static const long spare = long(ESP.getFreeSketchSpace()) - long(ESP.getSketchSize());  // slow, so asked once
@@ -548,7 +540,7 @@ static void getSettings() {
   j.obj().num("version", firmwareVersion()).num("minutes", long(esp_timer_get_time() / 60000000)).num("heap", long(ESP.getFreeHeap())).str("heapWhen", lowestDuring()).num("heapLow", long(ESP.getMinFreeHeap())).num("flashFree", spare).num("sensitivity", s.sensitivity).num("trackerMinutes", s.trackerMinutes).yes("alertNew", s.alertNew)
    .num("brightness", s.brightness).yes("shield", s.shield).str("ssid", s.ssid).yes("noJoin", s.v4.noJoin || !s.ssid[0])
    .yes("speaker", sound::possible()).num("sound", s.v4.sound).yes("loud", s.v4.loud).yes("huntTicks", s.v4.huntTicks)
-   .yes("quiet", s.v4.quiet).num("quietFrom", s.v4.quietFrom).num("quietTo", s.v4.quietTo).yes("pinned", !s.pinned.isZero()).yes("unlockAll", s.v7.unlockAll).str("chip", screenChip()).str("board", kBoards[app.board].label)
+   .yes("quiet", s.v4.quiet).num("quietFrom", s.v4.quietFrom).num("quietTo", s.v4.quietTo).yes("pinned", !s.pinned.isZero()).str("chip", screenChip()).str("board", kBoards[app.board].label)
    .yes("resistive", app.screen.hasTouch() && (kBoards[app.board].touch == TouchType::ResistiveOwnBus || kBoards[app.board].touch == TouchType::ResistiveShared))
    .list("threats");
   for (int i = 0; i < int(Threat::Count); i++) {
@@ -812,7 +804,6 @@ static void route() {
   on("/api/cat.bmp", HTTP_GET, SignedIn, getPicture);
   on("/api/guide", HTTP_GET, SignedIn, getGuide);
   on("/api/quiz", HTTP_POST, SignedIn, postQuiz);
-  on("/api/grownups", HTTP_POST, SignedIn, postGrownUps);
   on("/api/settings", HTTP_GET, SignedIn, getSettings);
   on("/api/settings", HTTP_POST, SignedIn, postSettings);
   on("/api/wifi", HTTP_POST, SignedIn, postWifi);
