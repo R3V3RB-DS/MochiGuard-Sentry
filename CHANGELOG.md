@@ -1,5 +1,12 @@
 # Changes
 
+## Build 29
+
+The card files are those of build 28.
+
+Fixed
+- "Are you in a car?" could come back at once after every answer, until a restart. It happened when the board was connected to WiFi again shortly after a drive. It is now only asked while driving without WiFi, only for a new ride, and never twice within five minutes.
+
 ## Build 28
 
 All card files are new: delete the old ones first. With the dogs they take 1.79 GB instead of 1.97 GB, so everything fits a 2 GB card. No animation was left out, a picture part that comes back is now stored once.

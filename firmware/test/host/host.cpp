@@ -208,6 +208,7 @@ int main(int argc, char** argv) {
     else if (c == "axon") adv(made(0, 900), {5, 0xFF, 0x4D, 0x03, 1, 2}, -60);
     else if (c == "flock") { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = Mac((const uint8_t*)"\xB4\x1E\x52\x01\x02\x03"); f.rssi = -60; f.rxChannel = 6; strcpy(f.ssid, "Flock-A1B2C3"); frames.push_back(f); }
     else if (c == "wifi") wifis = !wifis;
+    else if (c == "online") { i >> a; online_ = a; }
     else if (c == "deauth") { i >> a; for (int k = 0; k < a; k++) { MgmtFrame f; f.subtype = 12; f.sa = f.bssid = made(1, 0); f.da = made(2, 1); f.reason = 7; f.rssi = -50; f.rxChannel = 6; f.seq = uint16_t(k * 3); frames.push_back(f); if (k % 5 == 4) run(100); } }
     else if (c == "flood") { i >> a; for (int k = 0; k < a; k++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(k), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (k % 5 == 4) run(50); } }
     else if (c == "buddy" || c == "dog" || c == "closed") { i >> a; auto p = std::make_unique<Peer>(); p->d.setMe(uint16_t(1000 + a), uint8_t(a * 7), uint8_t(a * 5 % 24), uint8_t(peerFit), uint8_t(a & 3), uint8_t(c == "dog")); p->d.setCode(uint32_t(70000 + a)); p->mac = made(3, a); if (c != "closed") p->d.open(millis()); peers.push_back(std::move(p)); }

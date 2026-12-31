@@ -39,6 +39,8 @@ bool Motion::fast() const {
 
 void Motion::depart() { from_ = s_; }
 
+void Motion::forget() { for (uint32_t& p : pass_) p = 0; }
+
 bool Motion::settled() const {
   int stay = 0;
   uint32_t last = from_;

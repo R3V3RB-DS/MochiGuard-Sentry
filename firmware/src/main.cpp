@@ -346,9 +346,12 @@ static void huntSample(int8_t rssi) {
 // police gear are told at once. Every other alert carries on as always.
 static Motion motion;
 static bool carAhead = false;
+static uint32_t rideAsked = 0;  // when the question was last answered, 0 for never
 static void ride(Ride r) {
   const bool was = riding == Ride::On, is = r == Ride::On;
   if (riding == Ride::Off && r != Ride::Off) motion.depart();
+  if (riding == Ride::Asked) rideAsked = millis() | 1;
+  if (r == Ride::Off || r == Ride::No) motion.forget();
   riding = r;
   carAhead = false;
   if (was == is) return;
@@ -365,7 +368,10 @@ static void feelMotion(uint32_t now) {
   last = now;
   if (radio::roaming() && view != View::Hunt && ms < 1000) motion.tick(ms);
   if (!radio::online()) home = now;
-  carAhead = riding == Ride::Off && app.settings.setupDone && !app.settings.v18.noCar && motion.fast();
+  // The clock of Motion stands still while connected, so what was passed just before would count for ever: only ask while roaming.
+  // The pause is there so that no fault can ever ask again and again.
+  if (rideAsked && now - rideAsked > 300000 && now - rideAsked < 0x80000000u) rideAsked = 0;
+  carAhead = riding == Ride::Off && app.settings.setupDone && !app.settings.v18.noCar && radio::roaming() && !rideAsked && motion.fast();
   if (riding != Ride::Off && riding != Ride::Asked && (motion.settled() || int32_t(now - home) > 60000 || app.settings.v18.noCar)) ride(Ride::Off);
 }
 

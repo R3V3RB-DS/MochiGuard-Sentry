@@ -12,6 +12,7 @@ class Motion {
   void tick(uint32_t ms);
   bool fast() const;                   // most likely in a car
   void depart();                       // the ride starts now
+  void forget();                       // what was passed before no longer counts: only a new ride can be noticed
   bool settled() const;                // networks stay around again, or for minutes none was passed at speed
   int passed() const;                  // in the last minute, 6 at most
  private:
