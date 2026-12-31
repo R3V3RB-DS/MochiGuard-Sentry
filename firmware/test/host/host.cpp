@@ -76,9 +76,9 @@ int nextBoard(int) { return 0; }
 // ---- what the board would hear and keep ----
 static std::deque<bt::Seen> air;
 static std::deque<MgmtFrame> frames;
-static uint8_t words[27]; static bool speaks = false;
+static uint8_t spoken[27]; static bool speaks = false;
 namespace bt { bool begin() { return true; } void end() {} void tick() {} void focus(bool) {} void trail(bool) {} bool next(Seen& o) { if (air.empty()) return false; o = air.front(); air.pop_front(); return true; }
-  void shout(const uint8_t* w, bool) { speaks = w; if (w) memcpy(words, w, 27); } }
+  void shout(const uint8_t* w, bool) { speaks = w; if (w) memcpy(spoken, w, 27); } }
 static bool online_ = false;
 namespace radio { bool roaming() { return !online_; } void roadside(bool) {} void begin(const char*, bool) {} void end() {} void join(const Settings&) {} void leave() {} bool online() { return online_; } bool everFailed() { return false; } uint8_t channel() { return 6; } Mac connectedBssid() { return Mac(); } void tick() {}
   bool next(MgmtFrame& o) { if (frames.empty()) return false; o = frames.front(); frames.pop_front(); return true; } uint32_t dropped() { return 0; } void openHotspot(const char*, const char*) {} void closeHotspot() {} bool hotspotOpen() { return false; } int hotspotClients() { return 0; }
@@ -95,12 +95,16 @@ void load(Settings& s, DeviceLists&, MacSet<96>&, MacSet<12>&, LogBook&, Journal
 void saveSettings(const Settings&) {} void saveLists(const DeviceLists&) {} void saveLog(const LogBook&) {} void saveJournal(const Journal&) {} void saveTeam(Team&) {} void savePlaces(const Places&) {} void loadPlaces(Places&) {} void savePet(const Pet&) {} void saveKnown(const MacSet<96>&) {} void saveTrusted(const MacSet<12>&) {} bool saveFailed() { return false; } void wipe() {}
 void loadPet(Pet&) {} }
 
-static std::vector<FILE*> paks;
+static std::vector<FILE*> paks; static FILE* text = nullptr;
 namespace card {
 uint32_t bytesRead = 0, microsRead = 0;
-void begin(bool) {} bool hold(uint32_t) { return !paks.empty(); } void release() {} void tick(uint32_t) {} void flush() {}
-bool File::read(uint32_t s, void* to, int n) { uint32_t us = uint32_t(n) * 512 * 1000 / 1600 + 60; hostMicros += us; bytesRead += uint32_t(n) * 512; memset(to, 0, size_t(n) * 512); return !fseek(paks[piece[0].from], long(s) * 512, SEEK_SET) && fread(to, 1, size_t(n) * 512, paks[piece[0].from]) > 0; }
-Found find(int i, File& f) { if (i >= int(paks.size())) return Found::No; fseek(paks[size_t(i)], 0, SEEK_END); f.sectors = uint32_t(ftell(paks[size_t(i)]) / 512); f.piece[0].from = uint32_t(i); f.pieces = 1; return Found::Yes; }
+void begin(bool) {} extern bool awake_; bool hold(uint32_t) { return awake_ = !paks.empty(); } void release() { awake_ = false; } void tick(uint32_t) {} void flush() {}
+bool File::read(uint32_t s, void* to, int n) { uint32_t us = uint32_t(n) * 512 * 1000 / 1600 + 60; hostMicros += us; bytesRead += uint32_t(n) * 512; memset(to, 0, size_t(n) * 512); return [&] { FILE* o = piece[0].from == 1000 ? text : paks[piece[0].from]; return !fseek(o, long(s) * 512, SEEK_SET) && fread(to, 1, size_t(n) * 512, o) > 0; }(); }
+bool awake_ = false;
+bool awake() { return awake_ && !paks.empty(); }
+bool diary(const char* l, uint32_t n) { if (paks.empty()) return false; printf("  diary: %.*s\n", int(n) - 2, l); return true; }
+bool eraseDiary() { puts("  diary deleted"); return !paks.empty(); }
+Found find(int i, File& f) { if (i == kWords) { if (!text) return Found::No; fseek(text, 0, SEEK_END); f.sectors = uint32_t(ftell(text) / 512); f.piece[0].from = 1000; f.pieces = 1; return Found::Yes; } if (i >= int(paks.size())) return Found::No; fseek(paks[size_t(i)], 0, SEEK_END); f.sectors = uint32_t(ftell(paks[size_t(i)]) / 512); f.piece[0].from = uint32_t(i); f.pieces = 1; return Found::Yes; }
 }
 
 // ---- other Sentries ----
@@ -118,7 +122,7 @@ static void world() {
   uint32_t now = millis();
   for (auto& p : peers) if (int32_t(now - p->next) >= 0) {
     p->next = now + 100;
-    if (speaks) p->d.hear(words, 27, int8_t(p->rssi), now);
+    if (speaks) p->d.hear(spoken, 27, int8_t(p->rssi), now);
     p->d.tick(now, esp_random());
     uint16_t who; if (p->d.ask(who) != PlayDate::Ask::None) p->d.answer(p->yes, now);
     if (p->d.game() == Date::Battle) p->d.move(int(esp_random() % 3));
@@ -169,6 +173,7 @@ int main(int argc, char** argv) {
     std::istringstream i(line); std::string c; i >> c; if (c.empty() || c[0] == '#') continue;
     int a = 0, b = 0, d = 0;
     printf("%7.1f %s\n", hostMicros / 1e6, line.c_str());
+    if (c == "words") { std::string p; i >> p; text = fopen(p.c_str(), "rb"); continue; }
     if (c == "card") { std::string p; while (i >> p) if (FILE* f = fopen(p.c_str(), "rb")) paks.push_back(f); continue; }
     if (c == "hour") { i >> a; hostClock = 1767139200 + a * 3600; continue; }
     if (!up) { up = true; setup(); }
@@ -211,6 +216,7 @@ int main(int argc, char** argv) {
     else if (c == "poke") { i >> a >> b; tapWhere([&](int x, int y) { return yoru::onCat(x, y) && !yoru::onCat(x, y - H * a / 100 - 3) && yoru::onCat(x, y - H * a / 100) && x > W * b / 100; }, "poke"); }
     else if (c == "rub") { Screen::Tap t; t.rub = true; i >> t.x >> t.y; taps.push_back(t); run(120); }
     else if (c == "owner") i >> app.settings.v25.owner;
+    else if (c == "age") { i >> a >> b; app.settings.v27.age = uint8_t(a); app.settings.v27.diary = uint8_t(b); app.settings.v27.asked = 1; }
     else if (c == "broke") { i >> a; yoru::pet.broke(a); }
     else if (c == "days") { i >> a; yoru::pet.pass(uint32_t(a) * 1440); }
     else if (c == "wear") { i >> a >> b >> d; yoru::pet.dress(a, b); yoru::pet.decorate(d); yoru::paint(); }

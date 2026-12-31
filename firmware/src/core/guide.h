@@ -16,13 +16,19 @@ enum class Topic : uint8_t {
 struct Lesson {
   const char* title;
   bool attack;            // an attack, rather than a device or signal that is simply around
+};
+const Lesson& lesson(Topic t);
+// The lesson itself, from the memory card. Big, so keep it only for a moment.
+struct LessonText {
   const char* part[4];    // what it is, how it works, why it matters, how to stay safe
   const char* question;
   const char* answer[3];
-  uint8_t right;
+  int right;
   const char* because;    // shown after answering
+  bool load(Topic t);     // false without the card, and then every part says so
+ private:
+  char text_[1200];
 };
-const Lesson& lesson(Topic t);
 extern const char* const kPartNames[4];
 Topic topicOf(Threat t);  // Count when there is no lesson for it
 

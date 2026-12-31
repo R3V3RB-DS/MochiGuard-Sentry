@@ -13,6 +13,7 @@ extern mc::Pet pet;
 void begin();                    // after the settings were read
 void tick(uint32_t now);         // time goes by for it, whatever is on the screen
 void enter(Scr s);
+void about();                    // Talk, starting with whatever it doesn't know yet: the age group and the diary
 Scr at();
 ui::Frame around();              // its own screens have a smaller picture with buttons around it
 bool busy();                     // a scene is playing, which a tap ends

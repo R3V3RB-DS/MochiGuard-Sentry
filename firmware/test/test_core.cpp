@@ -13,6 +13,8 @@
 #include "../src/core/pet.h"
 #include "../src/core/fun.h"
 #include "../src/core/quiz.h"
+#include "../src/core/talk.h"
+#include "../src/core/words.h"
 #include "../src/core/playdate.h"
 #include "../src/core/art.h"
 #include "../src/core/clock.h"
@@ -834,7 +836,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 26);
+  CHECK(firmwareVersion() == 27);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -963,8 +965,8 @@ static void test_team() {
   for (uint32_t day = 0, id = 1; day < 4000; day++) { j.tick(now += Team::kRefillMs + 1); for (int k = 0; k < 7; k++) j.find(Find(k), id++ * 104729, now); }
   CHECK(j.level() > 100 && j.found(Find::Camera) > 3000);  // memory filling up does not stop growth
   for (int i = 0; i < int(Topic::Count); i++) {
-    const Lesson& l = lesson(Topic(i));
-    CHECK(strlen(l.title) <= 24 && strlen(l.question) <= 80 && l.right < 3 && strlen(l.because) <= 110);
+    LessonText l; CHECK(l.load(Topic(i)));
+    CHECK(strlen(lesson(Topic(i)).title) <= 24 && strlen(l.question) <= 80 && l.right < 3 && strlen(l.because) <= 110);
     for (auto* p : l.part) CHECK(strlen(p) > 30 && strlen(p) <= 172);
     for (auto* a : l.answer) CHECK(strlen(a) <= 28);
   }
@@ -1368,16 +1370,16 @@ static void testPet() {
   // A present a day, and more for a week in a row.
   { Pet q; q.hatch(12345); q.tick(0, 1800000000, false); CHECK(q.gift() == 1 && q.gift() == 0); q.tick(1000, 1800000000 + 86400, false); CHECK(q.gift() == 2); q.tick(2000, 1800000000 + 3 * 86400, false); CHECK(q.gift() == 1); }
   for (uint32_t r = 0; r < 3000000; r += 4999) { Pet q; q.hatch(r * 977); CHECK(q.cantStand() != q.favourite() && q.cantStand() < 10 && q.favouriteToy() < 5 && Pet::traitName(q.trait())[0]); }
-  // The quiz: eight right of ten open the next level, wrong ones come back, and nothing counts twice.
+  // The quiz: ten right of fifteen open the next level, wrong ones come back, and nothing counts twice.
   { Pet q; q.hatch(7); int before = -1, asked = 0, ups = 0; uint32_t rr = 1;
     while (q.quizLevel() < kQuizLevels && asked < 500) {
       rr = rr * 1103515245u + 12345u;
       int k = q.quizNext(rr >> 8, before); CHECK(k != before && k / kQuizEach == q.quizLevel());
       bool good = asked % 3 != 0; ups += q.quizAnswer(k, good); before = k; asked++;
     }
-    CHECK(ups == kQuizLevels && asked < 80); uint32_t xp = q.xp(); int k = q.quizNext(5, before); q.quizAnswer(0, true); q.quizAnswer(0, true); CHECK(q.xp() <= xp + 1 + 15 && k >= 0 && k < 50 && !q.quizAnswer(99, true));
+    CHECK(ups == kQuizLevels && asked < 120); uint32_t xp = q.xp(); int k = q.quizNext(5, before); q.quizAnswer(0, true); q.quizAnswer(0, true); CHECK(q.xp() <= xp + 1 + 15 && k >= 0 && k < 75 && !q.quizAnswer(99, true));
     Pet z; CHECK(z.load(q.blob(), q.blobSize()) && z.quizLevel() == kQuizLevels); }
-  for (int i = 0; i < kQuizLevels * kQuizEach; i++) { const Question& q = question(i); CHECK(strlen(q.ask) <= 62 && strlen(q.because) <= 130 && strcmp(q.answer[1], q.answer[2])); for (auto* x : q.answer) CHECK(strlen(x) >= 1 && strlen(x) <= 27); }
+  for (int i = 0; i < kQuizLevels * kQuizEach; i++) { Question q; CHECK(q.load(i)); CHECK(strlen(q.ask) <= 62 && strlen(q.because) <= 130 && strcmp(q.answer[1], q.answer[2])); for (auto* x : q.answer) CHECK(strlen(x) >= 1 && strlen(x) <= 27); }
   // One fight a day teaches it something.
   uint32_t x = m.xp(); m.fought(1800000000 + 3 * 86400); m.fought(1800000000 + 3 * 86400 + 50); CHECK(m.xp() == x + 4 && m.fights() == 2);
   CHECK(m.meet(77) && !m.meet(77) && m.friends() == 1);
@@ -1621,7 +1623,62 @@ static void test_warmth() {
   Warmth r; r.start(20); r.hear(-50, 1); CHECK(r.step() == Warmth::Hot);
 }
 
-int main() {
+struct WordsFile : Pack::Source {
+  std::vector<uint8_t> d; bool gone = false;
+  bool read(uint32_t s, void* to, int n) override { if (gone) return false; memset(to, 0, size_t(n) * 512); size_t a = size_t(s) * 512; if (a < d.size()) memcpy(to, &d[a], std::min(size_t(n) * 512, d.size() - a)); return true; }
+};
+// Every way through every talk, for one age. Nothing may be missing, and what isn't safe must never be written down.
+static void walk(uint16_t from, Age age, bool diary) {
+  std::vector<uint16_t> todo = {from}, seen;
+  while (todo.size()) {
+    uint16_t at = todo.back(); todo.pop_back();
+    bool known = false; for (uint16_t s : seen) known = known || s == at;
+    if (known) continue;
+    seen.push_back(at);
+    for (uint32_t r = 0; r < 6; r++) {
+      Talk t;
+      CHECK(t.go(at, age, diary, "Fifteen letters", r * 1000003u)); CHECK(t.lines >= 1 && t.buttons >= 1);
+      for (int i = 0; i < t.lines; i++) CHECK(t.line[i].text[0] && strlen(t.line[i].text) < 83 && t.line[i].act <= uint8_t(cast::Act::Sneeze) && t.line[i].prop <= int(cast::Fx::OutGotchi));
+      if (!diary) for (int i = 0; i < t.lines; i++) CHECK(!strstr(t.line[i].text, "in our diary") && !strstr(t.line[i].text, "in the diary"));
+      for (int i = 0; i < t.buttons; i++) { CHECK(t.button[i].label[0]); if (t.button[i].next < Talk::FirstDeed) todo.push_back(t.button[i].next); }
+    }
+  }
+  CHECK(from == words::FeelStep ? seen.size() > 45 : seen.size() >= 1);
+}
+static void test_words(const char* path) {
+  words::close();
+  char b[200];
+  CHECK(!words::open() && words::count(words::Group::Chat) >= 6 && words::get(words::Group::Chat, 3, b, sizeof(b)) > 5 && !words::count(words::Group::Quiz));
+  { Question q; LessonText l; CHECK(!q.load(0) && !l.load(Topic::Skimmer) && strstr(l.part[2], "memory card") && !l.answer[0][0]); }
+  for (Age a : {Age::Unknown, Age::Child, Age::Teen, Age::Adult}) { walk(words::BasicStep, a, false); Talk t; CHECK(t.go(words::AgeStep, a, false, "x", 1) && t.buttons == 3 && t.button[2].next == Talk::AgeAdult && !t.go(words::FeelStep, a, false, "x", 1)); }
+  CHECK(!strcmp(makerName(0x004C), "Apple") && !makerName(0x0301)[0] && makerWanted() == 0x0301); makerFound(0x0301, "Somebody"); CHECK(!strcmp(makerName(0x0301), "Somebody") && makerWanted() == kNoMaker);
+  static WordsFile f;  // stays open for the other tests
+  if (FILE* in = fopen(path, "rb")) { int c; while ((c = fgetc(in)) != EOF) f.d.push_back(uint8_t(c)); fclose(in); }
+  const uint32_t n = uint32_t(f.d.size() / 512);
+  WordsFile bad = f; bad.d[9000] ^= 4; CHECK(!words::open(bad, n)); bad = f; bad.d[2] = 'x'; CHECK(!words::open(bad, n)); CHECK(!words::open(f, n - 1));
+  CHECK(words::open(f, n) && words::open());
+  for (int g = 0; g < int(words::Group::Step); g++) {
+    char big[1200];
+    CHECK(words::count(words::Group(g)) > 0);
+    for (int i = 0; i < words::count(words::Group(g)); i++) CHECK(words::get(words::Group(g), i, big, sizeof(big)) > 0);
+    if (g >= int(words::Group::Quiz)) CHECK(!words::get(words::Group(g), words::count(words::Group(g)), big, sizeof(big)));
+  }
+  CHECK(!words::get(words::Group::Chat, 0, b, 3) && !b[0]);
+  for (Age a : {Age::Unknown, Age::Child, Age::Teen, Age::Adult}) for (bool d : {false, true}) for (uint16_t s : {uint16_t(words::FeelStep), uint16_t(words::AgainStep), uint16_t(words::AgeStep), uint16_t(words::DiaryStep), uint16_t(words::BasicStep), uint16_t(words::HelpStep)}) walk(s, a, d);
+  // A talk about a bad day goes into the diary, one about not being safe never does.
+  { Talk t; auto press = [&](const char* l) { for (int i = 0; i < t.buttons; i++) if (!strcmp(t.button[i].label, l)) { uint16_t n = t.choose(i); return n < Talk::FirstDeed ? t.go(n, Age::Child, true, "Alex", 4) : true; } return false; };
+    CHECK(t.go(words::FeelStep, Age::Child, true, "Alex", 3) && !t.worth() && press("Sad") && press("Friends") && press("We argued") && press("Maybe") && press("Yes") && press("A teacher") && !t.write() && press("Okay") && t.write() && t.worth());
+    CHECK(!strcmp(t.feeling, "Sad") && !strcmp(t.why, "Friends") && !strcmp(t.more, "What happened: We argued. Someone to talk to: Yes. Who: A teacher"));
+    char l[320]; diaryLine(1800000000, 5, 60, t.feeling, t.why, t.more, l, sizeof(l)); CHECK(!strcmp(l, "2027-01-15 09:00,Sad,Friends,\"What happened: We argued. Someone to talk to: Yes. Who: A teacher\"\r\n"));
+    diaryLine(0, 700, 60, "Good", "", "", l, sizeof(l)); CHECK(!strcmp(l, "time not known (11 min after starting),Good,,\"\"\r\n"));
+    t.fresh(); CHECK(t.go(words::FeelStep, Age::Child, true, "Alex", 3) && press("Sad") && press("Family") && press("No") && t.secret() && !t.worth() && press("I get hurt") && press("Okay") && press("No") && !t.worth());
+    CHECK(strstr(t.line[t.lines - 1].text, "0800 1111")); }
+  f.gone = true; CHECK(words::get(words::Group::Chat, 2, b, sizeof(b)) > 0 && !words::open());  // pulled out: what is built in takes over
+  f.gone = false; CHECK(words::open(f, n));
+}
+
+int main(int argc, char** argv) {
+  test_words(argc > 1 ? argv[1] : "");
   test_warmth(); test_slow_tags(); test_phone_hunt(); test_tags_that_move(); test_places();
   test_motion();
   testStage();

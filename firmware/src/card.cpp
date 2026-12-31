@@ -28,6 +28,8 @@ static constexpr const char* kLog = "/" PRODUCT_FILE "-log.csv";
 static constexpr const char* kOld = "/" PRODUCT_FILE "-log-old.csv";
 static constexpr const char* kFound = "/" PRODUCT_FILE "-found.csv";
 static constexpr const char* kFoundOld = "/" PRODUCT_FILE "-found-old.csv";
+static constexpr const char* kDiary = "/" PRODUCT_FILE "-feelings.csv";
+static constexpr const char* kDiaryOld = "/" PRODUCT_FILE "-feelings-old.csv";
 static constexpr uint32_t kMaxFound = 20000000;  // about 200,000 finds, and as many again in the older file
 static constexpr uint32_t kMaxBytes = 1000000;  // about 10,000 events, then the older file is replaced
 static constexpr uint32_t kWriteMs = 60000, kRetryMs = 600000;  // looking for a missing card stalls the sentry a little
@@ -93,6 +95,7 @@ bool hold(uint32_t hz) {
   state.present = held;
   return held;
 }
+bool awake() { return drive != 0xFF; }
 void release() { held = false; unmount(); speed = 8000000; }  // slow is safe for the log
 
 bool File::read(uint32_t sector, void* to, int count) {
@@ -127,7 +130,7 @@ Found find(int number, File& out) {
   Found r = Found::No;
   fat::File f = fat::file();
   char name[24];
-  snprintf(name, sizeof(name), number ? "%c:/sentry%d.pak" : "%c:/sentry.pak", '0' + drive, number + 1);
+  snprintf(name, sizeof(name), number == kWords ? "%c:/words.pak" : number ? "%c:/sentry%d.pak" : "%c:/sentry.pak", '0' + drive, number + 1);
   if (f && f_open(f.get(), name, FA_READ) == FR_OK) {
     FATFS* fs = f->obj.fs;
     uint32_t step = fs->csize, count = 0;
@@ -270,6 +273,22 @@ const char* takeIn(int number, uint32_t at, uint32_t total) {
 }
 const char* tookIn(bool& done) { const char* wrong = packin::finish(done); unmount(); return wrong; }
 void stopTaking() { packin::stop(); unmount(); }
+
+bool diary(const char* line, uint32_t len) {
+  if (!mount()) return false;
+  bool ok = appendTo(kDiary, kDiaryOld, kMaxBytes, mc::kDiaryHead) && put(line, len);
+  if (out) ok = shut() && ok;
+  unmount();
+  return ok;
+}
+bool eraseDiary() {
+  if (!mount()) return false;
+  unlink(kDiary);
+  unlink(kDiaryOld);
+  const bool ok = !there(kDiary) && !there(kDiaryOld);
+  unmount();
+  return ok;
+}
 
 bool erase() {
   if (!mount()) return false;

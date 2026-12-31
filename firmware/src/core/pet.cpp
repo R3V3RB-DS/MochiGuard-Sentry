@@ -13,7 +13,7 @@ namespace mc {
 struct Pace { int16_t line; int16_t fast[Pet::kStages], slow; };
 static constexpr Pace kPace[] = {{3800, {1500, 1000, 600, 300}, 9}, {3800, {500, 350, 220, 120}, 9}, {3800, {1100, 750, 450, 220}, 9}, {3000, {400, 400, 400, 300}, 20}};
 static constexpr int kBad = 3200;  // hungry or dirty enough to fall ill after a day of it
-static constexpr uint32_t kGrowAt[Pet::kStages] = {0, 60, 250, 900};
+static constexpr uint32_t kGrowAt[Pet::kStages] = {0, 40, 180, 600};
 
 void Pet::add(Need n, int much) {
   int16_t& v = s_.need[int(n)];

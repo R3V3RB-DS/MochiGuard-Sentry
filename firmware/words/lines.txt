@@ -1,0 +1,296 @@
+# What the cat says. One line each, at most 78 letters. The first few of a group, with a *, are also kept in the
+# program for a board without its card. Groups are found by their place in this file, so add new ones at the end only.
+
+[Chat]
+*I counted every WiFi. Twice.
+*Skimmer? Not on my watch.
+*Nine lives, zero viruses.
+*Did you hear that packet?
+*Purr-fectly quiet.
+*I like it when you're here.
+*One day I'll catch that red dot.
+*Your router says hi.
+I can smell a fake hotspot.
+Update your things, human.
+Long passwords taste best.
+I'm not lazy. I'm low power.
+Guarding is my cardio.
+I saw a Bluetooth toothbrush once.
+Tell me I'm fluffy.
+Beep. That was me.
+Whiskers at full signal.
+Is it snack time?
+I blinked. Still guarding.
+No bugs under the sofa.
+I dream in channels.
+Radio waves tickle.
+That lamp is suspicious.
+I'd make a great firewall.
+Knock knock? Blocked.
+Same password twice? Never.
+Trust me. I'm a cat.
+I pushed a cup. For science.
+Two hearts, one antenna.
+Stay sharp, stay fluffy.
+I sorted the shadows by size.
+I had a word with the fridge. It hums.
+Every lamp is a tiny sun. Think about it.
+I practised my serious face. How is it?
+My tail is a very good antenna.
+I listened to the walls. They have nothing to add.
+A packet a day keeps the hackers away.
+I guard, therefore I am.
+Do routers dream of blinking lights?
+I tried counting sheep. They all had WiFi.
+I'm not staring. I'm scanning.
+Nobody sneaks past these whiskers.
+I like it when it's just us.
+That was a very good minute. Next one, please.
+If I fits, I sits. If I sits, I guard.
+Hackers hate this one weird cat.
+I've been awake since you plugged me in.
+My favourite channel? Eleven. It's cosy.
+I heard a car lock itself. Good car.
+You look like someone with good passwords.
+Somewhere, a printer is offline. As always.
+I keep my claws and my software up to date.
+Is it Friday yet? I like Fridays.
+I wrote a poem. Miau. The end.
+I chased a signal. It got away.
+You blinked first. I win.
+Being fluffy is a full-time job.
+Some gadgets shout. I prefer to listen.
+Today I learned that boxes have insides.
+I'd share my snack, but it's gone.
+A quiet night is a good night.
+Careful, freshly licked paws.
+I like your face. It's very human.
+I think the kettle likes me.
+Did you drink some water today?
+Straighten your back. Now we both look taller.
+Rain on the window is my favourite show.
+I put my ears up. Better reception.
+Stretch with me. Front paws first.
+I found a sunbeam. Don't tell anyone.
+Who's a good human? You are.
+I promised the moon I'd keep watch.
+Silence is also an answer. Mostly.
+My to-do list: guard, nap, guard.
+I'm small, but my alerts are loud.
+If anything beeps, it wasn't me. Probably.
+One day I'll learn to open doors.
+I checked behind the sofa. All clear.
+I put a tiny lock on my diary.
+Thanks for charging me up. Literally.
+[Hungry]
+*My tummy says error 404.
+*Is it dinner time yet?
+I could eat a whole router.
+I had a dream about ramen.
+My bowl looks sad. Look at it.
+Feed the guard, please.
+[Dirty]
+*I need a bubble bath.
+*Do I smell? Be honest.
+Even my shadow is dusty.
+My fur has its own weather.
+A bath? If you insist.
+I left paw prints on the moon.
+[Lonely]
+*Play with me?
+*I'm bored. Throw a ball.
+Hello? Anyone?
+The ball is lonely too.
+One quick game?
+I made up a game. It needs two.
+[Tired]
+*Just five minutes...
+*Battery low. Mine.
+So... sleepy...
+My eyelids are heavy signals.
+I'll guard from my pillow.
+Yawning is catching. Careful.
+[Ill]
+*I don't feel so good.
+*Can I have some medicine?
+My nose is warm and my paws are cold.
+Everything is a bit wobbly today.
+[Cross]
+*Hmph. You forgot me.
+*No food, no guarding.
+I'm not talking to you.
+You know what you did. Nothing. That's the problem.
+I'm on strike. Snacks end strikes.
+[Cheeky]
+*I hid your left sock. Good luck.
+*Bet you can't tickle me.
+It wasn't me. Whatever it was.
+I'm the boss. You're the staff.
+I changed your alarm. Joking. Or am I?
+I practised your walk. It's very funny.
+Catch me! Oh wait, I live in a box.
+I told the router a secret. Now everyone knows.
+You've got something on your face. A smile!
+I would help, but this is more fun to watch.
+[Cuddly]
+*Stay a little longer?
+*Your hands are nice and warm.
+I saved you half my cushion.
+Stroke me? Pretty please?
+Can I sit on your lap? Pretend I can.
+You smell like home.
+I purr louder when it's you.
+One more minute of this, please.
+Hugs count double on cold days.
+I warmed up this spot for you.
+[Brave]
+*No hacker gets past these claws!
+*I'm not scared of the dark. It's scared of me.
+I'd fight a dragon for you.
+Danger? Point me at it.
+I stared at the vacuum cleaner. It went first.
+Behind me! Oh. It was a moth.
+A guard never runs. Except to dinner.
+Thunder? That's just the sky purring.
+Let them come. I had breakfast.
+Being brave is being scared and doing it anyway.
+[Sleepy]
+*I had the best nap. Now, another.
+*Is it bedtime yet?
+I guard best with one eye closed.
+Five more minutes. Or fifty.
+I slept through my nap.
+My dream had better WiFi.
+Wake me if it's important. Or lunch.
+Pillows are the best invention.
+I'm resting my eyes. Both of them. For hours.
+Zzz... what? I was guarding.
+[Foodie]
+*I dreamt of a pizza as big as a router.
+*What's for dinner? And after that?
+I can hear the fridge from here.
+Snacks are just tiny friends.
+Cheese is just milk that made an effort.
+I rate today four fish out of five.
+I can smell toast. Somewhere, there's toast.
+Cooking is science you can lick.
+My favourite signal is the dinner bell.
+Is a noodle a string you can eat?
+[Curious]
+*Why is WiFi invisible?
+*What's behind that wall? I can hear it.
+Teach me something today!
+Where do radio waves go to sleep?
+How many bees does a jar of honey take?
+Is the moon also listening?
+What does that button do? And that one?
+I followed an ant. It was very busy.
+Do fish know they're wet?
+If I mew into a cave, who mews back?
+[Joke]
+*Why did the cat sit on the laptop? | To keep an eye on the mouse!
+*What do you call a pile of kittens? | A meow-ntain!
+*Why was the computer cold? | It left its Windows open!
+*What is a hacker's favourite season? | Phishing season!
+Why did the WiFi go to school? | To get a better connection!
+What's a cat's favourite colour? | Purr-ple!
+Why don't robots get scared? | They have nerves of steel!
+How do trees get online? | They log in!
+What do you get from a cross keyboard? | The wrong key-ttens!
+Why did the router need a nap? | It was tired of being linked to everyone!
+What does a cat say when it's hurt? | Me-OW!
+Where do spiders look things up? | On the web!
+What do cats like for breakfast? | Mice krispies!
+Why did the phone wear glasses? | It lost its contacts!
+What do you call a cat on the beach? | Sandy claws!
+Why was the keyboard so tired? | It had two shifts!
+What did the ocean say to the shore? | Nothing. It just waved!
+Why can't a bicycle stand on its own? | It's two tyred!
+What do you call a bear with no teeth? | A gummy bear!
+Why did the scarecrow win a prize? | He was outstanding in his field!
+What is a cat's favourite film? | The Sound of Mew-sic!
+How does the moon cut its hair? | Eclipse it!
+What do you call cheese that isn't yours? | Nacho cheese!
+Why did the tomato blush? | It saw the salad dressing!
+What runs but never gets tired? | A tap!
+Why are ghosts bad at lying? | You can see right through them!
+What do you call a sleeping dinosaur? | A dino-snore!
+Why did the biscuit go to the doctor? | It felt crumby!
+What kind of music do balloons hate? | Pop!
+How do you make an octopus laugh? | With ten-tickles!
+Why did the banana go to the doctor? | It wasn't peeling well!
+What do you call a cat with eight legs? | An octo-puss!
+Why don't eggs tell jokes? | They'd crack each other up!
+Which side of a cat has the most fur? | The outside!
+What did one wall say to the other? | Meet you at the corner!
+Why did the maths book look sad? | It had too many problems!
+What do clouds wear under their trousers? | Thunderpants!
+What do you give a sick lemon? | Lemon aid!
+Why did the hacker leave the beach? | Too many nets!
+What's a computer's favourite snack? | Microchips!
+Where do astronauts leave their cars? | At parking meteors!
+Why are fish so clever? | They live in schools!
+What do you call a snowman in July? | A puddle!
+Why did the clock get told off? | It tocked too much!
+What does a spy cat say? | My name is Paw. James Paw!
+How do bees get to school? | On the school buzz!
+Why did the robot go on holiday? | To recharge its batteries!
+What has hands but can't clap? | A clock!
+What do you call a magic dog? | A labracadabrador!
+Why was the broom late? | It over-swept!
+What did the zero say to the eight? | Nice belt!
+What's orange and sounds like a parrot? | A carrot!
+[Tip]
+*Don't share your school or address online.
+*Someone online asks for a secret? Tell a grown-up.
+*Lock your screen when you walk away.
+*Three random words make a great password.
+Cover the camera when you don't use it.
+Free game money? It's nearly always a trick.
+Never meet an online friend on your own.
+A pop-up says you have a virus? Close it.
+Ask before you post a photo of a friend.
+If a chat feels wrong, stop and tell someone.
+Mistakes happen. Telling someone soon always helps.
+Different password for every game. Ask for help to store them.
+Log out when you use someone else's computer.
+Turn off Bluetooth when you don't need it.
+A real friend never asks for your password.
+Not sure if a message is real? Ask in person.
+Free WiFi is fine for games, not for secrets.
+Downloads belong in the real app shop.
+Someone is mean online? Save it, block it, tell someone.
+Your birthday is a bad password. Everybody knows it.
+Put your name on nothing you don't want shared.
+Big prize, no contest? Then it's bait.
+Check who can see your posts. Friends only is best.
+A stranger who says they're your age might not be.
+Two locks are better than one. Turn on login codes.
+QR codes are links. Look before you go.
+Take a break from the screen. Your eyes will thank you.
+Pictures can show where you live. Look at the background.
+Don't click when you're in a hurry. That's the trick.
+Update today, sleep well tonight.
+If it feels like a secret you shouldn't keep, tell someone.
+Think before you share. The internet never forgets.
+[Adult tip]
+*Your bank never asks for your full password or PIN.
+*Told to move money to a safe account? Hang up. It's a scam.
+*Use a password manager. Remember one, forget the rest.
+Turn on login codes for your email first. It opens the rest.
+Family in trouble on a new number? Call the old one.
+Change the router's admin password, not just the WiFi one.
+Back up twice: once at home, once somewhere else.
+Old router without updates? Time to replace it.
+Put smart gadgets on the guest WiFi.
+Cover the keypad, and wiggle the card slot first.
+A caller wants to see your screen? Say no and hang up.
+Check your bank app weekly. Small tests come before big thefts.
+Lock your SIM with your provider, so nobody can move your number.
+A bill by email with new bank details? Phone them first.
+Read the sender's whole address, not just the name.
+Keep one recovery code on paper, somewhere safe.
+UK: forward scam texts to 7726. It's free.
+Selling a phone? Sign out, then erase it.
+Your tags and headphones can be found too. Name them wisely.
+Deleted the app? The account is still there. Close it too.

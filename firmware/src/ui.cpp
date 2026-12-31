@@ -157,6 +157,7 @@ struct HomePlan { bool wide; int px, py, crop, rows, x, y, w, foot; };
 static constexpr int kSmallW = 160, kSmallH = 168;
 static Frame frameNow = Frame::None;
 void frame(Frame f) { frameNow = f; }
+static int talkTop(Gfx& g) { return std::min(g.width(), g.height()) > 300 ? 84 : 60; }  // the words of a talk
 static HomePlan homePlan(Gfx& g) {
   int W = g.width(), H = g.height();
   HomePlan p = {};
@@ -169,7 +170,8 @@ static HomePlan homePlan(Gfx& g) {
   } else {
     p.px = (W - 240) / 2; p.py = 24 + (H - 68 - p.rows) / 2; p.x = p.px; p.w = 240; p.y = p.py - 21; p.foot = p.py + p.rows;
   }
-  if (frameNow != Frame::None) { p.px = (W - kSmallW) / 2; p.py = (H - kSmallH) / 2; p.crop = 0; p.rows = kSmallH; }
+  if (frameNow == Frame::Talk) { p.crop = 0; p.rows = kSmallH; p.px = p.wide ? (W / 2 - kSmallW) / 2 : (W - kSmallW) / 2; p.py = talkTop(g) + (p.wide ? (H - talkTop(g) - kSmallH) / 2 : 0); }
+  else if (frameNow != Frame::None) { p.px = (W - kSmallW) / 2; p.py = (H - kSmallH) / 2; p.crop = 0; p.rows = kSmallH; }
   return p;
 }
 void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows, bool& small) { HomePlan p = homePlan(g); x = p.px; y = p.py; crop = p.crop; small = frameNow != Frame::None; rows = small ? 252 : p.rows; }
@@ -239,7 +241,18 @@ void home(Gfx& g, const Home& v, bool full) {
 void screenBox(Gfx& g, const Box& b, int& x, int& y) { HomePlan p = homePlan(g); x = p.px + b.x; y = p.py + b.y - p.crop; }
 
 // The buttons around the small picture. Upright they are above and below it, sideways to its left and right.
+static Button talkBox(Gfx& g, int count, int i) {
+  const int W = g.width(), H = g.height(), top = talkTop(g), n = count - 1;
+  const bool wide = W > H;
+  if (i == n) return wide ? Button{ActAllow, "", W - 42, 2, 40, top - 4} : Button{ActAllow, "", W - 39, top + 2, 37, 44};
+  const int x0 = wide ? W / 2 + 2 : 0, y0 = wide ? top : top + kSmallH, w = W - x0, h = H - y0;
+  const int across = n < 2 ? 1 : wide ? (n < 4 ? 1 : 2) : n < 4 ? n : n == 4 ? 2 : 3, down = (n + across - 1) / across;
+  int c = i % across, r = i / across, in = r == down - 1 ? n - r * across : across;  // a last row with fewer is spread out
+  const int x = x0 + w * c / in, y = y0 + h * r / down;
+  return {ActAllow, "", x + 2, y + 2, x0 + w * (c + 1) / in - x - 4, y0 + h * (r + 1) / down - y - 4};
+}
 static Button frameBox(Gfx& g, int count, int i) {
+  if (frameNow == Frame::Talk) return talkBox(g, count, i);
   const int W = g.width(), H = g.height(), sx = (W - kSmallW) / 2, sy = (H - kSmallH) / 2;  // the room on each side of it
   auto cell = [&](int x, int y, int w, int h, int n, int k, bool down) -> Button {
     const int from = (down ? h : w) * k / n, to = (down ? h : w) * (k + 1) / n;
@@ -294,7 +307,7 @@ void knobs(Gfx& g, const char* head, Icon icon, const Knob* k, int count, bool f
   for (int i = 0; i < count; i++) {
     Button b = knobBox(g, count, i);
     uint32_t fill = k[i].hot ? kGold : k[i].off ? mix(kBg, kPanel, 60) : kPanel, col = k[i].hot ? kInk : k[i].off ? mix(kDim, kBg, 50) : kText;
-    const bool bare = framed && (b.w < 50 || b.h < 44);  // only a picture
+    const bool bare = framed && (b.w < 50 || b.h < (frameNow == Frame::Talk ? 36 : 44));  // only a picture
     if (framed && i == count - 1) fill = kRaise, col = kText;
     card(g, b.x, b.y, b.w, b.h, 8, fill, kBg, k[i].hot ? mix(kGold, 0xFFFFFFu, 40) : mix(fill, kTeal, 30));
     ink(g, &type::Body14, col, fill);
@@ -302,7 +315,7 @@ void knobs(Gfx& g, const char* head, Icon icon, const Knob* k, int count, bool f
     if (bare) type::icon(g, k[i].icon, b.x + b.w / 2, b.y + b.h / 2, 28, framed && i == count - 1 ? kText : ic, fill);
     else if (framed) {
       if (b.h >= 66 && b.w >= 70) ink(g, &type::Head16, col, fill);
-      int is = b.h >= 62 ? 40 : 28, lh = g.fontHeight(), y = b.y + (b.h - is - lh) / 2;
+      int is = b.h >= 62 ? 40 : b.h < 48 ? 20 : 28, lh = g.fontHeight(), y = b.y + (b.h - is - lh) / 2;
       type::icon(g, k[i].icon, b.x + b.w / 2, y + is / 2, is, ic, fill);
       if (int(g.textWidth(k[i].label)) > b.w - 6) g.setFont(&type::Body14);
       if (int(g.textWidth(k[i].label)) > b.w - 4) g.setFont(&type::Body11);
@@ -358,6 +371,22 @@ void bubble(Gfx& g, const Box& b, const char* text) {
   g.setTextDatum(top_center);
   wrapped(g, text, x + b.w / 2, y + (b.h - h) / 2, b.w - 22, y + b.h);
   g.setTextDatum(top_left);
+  g.endWrite();
+}
+
+void frameTalk(Gfx& g, const char* text, bool picture) {
+  static constexpr uint32_t kPaper = 0xFFF8EEu, kPen = 0x2B1748u;
+  const int W = g.width(), top = talkTop(g), w = W > g.height() ? W - 47 : W - 4;
+  static const type::Font* const fonts[] = {&type::Body24, &type::Body18, &type::Body14, &type::Body11};
+  int h = 0, k = top > 60 ? 0 : 1;
+  for (; k < 4; k++) { g.setFont(fonts[k]); h = wrapped(g, text, 0, 0, w - 16, 10000, false); if (h <= top - 9 || k == 3) break; }
+  g.startWrite();
+  type::panel(g, 2, 2, w, top - 5, 11, kPaper, kPen, kBg, 2, 0);
+  ink(g, fonts[k], kPen, kPaper);
+  g.setTextDatum(top_center);
+  wrapped(g, text, 2 + w / 2, 2 + (top - 5 - h) / 2, w - 16, top - 3);
+  g.setTextDatum(top_left);
+  if (!picture) { HomePlan p = homePlan(g); g.fillRect(p.px, p.py, kSmallW, kSmallH, kBg); type::icon(g, Icon::Cat, p.px + kSmallW / 2, p.py + kSmallH / 2, 40, kGold, kBg); }
   g.endWrite();
 }
 
@@ -828,7 +857,7 @@ struct Entry { const char* s; Icon i; uint32_t c; };
 static const Entry kEntries[] = {
   {"Hunt", Icon::Hunt, kGold}, {"Trackers", Icon::Pin, kCoral}, {"Nearby", Icon::Eye, kSky}, {"Radar", Icon::Radar, kMint}, {"Full sweep", Icon::Sweep, kGold}, {"Log", Icon::Log, kGold}, {"Tools", Icon::Wrench, kMint},
   {"Play", Icon::Game, 0}, {"Guard", Icon::Shield, 0}, {"Settings", Icon::Gear, 0},
-  {"Care", Icon::Paw, kGold}, {"Talk", Icon::Message, kGold}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
+  {"Care", Icon::Paw, kGold}, {"Talk", Icon::Message, kGold}, {"About you", Icon::Name, kPink}, {"Child", Icon::Paw, kSky}, {"Teen", Icon::Game, kMint}, {"Adult", Icon::Learn, kLilac}, {"Diary: on", Icon::Log, kGreen}, {"Diary: off", Icon::Log, kDim}, {"Delete diary", Icon::Close, kCoral}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
   {"Foes", Icon::Bug, kCoral}, {"Toys", Icon::Paw, kSky}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
   {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
   {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Guarding", Icon::Shield, kGold}, {"Always guard", Icon::Shield, 0}, {"Cat decides", Icon::Cat, 0}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},

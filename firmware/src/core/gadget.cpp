@@ -14,7 +14,34 @@ static const char* const kNames[] = {
 static_assert(countOf(kNames) == size_t(Gadget::Count), "a name for every gadget");
 const char* gadgetName(Gadget g) { return g < Gadget::Count ? kNames[int(g)] : ""; }
 
-const char* makerName(uint16_t id) { return id < countOf(kCompanyAt) ? kMakerText + kCompanyAt[id] : ""; }
+// Names from the memory card, for makers that are not among the common ones. The oldest makes room.
+static constexpr int kCache = 32;
+static struct { uint16_t id; char name[21]; } cache[kCache];
+static int cached = 0, cacheAt = 0;
+static uint16_t wanted[8];
+static int wants = 0;
+
+const char* makerName(uint16_t id) {
+  if (id == kNoMaker) return "";
+  size_t lo = 0, hi = countOf(kCompanies);
+  while (lo < hi) {
+    size_t mid = (lo + hi) / 2;
+    if (kCompanies[mid].id == id) return kMakerText + kCompanies[mid].at;
+    if (kCompanies[mid].id < id) lo = mid + 1; else hi = mid;
+  }
+  for (int i = 0; i < cached; i++) if (cache[i].id == id) return cache[i].name;
+  for (int i = 0; i < wants; i++) if (wanted[i] == id) return "";
+  if (wants < int(countOf(wanted))) wanted[wants++] = id;
+  return "";
+}
+uint16_t makerWanted() { return wants ? wanted[0] : kNoMaker; }
+void makerFound(uint16_t id, const char* name) {
+  if (wants && wanted[0] == id) memmove(wanted, wanted + 1, size_t(--wants) * sizeof(wanted[0]));
+  cache[cacheAt].id = id;
+  snprintf(cache[cacheAt].name, sizeof(cache[0].name), "%s", name);
+  if (cached < kCache) cached++;
+  cacheAt = (cacheAt + 1) % kCache;
+}
 
 const char* brandOf(const Mac& m) {
   if (madeUp(m)) return nullptr;

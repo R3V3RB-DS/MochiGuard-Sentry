@@ -10,7 +10,11 @@
 #include "core/clock.h"
 #include "core/fun.h"
 #include "core/names.h"
+#include "core/talk.h"
+#include "core/words.h"
+#include "card.h"
 #include "friends.h"
+#include "library.h"
 #include "player.h"
 #include "radio.h"
 #include "sound.h"
@@ -19,6 +23,7 @@
 namespace yoru {
 
 using namespace mc;
+using Lines = mc::words::Group;
 using cast::Act;
 using cast::Fx;
 using type::Icon;
@@ -102,10 +107,17 @@ ui::Frame around();
 // On its own screens the words stand beside the picture, only what it says is on top of it.
 static void frameWords(const Words& w) {
   auto& g = app.screen.gfx();
+  if (around() == ui::Frame::Talk) {
+    if (wordsStale || strcmp(w.say, drawn_.say)) ui::frameTalk(g, w.say, player::ready());
+    player::hole(0, 0, 0, 0, 0, 0); player::hole(1, 0, 0, 0, 0, 0);
+    drawn_ = w;
+    wordsStale = false;
+    return;
+  }
   static int cells[4];
   int now[4];
   for (int i = 0; i < 4; i++) now[i] = pet.need(Need(i));
-  if (around() == ui::Frame::Around) { if (scr != Scr::Talk && (wordsStale || memcmp(now, cells, sizeof(now)))) { memcpy(cells, now, sizeof(now)); ui::frameNeeds(g, cells, pet.stage() >= Pet::kStages - 1 ? -1 : pet.growth()); } }
+  if (around() == ui::Frame::Around) { if (wordsStale || memcmp(now, cells, sizeof(now))) { memcpy(cells, now, sizeof(now)); ui::frameNeeds(g, cells, pet.stage() >= Pet::kStages - 1 ? -1 : pet.growth()); } }
   else if (w.top == Top::Caption && (wordsStale || strcmp(w.head, drawn_.head) || strcmp(w.line, drawn_.line) || w.hue != drawn_.hue)) ui::frameCaption(g, w.head, w.line, w.hue);
   player::hole(0, 0, 0, 0, 0, 0);
   ui::Box t;
@@ -278,37 +290,25 @@ static Idle doing = {Act::Idle, -1, 0};
 static uint32_t breakAt = 0;      // from then on, the next thing it plays with that can break does
 static uint32_t doneAt = 0, talkAt = 20000;
 
-static const char* const kChat[] = {
-  "I counted every WiFi. Twice.", "Skimmer? Not on my watch.", "Nine lives, zero viruses.", "Did you hear that packet?", "Purr-fectly quiet.", "I like it when you're here.", "One day I'll catch that red dot.", "Your router says hi.",
-  "I can smell a fake hotspot.", "Update your things, human.", "Long passwords taste best.", "I'm not lazy. I'm low power.", "Guarding is my cardio.", "I saw a Bluetooth toothbrush once.", "Tell me I'm fluffy.", "Beep. That was me.",
-  "Whiskers at full signal.", "Is it snack time?", "I blinked. Still guarding.", "No bugs under the sofa.", "I dream in channels.", "Radio waves tickle.", "That lamp is suspicious.", "I'd make a great firewall.", "Knock knock? Blocked.",
-  "Same password twice? Never.", "Trust me. I'm a cat.", "I pushed a cup. For science.", "Two hearts, one antenna.", "Stay sharp, stay fluffy."};
-static const char* const kHungry[] = {"My tummy says error 404.", "Is it dinner time yet?", "I could eat a whole router."};
-static const char* const kDirtyLine[] = {"I need a bubble bath.", "Do I smell? Be honest.", "Even my shadow is dusty."};
-static const char* const kLonely[] = {"Play with me?", "I'm bored. Throw a ball.", "Hello? Anyone?"};
-static const char* const kTired[] = {"Just five minutes...", "Battery low. Mine.", "So... sleepy..."};
-static const char* const kIllLine[] = {"I don't feel so good.", "Can I have some medicine?"};
-static const char* const kCrossLine[] = {"Hmph. You forgot me.", "No food, no guarding.", "I'm not talking to you."};
-// Four lines for each character, in the order of Pet::Trait.
-static const char* const kOwn[Pet::Traits][4] = {
-  {"I hid your left sock. Good luck.", "Bet you can't tickle me.", "It wasn't me. Whatever it was.", "I'm the boss. You're the staff."},
-  {"Stay a little longer?", "Your hands are nice and warm.", "I saved you half my cushion.", "Stroke me? Pretty please?"},
-  {"No hacker gets past these claws!", "I'm not scared of the dark. It's scared of me.", "I'd fight a dragon for you.", "Danger? Point me at it."},
-  {"I had the best nap. Now, another.", "Is it bedtime yet?", "I guard best with one eye closed.", "Five more minutes. Or fifty."},
-  {"I dreamt of a pizza as big as a router.", "What's for dinner? And after that?", "I can hear the fridge from here.", "Snacks are just tiny friends."},
-  {"Why is WiFi invisible?", "What's behind that wall? I can hear it.", "Teach me something today!", "Where do radio waves go to sleep?"}};
+// Something of this kind to say, from the memory card or, without it, the few in the program.
+static const char* any(Lines g) {
+  static char t[80];
+  const int n = mc::words::count(g);
+  if (n) mc::words::get(g, int(rnd(uint32_t(n))), t, sizeof(t)); else t[0] = 0;
+  return t;
+}
 template <size_t N> static const char* any(const char* const (&l)[N]) { return l[rnd(N)]; }
 
 static void chat() {
   static char t[80];
   switch (pet.feeling()) {
-    case Feeling::Cross: say(any(kCrossLine)); return;
-    case Feeling::Ill: say(any(kIllLine)); return;
+    case Feeling::Cross: say(any(Lines::Cross)); return;
+    case Feeling::Ill: say(any(Lines::Ill)); return;
     case Feeling::Asleep: return;
-    case Feeling::Hungry: say(any(kHungry)); return;
-    case Feeling::Dirty: say(any(kDirtyLine)); return;
-    case Feeling::Lonely: say(any(kLonely)); return;
-    case Feeling::Tired: say(any(kTired)); return;
+    case Feeling::Hungry: say(any(Lines::Hungry)); return;
+    case Feeling::Dirty: say(any(Lines::Dirty)); return;
+    case Feeling::Lonely: say(any(Lines::Lonely)); return;
+    case Feeling::Tired: say(any(Lines::Tired)); return;
     case Feeling::Upset: snprintf(t, sizeof(t), rnd(2) ? "I'm still cross about %s." : "I don't want to talk about %s. Play with me?", brokenThing()); say(t); return;
     default: break;
   }
@@ -316,7 +316,7 @@ static void chat() {
   int h = hour(), b, n;
   switch (rnd(9)) {
     case 0: say(cast::kTheme[themeNow].line); return;
-    case 4: case 5: say(kOwn[pet.trait()][rnd(4)]); return;
+    case 4: case 5: say(any(Lines(int(Lines::Cheeky) + int(pet.trait())))); return;
     case 6:
       if (!app.settings.v25.owner[0]) break;
       snprintf(t, sizeof(t), rnd(2) ? "I'm glad you're my human, %s." : "Psst, %s. Want to play?", you());
@@ -333,7 +333,7 @@ static void chat() {
       break;
     default: break;
   }
-  say(any(kChat));
+  say(any(Lines::Chat));
 }
 
 // Now and then it asks for something small. A tap on the cat is the answer. Nothing happens when nobody answers.
@@ -351,7 +351,26 @@ static constexpr Wish kWish[] = {
   {Act::Happy, -1, "Tell me I'm fluffy? Tap me!", Act::Happy, int8_t(Fx::Hearts), "I knew it."}};
 static constexpr int kWishes = sizeof(kWish) / sizeof(kWish[0]);
 static int wish = -1, lastWish = -1;
+enum class From : uint8_t { Start, Feel, About };  // where a talk begins
+static From talkFrom = From::Start;
 static uint32_t wishUntil = 0, wishAt = 0;
+// Once a day, for someone who keeps a diary: how are you? A tap on the cat starts the talk.
+static constexpr Wish kDaily = {Act::Wave, int8_t(Fx::Hearts), "", Act::Happy, -1, ""};
+static const Wish& wishOf(int i) { return i < kWishes ? kWish[i] : kDaily; }
+static int dayAsks = 0;
+static bool toAsk() {
+  static uint16_t day = 0;
+  const uint32_t clock = clockNow();
+  const uint16_t today = clock ? uint16_t((int64_t(clock) + app.settings.v4.tzMinutes * 60) / 86400) : 0;
+  if (today != day) { day = today; dayAsks = 0; }
+  if (app.settings.v27.diary != 1 || dayAsks >= 3 || (today && app.settings.v27.day == today) || (clock && hour() < 7)) return false;
+  dayAsks++;  // three times a day at most, and nothing happens when nobody answers
+  return true;
+}
+static void askedToday() {
+  dayAsks = 3;
+  if (uint32_t clock = clockNow()) { app.settings.v27.day = uint16_t((int64_t(clock) + app.settings.v4.tzMinutes * 60) / 86400); store::saveSettings(app.settings); }
+}
 static bool quietHours() { return app.settings.v4.quiet && inHours(hour(), app.settings.v4.quietFrom, app.settings.v4.quietTo); }
 static void wishes(uint32_t now) {
   if (!wishAt) wishAt = (now + 120000) | 1;
@@ -360,18 +379,24 @@ static void wishes(uint32_t now) {
   wishAt = (now + 240000 + rnd(240000)) | 1;
   const Feeling f = pet.feeling();
   if (driving || quietHours() || friends::near() || (f != Feeling::Fine && f != Feeling::Glad)) return;
-  wish = int(rnd(kWishes));
+  const bool daily = toAsk();
+  static char how[48];
+  wish = daily ? kWishes : int(rnd(kWishes));
   if (wish == lastWish) wish = (wish + 1) % kWishes;
-  lastWish = wish;
-  wishUntil = now + 15000;
+  if (!daily) lastWish = wish;
+  const uint32_t ms = daily ? 40000 : 15000;
+  wishUntil = now + ms;
   talkAt = std::max(talkAt, now + 60000);
-  say(kWish[wish].ask, 15000);
+  if (daily) snprintf(how, sizeof(how), "How are you today, %s? Tap me!", you());
+  say(daily ? how : kWish[wish].ask, ms);
   voice(sound::Tune::Meow);
 }
 bool answer() {
   if (wish < 0 || scr != Scr::Home || busy() || int32_t(millis() - wishUntil) >= 0) return false;
-  const Wish& k = kWish[wish];
+  const Wish& k = wishOf(wish);
+  const bool daily = wish == kWishes;
   wish = -1; saidUntil = 0;
+  if (daily) { talkFrom = From::Feel; enter(Scr::Talk); return true; }
   pet.treat();
   clearShow();
   Beat& b = add(k.then, 3200, 0, k.with); b.say = k.thanks; b.tune = sound::Tune::Happy;
@@ -414,7 +439,7 @@ static Look idleLook(uint32_t now) {
     case Feeling::Hungry: case Feeling::Lonely: if (turn || pet.percent(f == Feeling::Hungry ? Need::Food : Need::Happy) < 20) { l.act = Act::Sad; return l; } break;
     default: break;
   }
-  if (wish >= 0) { l.act = kWish[wish].act; l.front = kWish[wish].front; l.sign = -1; return l; }
+  if (wish >= 0) { l.act = wishOf(wish).act; l.front = wishOf(wish).front; l.sign = -1; return l; }
   if (!doneAt) doneAt = (now + 9000) | 1;
   if (!breakAt) breakAt = (now + 15 * 60000u) | 1;
   if (int32_t(now - doneAt) >= 0) {
@@ -635,75 +660,148 @@ static void duelMove(Move m) {
   play();
 }
 
-// ---- talking: a friend to turn to. What is chosen here is never kept or sent anywhere ----
+// ---- talking: a friend to turn to, see core/talk.h. The diary is written here, and only here ----
 
-static int talkOf = 0;           // 0: what to talk about, 1: how someone feels, 2: breathing together
+static Talk chatting;
+static int lineAt = 0;            // which of its lines is up. The answers come with the last one
+static bool written = false, breathing = false, rough = false;  // rough: the last talk was about something hard. Never saved
 static uint32_t breathFrom = 0;
-static const char* const kJoke[][2] = {
-  {"Why did the cat sit on the laptop?", "To keep an eye on the mouse!"}, {"What do you call a pile of kittens?", "A meow-ntain!"}, {"Why was the computer cold?", "It left its Windows open!"},
-  {"What is a hacker's favourite season?", "Phishing season!"}, {"Why did the WiFi go to school?", "To get a better connection!"}, {"What's a cat's favourite colour?", "Purr-ple!"},
-  {"Why don't robots get scared?", "They have nerves of steel!"}, {"How do trees get online?", "They log in!"}, {"What do you get from a cross keyboard?", "The wrong key-ttens!"},
-  {"Why did the router need a nap?", "It was tired of being linked to everyone!"}, {"What does a cat say when it's hurt?", "Me-OW!"}, {"Where do spiders look things up?", "On the web!"}};
-static const char* const kTip[] = {
-  "Don't share your school or address online.", "Someone online asks for a secret? Tell a grown-up.", "Lock your screen when you walk away.", "Three random words make a great password.", "Cover the camera when you don't use it.",
-  "Free game money? It's nearly always a trick.", "Never meet an online friend on your own.", "A pop-up says you have a virus? Close it.", "Ask before you post a photo of a friend.", "If a chat feels wrong, stop and tell someone.",
-  "Mistakes happen. Telling someone soon always helps.", "Different password for every game. Ask for help to store them."};
-// Each feeling has its own reaction, and takes turns with its lines. First how the cat shares it, then something that helps.
-struct Mood { Act act, then; int fx, thenFx; sound::Tune tune; int next; const char* share[3]; const char* help[4]; const char* end; };
-static const Mood kMoods[] = {
-  {Act::Cheer, Act::Dance, int(Fx::Stars), int(Fx::Notes), sound::Tune::Happy, -1,
-   {"Yay, %s! That makes my tail wiggle.", "Good? Then I'm good too, %s!", "Best news today, %s!"},
-   {"What made it good? Do a bit more of that.", "Tell someone about it. Good things grow when shared.", "Remember this one for a rainy day.", "Got some to spare? Do something kind for someone."}, nullptr},
-  {Act::Look, Act::Wave, int(Fx::Qmarks), -1, sound::Tune::Meow, 2,
-   {"So-so days happen, %s. I like you anyway.", "Not great, not awful. I get those too, %s.", "Thanks for being honest, %s."},
-   {"A drink of water and a big stretch can help.", "Pick one small job and finish it. That feels nice.", "Some fresh air might wake you up a bit.", "Put on a song you love."}, "Or shall I tell you a joke?"},
-  {Act::Sad, Act::Happy, -1, int(Fx::Hearts), sound::Tune::Purr, -1,
-   {"I'm sorry you're sad, %s. I'm right here.", "Oh, %s. Come and sit with me.", "It's okay to be sad, %s. It's okay to cry too."},
-   {"Feelings are like weather. This one will move on.", "Try drawing it, or writing it down.", "Do one cosy thing: a blanket, a book, a warm drink.", "You don't have to cheer up right away."}, "A hug or a chat with someone you trust helps too."},
-  {Act::Angry, Act::Idle, int(Fx::Puffs), -1, sound::Tune::Hiss, 1,
-   {"Grr! I puff up when I'm angry too, %s.", "Hmph! Let it out, %s. I can take it.", "Being angry is allowed, %s."},
-   {"Count to ten slowly before you say anything.", "Squeeze a pillow hard, then let go.", "Walk away for a bit. You can talk about it later.", "When you're calm, say: I felt angry because..."}, "Still cross? Breathe with me. If it stays, talk to someone you trust."},
-  {Act::Look, Act::Happy, int(Fx::Sweat), int(Fx::Hearts), sound::Tune::Purr, 1,
-   {"Thank you for telling me, %s.", "Worries feel bigger alone, %s. Now we're two.", "I get wobbly paws sometimes too, %s."},
-   {"Name five things you can see. It slows your thoughts.", "Is there one small thing you can do about it now?", "Write the worry down, so your head can let go.", "Put your feet flat on the floor and drop your shoulders."}, "Tell someone you trust as well. You don't have to fix it alone."}};
-static int talkNext = -1;        // the button that would help now
-static void talkKnob(int hit) {
-  static uint32_t jokeAt = rnd(100), tipAt = rnd(100);
-  const bool last = hit == (talkOf == 2 ? 0 : talkOf == 1 ? 5 : 4);
-  if (last && !talkOf) { enter(Scr::Home); return; }
+// More things that can come next, besides those of Talk.
+enum : uint16_t { NextStart = Talk::FirstDeed - 1, NextTip = Talk::FirstDeed - 2, NextFeel = Talk::FirstDeed - 3 };
+
+static Age age() { return Age(std::min<uint8_t>(app.settings.v27.age, 3)); }
+static bool diaryOn() { return app.settings.v27.diary == 1 && mc::words::open(); }
+static bool note(bool all) {  // one line in the diary. Not all: someone stopped halfway, so only the feeling goes in
+  std::unique_ptr<char[]> l(new (std::nothrow) char[320]);
+  if (!l) return false;
+  const size_t n = diaryLine(clockNow(), millis() / 1000, app.settings.v4.tzMinutes, chatting.feeling, all ? chatting.why : "", all ? chatting.more : "", l.get(), 320);
+  written = true;
+  return card::diary(l.get(), uint32_t(n));
+}
+static void endTalk() { if (diaryOn() && !written && chatting.worth()) note(false); chatting.fresh(); written = breathing = false; }
+
+static void own(const char* text, Act act, int prop) {  // a step that isn't on the card
+  chatting.lines = chatting.buttons = lineAt = 0;
+  Talk::Line& l = chatting.line[chatting.lines++];
+  snprintf(l.text, sizeof(l.text), "%s", text);
+  l.act = uint8_t(act); l.prop = int8_t(prop);
   knobsStale = true;
-  talkNext = -1;
-  if (last) { talkOf = 0; return; }
-  if (pet.asleep()) sleepNow(false);
-  clearShow();
-  if (talkOf == 1) {
-    talkOf = 0;
-    static char t[84];
-    static uint8_t turn[5] = {uint8_t(rnd(12)), uint8_t(rnd(12)), uint8_t(rnd(12)), uint8_t(rnd(12)), uint8_t(rnd(12))};
-    const Mood& m = kMoods[hit];
-    const int i = turn[hit]++ % 12;
-    snprintf(t, sizeof(t), m.share[i % 3], you());
-    Beat& a = add(m.act, 4200, 0, m.fx); a.say = t; a.tune = m.tune;
-    Beat& b = add(m.then, 5500, 0, m.thenFx); b.say = m.help[i % 4];
-    if (m.end) { Beat& c = add(Act::Wave, 5500); c.say = m.end; }
-    talkNext = m.next;
-    play();
-    return;
+}
+static void reply(Icon i, const char* label, uint16_t next) {
+  Talk::Button& b = chatting.button[chatting.buttons++];
+  b.icon = uint8_t(i); b.next = next;
+  snprintf(b.label, sizeof(b.label), "%s", label);
+}
+static bool step(uint16_t s) {
+  const uint32_t r = esp_random();
+  const bool on = diaryOn();
+  if (!chatting.go(s, age(), on, you(), r)) return false;
+  // Only say that it is in the diary when it is.
+  if (on && chatting.write() && chatting.worth() && !written && !note(true)) chatting.go(s, age(), false, you(), r);
+  lineAt = 0; knobsStale = true;
+  return true;
+}
+static void topics() {
+  char t[84];
+  endTalk();
+  snprintf(t, sizeof(t), "I'm all ears, %s. What shall we do?", you());
+  own(t, Act::Idle, -1);
+  reply(Icon::Heart, "How I feel", NextFeel); reply(Icon::Moon, "Calm", Talk::Breathe); reply(Icon::Smile, "Joke", Talk::Joke); reply(Icon::Shield, "Tip", NextTip);
+}
+static void follow(uint16_t next) {
+  switch (next) {
+    case Talk::Done: enter(Scr::Home); return;
+    case NextStart: topics(); return;
+    case NextFeel: {
+      endTalk();
+      if (app.settings.v27.diary == 1) askedToday();
+      if (!mc::words::open()) { if (!step(mc::words::BasicStep)) topics(); return; }
+      if (!step(rough ? mc::words::AgainStep : mc::words::FeelStep)) topics();
+      return;
+    }
+    case Talk::Breathe: breathing = true; breathFrom = millis(); knobsStale = true; return;
+    case Talk::Joke: {
+      static uint32_t at = rnd(100);
+      char b[160];
+      const char* f[2];
+      const int n = mc::words::count(Lines::Joke);
+      if (!n || !mc::words::fields(Lines::Joke, int(at++ % uint32_t(n)), b, sizeof(b), f, 2)) { topics(); return; }
+      own(f[0], Act::Look, int(Fx::Qmarks));
+      Talk::Line& l = chatting.line[chatting.lines++];
+      snprintf(l.text, sizeof(l.text), "%s", f[1]); l.act = uint8_t(Act::Cheer); l.prop = int8_t(Fx::Stars);
+      reply(Icon::Smile, "Another", Talk::Joke); reply(Icon::Back, "Back", NextStart);
+      return;
+    }
+    case NextTip: {
+      static uint32_t at = rnd(100);
+      const int n = mc::words::count(Lines::Tip), grown = age() == Age::Adult ? mc::words::count(Lines::AdultTip) : 0;
+      char b[84];
+      const int i = int((at += 7) % uint32_t(std::max(1, n + grown)));
+      mc::words::get(i < n ? Lines::Tip : Lines::AdultTip, i < n ? i : i - n, b, sizeof(b));
+      own(b, Act::Look, int(Fx::Magnify));
+      reply(Icon::Shield, "Another", NextTip); reply(Icon::Back, "Back", NextStart);
+      return;
+    }
+    case Talk::AgeChild: case Talk::AgeTeen: case Talk::AgeAdult:
+      app.settings.v27.age = uint8_t(next == Talk::AgeChild ? Age::Child : next == Talk::AgeTeen ? Age::Teen : Age::Adult);
+      store::saveSettings(app.settings);
+      if (app.settings.v27.diary || !mc::words::open() || !step(mc::words::DiaryStep)) topics();
+      return;
+    case Talk::DiaryYes: case Talk::DiaryNo:
+      app.settings.v27.diary = next == Talk::DiaryYes ? 1 : 2;
+      store::saveSettings(app.settings);
+      if (next == Talk::DiaryYes) follow(NextFeel); else topics();
+      return;
+    default: if (!step(next)) topics();
   }
-  switch (hit) {
-    case 0: talkOf = 1; return;
-    case 1: talkOf = 2; breathFrom = millis(); return;
-    case 2: { auto& j = kJoke[jokeAt++ % (sizeof(kJoke) / sizeof(kJoke[0]))]; Beat& a = add(Act::Look, 4500, 0, int(Fx::Qmarks)); a.say = j[0]; Beat& b = add(Act::Cheer, 4000, 0, int(Fx::Stars)); b.say = j[1]; b.tune = sound::Tune::Happy; break; }
-    case 3: { Beat& a = add(Act::Look, 6500, 0, int(Fx::Magnify)); a.say = kTip[tipAt++ % (sizeof(kTip) / sizeof(kTip[0]))]; a.tune = sound::Tune::Tick; break; }
+}
+static void beginTalk() {
+  const From from = talkFrom;
+  talkFrom = From::Start;
+  library::again();
+  if (pet.asleep()) pet.sleep(false);
+  chatting.fresh(); written = breathing = false;
+  const auto& v = app.settings.v27;
+  if (!v.age && step(mc::words::AgeStep)) return;
+  if (!v.diary && mc::words::open() && step(mc::words::DiaryStep)) return;
+  if (from == From::Feel) follow(NextFeel); else topics();
+}
+void about() { talkFrom = From::About; enter(Scr::Talk); }
+
+static void talkTap(int hit) {  // -1: somewhere beside the buttons
+  if (breathing) { if (hit == 0) { breathing = false; topics(); } return; }
+  const bool more = lineAt + 1 < chatting.lines;
+  if (hit == (more ? 1 : chatting.buttons)) { follow(Talk::Done); return; }
+  if (more) { lineAt++; knobsStale = true; return; }  // a tap anywhere turns the page
+  if (hit < 0) return;
+  voice(sound::Tune::Tick);
+  stroke();
+  const uint16_t next = chatting.choose(hit);
+  if (next == Talk::Done || next < NextFeel) {
+    static const char* const hard[] = {"Sad", "Angry", "Worried"};
+    if (chatting.feeling[0]) { rough = chatting.secret(); for (const char* h : hard) rough = rough || !strcmp(h, chatting.feeling); }
   }
-  play();
+  follow(next);
 }
 static void talk(uint32_t now, Look& l, Words& w) {
-  if (talkOf == 1) { l.act = Act::Look; snprintf(w.say, sizeof(w.say), "How do you feel, %s?", you()); return; }
-  if (talkOf != 2) { l.act = Act::Idle; snprintf(w.say, sizeof(w.say), "I'm all ears, %s.", you()); return; }
+  if (!breathing) {
+    const Talk::Line& t = chatting.line[lineAt];
+    l.act = Act(t.act); l.front = t.prop;
+    snprintf(w.say, sizeof(w.say), "%s", t.text);
+    return;
+  }
   // In for four seconds, hold for two, out for six, five times: a minute.
   const uint32_t gone = now - breathFrom, in = gone % 12000, turn = gone / 12000;
-  if (turn >= 5) { talkOf = 0; knobsStale = true; stroke(); clearShow(); Beat& b = add(Act::Happy, 4200, 0, int(Fx::Sparkle)); b.say = "Well done. I feel calmer too."; b.tune = sound::Tune::Purr; play(); return; }
+  touchedAt = now;
+  if (turn >= 5) {
+    breathing = false;
+    stroke();
+    own("Well done. I feel calmer too.", Act::Happy, int(Fx::Sparkle));
+    voice(sound::Tune::Purr);
+    reply(Icon::Moon, "Again", Talk::Breathe); reply(Icon::Message, "Talk", NextStart); reply(Icon::Check, "Done", Talk::Done);
+    l.act = Act::Happy;
+    return;
+  }
   l.act = in < 6000 ? Act::Idle : Act::Happy;
   w.top = Top::Caption; w.hue = 0x5AB4FFu;
   snprintf(w.head, sizeof(w.head), "%s", in < 4000 ? "Breathe in..." : in < 6000 ? "Hold it..." : "And slowly out...");
@@ -731,6 +829,7 @@ void enter(Scr s) {
   if (training >= 0 && s != Scr::Train) training = -1;
   if (scr == Scr::Friends && s != Scr::Friends) friends::leave();
   Scr before = scr;
+  if (before == Scr::Talk) endTalk();
   scr = s;
   enteredAt = touchedAt = millis();
   knobsStale = true;
@@ -743,7 +842,7 @@ void enter(Scr s) {
   if (s == Scr::Names) choice = pet.nameIndex();
   if (s == Scr::Food && pet.tasted(pet.favourite())) choice = pet.favourite();
   if (s == Scr::Care && before == Scr::Home) present();
-  if (s == Scr::Talk) talkOf = 0, talkNext = -1;
+  if (s == Scr::Talk) beginTalk();
   if (s == Scr::Friends) friends::enter();
   if (s >= Scr::Duel && s <= Scr::Boxes) startGame();
   if (before == Scr::Themes) paint();
@@ -784,25 +883,25 @@ static void knobs(Panel& p) {
     case Scr::Boxes: p.head = "Boxes"; p.icon = Icon::Gift; put(Icon::Gift, "Left"); put(Icon::Gift, "Middle"); put(Icon::Gift, "Right"); put(Icon::Close, "Stop"); break;
     case Scr::Talk:
       p.head = "Talk"; p.icon = Icon::Message;
-      if (talkOf == 2) { put(Icon::Close, "Stop"); break; }
-      if (talkOf == 1) { put(Icon::Smile, "Good"); put(Icon::Paw, "So-so"); put(Icon::Heart, "Sad"); put(Icon::Loud, "Angry"); put(Icon::Warning, "Worried"); put(Icon::Back, "Back"); break; }
-      put(Icon::Heart, "Feel"); put(Icon::Moon, "Calm", talkNext == 1); put(Icon::Smile, "Joke", talkNext == 2); put(Icon::Shield, "Tip"); put(Icon::Back, "Back");
+      if (breathing) { put(Icon::Close, "Stop"); break; }
+      if (lineAt + 1 < chatting.lines) put(Icon::Next, "Next", true); else for (int i = 0; i < chatting.buttons; i++) put(Icon(chatting.button[i].icon), chatting.button[i].label);
+      put(Icon::Close, "Close");
       break;
     case Scr::Friends: p.head = "Friends"; p.icon = Icon::Friends; p.n = friends::knobs(p.k); break;
     default: break;
   }
 }
 
-static bool feeling() { return scr == Scr::Talk && talkOf == 1; }  // large buttons all around, as on Care
-static bool caring() { return (scr >= Scr::Care && scr <= Scr::Names) || feeling(); }
+static bool talking() { return scr == Scr::Talk && !breathing; }
+static bool caring() { return (scr >= Scr::Care && scr <= Scr::Names); }
 static bool away_() { return busy() && beat[beatAt].look.place; }  // in the bath or at the doctor's: the whole picture, and no buttons
-ui::Frame around() { return !caring() || !player::ready() || away_() ? ui::Frame::None : scr == Scr::Care || scr == Scr::Style || feeling() ? ui::Frame::Around : ui::Frame::Pick; }
+ui::Frame around() { return talking() ? ui::Frame::Talk : !caring() || !player::ready() || away_() ? ui::Frame::None : scr == Scr::Care || scr == Scr::Style ? ui::Frame::Around : ui::Frame::Pick; }
 void draw(bool full) {
   static Panel p;
   knobs(p);
   if (scr == Scr::Home) return;
   if (caring() && away_()) p.n = 0;
-  ui::knobs(app.screen.gfx(), around() == ui::Frame::Around && !feeling() ? pet.name() : p.head, p.icon, p.k, p.n, full);
+  ui::knobs(app.screen.gfx(), around() == ui::Frame::Around ? pet.name() : p.head, p.icon, p.k, p.n, full);
   if (around() != ui::Frame::None) wordsStale = true;
 }
 
@@ -867,6 +966,7 @@ bool tap(int x, int y) {
   knobs(p);
   int hit = ui::knobHit(app.screen.gfx(), p.n, x, y);
   if (scr == Scr::Friends) { friends::tap(hit); knobsStale = true; return true; }
+  if (scr == Scr::Talk) { talkTap(hit); return true; }
   if (hit < 0) {
     if (scr == Scr::Care && around() == ui::Frame::None && ui::homeHeroHit(app.screen.gfx(), x, y) && !onCat(x, y)) { enter(Scr::Home); return true; }  // beside the cat
     if (scr == Scr::Care && onCat(x, y)) poke(x, y);
@@ -911,7 +1011,6 @@ bool tap(int x, int y) {
         else if (r == 2) { copy.more(); waitTap = false; gameStep = 0; gameAt = millis() + 1500; gameLine = "Right! One more now"; }
       }
       break;
-    case Scr::Talk: talkKnob(hit); break;
     case Scr::Pounce: enter(Scr::Home); break;
     case Scr::Boxes:
       if (last) { enter(Scr::Home); break; }
@@ -1093,6 +1192,8 @@ void frame(uint32_t now) {
     }
     talkAt = std::max(talkAt, now + 6000);
   }
+  // Once, for a board that was set up before the cat could ask: who am I talking to, and shall I keep a diary?
+  if (auto& v = app.settings.v27; !v.asked && (!v.age || !v.diary) && scr == Scr::Home && !busy() && pet.named() && !pet.asleep() && app.settings.setupDone && !driving && now > 20000 && mc::words::open()) { v.asked = 1; store::saveSettings(app.settings); about(); }
   if (scr != Scr::Home && scr != Scr::Friends && training < 0 && int32_t(now - touchedAt) > (scr >= Scr::Duel ? 180000 : 90000)) { if (scr == Scr::Names && !pet.named()) pet.rename(pet.nameIndex()); enter(Scr::Home); }
   if (scr == Scr::Home || scr == Scr::Train) startWaiting();
   if (scr == Scr::Home && !busy()) wishes(now); else wish = -1;

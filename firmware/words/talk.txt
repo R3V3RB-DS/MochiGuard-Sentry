@@ -1,0 +1,549 @@
+# What the cat can talk about: a tree of questions and answers. tools/make_words.py checks it and packs it.
+#   @name FLAGS key=Why       a step. secret: nothing of this talk is written down. write: it goes into the diary here. keep: also in the
+#                             program, for a board without its card. key: how the diary calls the answer.
+#   [ages] Act Prop: line / other line      what it does and says, one after another. ages: c child, t teen, a adult, d only with a diary
+#   > Icon Label [ages] -> step             the buttons, six at most. In capitals: done, or something the program does.
+# Never promise what a toy can't do. It listens, gives small advice and points to people. Whatever may be unsafe leads to help.
+
+@age keep
+Look Qmarks: So I find the right words: who am I talking to?
+> Paw Child -> AGE_CHILD
+> Game Teen -> AGE_TEEN
+> Learn Adult -> AGE_ADULT
+
+@diary
+Look Book: I can keep a diary of how you feel, {name}.
+[ct] Look -: It's on my memory card. A grown-up can read it there.
+[a] Look -: It's on my memory card. Anyone who has the card can read it.
+Happy Hearts: If you say you're not safe, I don't write that down.
+Look Qmarks: Shall I keep a diary?
+> Check Yes -> DIARY_YES
+> Close No -> DIARY_NO
+
+@feel key=Feeling
+Look Qmarks: How do you feel, {name}? / How are you right now, {name}? / Tell me, {name}. How is it going?
+> Smile Good -> good
+> Paw So-so -> soso
+> Heart Sad -> sad
+> Loud Angry -> angry
+> Info Worried -> worried
+> Warning Not safe -> unsafe
+
+@again key=Feeling
+Look Hearts: I remember last time was hard. How is it now, {name}?
+> Smile Good -> better
+> Paw So-so -> soso
+> Heart Sad -> sad
+> Loud Angry -> angry
+> Info Worried -> worried
+> Warning Not safe -> unsafe
+
+@better key=What helped
+Cheer Confetti: That makes me so happy! What helped?
+> Message Talking -> end_good
+> Moon Resting -> end_good
+> Timer Time -> end_good
+> Friends Someone -> end_good
+> Trophy I did it -> end_good
+> Info Don't know -> end_good
+
+# ---- good ----
+
+@good key=Why
+Cheer Stars: Yay, {name}! What made it good? / Good? Then I'm good too! What happened? / Best news today! Tell me why.
+> Friends Friends -> good_people
+> Home Family -> good_people
+> Learn School [ct] -> good_did
+> Learn Work [a] -> good_did
+> Game A game [ct] -> good_did
+> Palette A hobby [a] -> good_did
+> Food Food -> good_small
+> Sun Just good -> good_small
+
+@good_people key=Told them
+Happy Hearts: People like that are worth more than tuna.
+Look Qmarks: Did you tell them they made your day?
+> Check Yes -> end_good
+> Message Not yet -> good_tell
+
+@good_tell
+Wave -: Tell them today. Then two people are happy.
+> Thumb Good idea -> end_good
+
+@good_did key=Best part
+Dance Notes: Look at you go! What was the best part?
+> Trophy I did it -> end_good
+> Smile It was fun -> end_good
+> Friends Together -> end_good
+
+@good_small
+Dance Notes: Small good things count double. / I collect moments like that. They're shiny.
+> Thumb They do -> end_good
+
+@end_good write
+[d] Happy Book: I put it in our diary.
+Cheer Stars: Keep this one for a rainy day. / Do a bit more of that tomorrow. / Got some to spare? Do something kind.
+> Smile A joke -> JOKE
+> Check Done -> DONE
+
+# ---- so-so ----
+
+@soso key=Why
+Wave -: So-so days happen. I like you anyway. What is it? / Not great, not awful. I get those too. What is it?
+> Moon Tired -> tired
+> Dice Bored -> bored
+> Syringe Ill -> ill
+> Timer Too busy -> busy
+> Info Don't know -> dunno
+
+@tired key=Slept badly
+Yawn -: Being tired makes everything heavier.
+Look -: Did you sleep badly?
+> Check Yes -> tired_yes
+> Close No -> tired_no
+
+@tired_yes
+Look -: Try an hour without a screen before bed tonight.
+[ct] Look -: If it goes on for weeks, tell a grown-up.
+[a] Look -: If it goes on for weeks, tell your doctor.
+> Moon I'll try -> end_ok
+
+@tired_no
+Look -: Then you may need a real break. Water, a stretch, fresh air.
+> Thumb Okay -> end_ok
+
+@bored
+Idle ToyYarn: Bored is where ideas come from!
+Look Qmarks: Shall we do something about it?
+> Dice Dare me -> dare
+> Smile A joke -> JOKE
+> Close No -> end_ok
+
+@dare
+[ct] Cheer Stars: Draw a cat with your eyes closed! / Build the tallest tower you can! / Walk like a penguin to the kitchen! / Make up a dance with three moves! / Find five things that are round!
+[a] Cheer Stars: Write to someone you haven't seen in a year! / Cook something you've never made! / Take a walk without your phone! / Tidy one drawer. Only one! / Learn a card trick!
+> Check Done! -> end_ok
+> Dice Another -> dare
+
+@ill key=Someone knows
+Sad -: Oh no. Does someone know you're ill?
+> Check Yes -> ill_yes
+> Close No -> ill_no
+
+@ill_yes
+Happy Healing: Good. Rest, drink plenty, and get well soon.
+> Thumb Okay -> end_ok
+
+@ill_no
+[ct] Look -: Tell a grown-up now, so they can look after you.
+[a] Look -: Let someone know. Not sure how bad it is? In the UK, 111 helps.
+> Thumb Okay -> end_ok
+
+@busy key=Can wait
+Dizzy Dizzystars: Too much at once? Pick the smallest thing first.
+Look -: Can any of it wait until tomorrow?
+> Check Yes -> busy_yes
+> Close No -> busy_no
+
+@busy_yes
+Happy -: Then let it wait. That's allowed.
+> Thumb Okay -> end_ok
+
+@busy_no
+Look -: Then ask for help with one part. That's clever, not weak.
+> Thumb Okay -> end_ok
+
+@dunno
+Happy -: That's okay. You don't need a reason.
+Look -: Shall we just breathe for a minute?
+> Moon Yes -> BREATHE
+> Close No -> end_ok
+
+@end_ok write
+[d] Look Book: It's in the diary.
+Happy Hearts: Thanks for telling me, {name}. / I like it when you tell me things.
+> Moon Breathe -> BREATHE
+> Smile A joke -> JOKE
+> Check Done -> DONE
+
+# ---- sad ----
+
+@sad key=Why
+Sad -: I'm sorry you're sad, {name}. What is it about? / Oh, {name}. Come and sit with me. What is it?
+> Friends Friends -> sad_friend
+> Home Family -> home
+> Heart Miss them -> miss
+> Silent Lonely -> lonely
+> Info Don't know -> sad_dunno
+> Message Other -> other
+
+@sad_friend key=What happened
+Sad -: Friends can hurt the most. What happened?
+> Swords We argued -> argued
+> Silent Left out -> leftout
+> Warning Mean to me -> mean
+
+@argued
+Look -: Arguments end. Friendships often don't.
+Wave -: You could say: I'm sorry we argued. Can we talk?
+> Thumb Maybe -> someone
+
+@leftout key=Someone to ask
+Sad -: Being left out really hurts. You're not the problem.
+Look -: Is there one person you could ask to do something?
+> Check Yes -> leftout_yes
+> Close No -> someone
+
+@leftout_yes
+Cheer -: Ask them today. One is enough to start.
+> Thumb Okay -> end_hard
+
+@mean key=Keeps happening
+Angry Puffs: That's not okay, and it's not your fault.
+Look -: Does it keep happening?
+> Check Yes -> mean_yes
+> Close No -> someone
+
+@mean_yes
+[ct] Look -: Then it's bullying. Tell a teacher or a grown-up.
+[a] Look -: Then write down what and when, and tell someone who can act.
+Look -: Keep the messages. Don't answer while you're angry.
+> Thumb Okay -> someone
+
+@home key=Safe at home
+Sad -: Families can be hard.
+Look -: Do you feel safe at home?
+> Check Yes -> home_yes
+> Close No -> unsafe
+
+@home_yes
+Happy -: Good. Then pick a calm moment, and tell them how it feels.
+Wave -: You could start with: I feel sad when...
+> Thumb Okay -> someone
+
+@miss key=Missing someone who
+Happy Hearts: Missing someone means you love them.
+Look -: Are they far away, or did they die?
+> Pin Far away -> far
+> Moon They died -> grief
+
+@far
+Wave -: Write to them, draw for them, or call them today.
+> Thumb Okay -> someone
+
+@grief
+Sad -: I'm so sorry. That's one of the hardest things there is.
+Happy Hearts: There's no wrong way to feel. Crying is fine. Laughing too.
+Look Book: Tell someone a story about them. It keeps them close.
+> Heart I will -> someone
+
+@lonely
+Happy Hearts: I'm here. But I'm a small cat, and you deserve people too.
+[ct] Wave -: You could ask someone to play, or join a club.
+[a] Wave -: A call, a class, a walk with someone. One small step.
+> Thumb Okay -> someone
+
+@sad_dunno key=Most days
+Sad -: Sad without a reason is still real.
+Look -: Is it like this most days?
+> Check Yes -> mostdays
+> Close No -> cosy
+
+@mostdays
+[ct] Look -: Then tell a grown-up or a doctor. They really can help.
+[a] Look -: Then talk to your doctor. It's common, and it can get better.
+> Thumb Okay -> someone
+> Warning It's worse -> dark
+
+@cosy
+Happy -: Do one cosy thing: a blanket, a book, a warm drink. / Try drawing it, or writing it down. / Feelings are like weather. This one will move on.
+> Thumb Okay -> someone
+
+@other
+Look -: Say it out loud. I don't understand words, but I'll sit with you.
+Happy Hearts: Saying it is often the hardest part. You did it.
+> Thumb Okay -> someone
+
+# ---- angry ----
+
+@angry key=Why
+Angry Puffs: Grr! I puff up when I'm angry too. What is it? / Hmph! Being angry is allowed. What happened?
+> Loud Shouted at -> shouted
+> Flag Not fair -> unfair
+> Swords A fight [ct] -> fight
+> Learn School [ct] -> school
+> Game A game [ct] -> game
+> CreditCard A bill [a] -> bill
+> Learn Work [a] -> work
+> Message Other [a] -> other
+> Cat Myself -> myself
+
+@shouted key=Scared of them
+Sad -: Being shouted at feels horrible.
+Look -: Are you scared of them?
+> Check Yes -> unsafe
+> Close No -> shouted_no
+
+@shouted_no
+Look -: Their anger is theirs. You don't have to carry it.
+Wave -: When it's calm, say: please don't shout, it hurts me.
+> Thumb Okay -> cool
+
+@unfair key=Can change it
+Angry Puffs: Unfair things make my tail twitch.
+Look -: Is it something you can change?
+> Check Yes -> change
+> Close No -> cant
+
+@change
+Look -: Then say what you'd like, not only what's wrong.
+> Thumb Okay -> cool
+
+@cant
+Happy Hearts: Then be kind to yourself. It still counts as hard.
+> Thumb Okay -> cool
+
+@fight key=Someone hurt
+Alert -: Oh! Did somebody get hurt?
+> Check Yes -> fight_yes
+> Close No -> fight_no
+
+@fight_yes
+Look -: Tell a grown-up now, even if you think you'll get told off.
+Look -: Are you afraid it will happen again?
+> Check Yes -> unsafe
+> Close No -> cool
+
+@fight_no
+Look -: Good. Step away first, sort it out later.
+> Thumb Okay -> cool
+
+@school key=What at school
+Look Book: Was it a person, or the work?
+> Friends A person -> mean
+> Learn The work -> schoolwork
+
+@schoolwork
+Look Book: Hard isn't the same as stupid. Ask one question tomorrow.
+> Thumb Okay -> cool
+
+@game
+Idle Gamepad: Games are built to make you try again. Sneaky, isn't it?
+Look -: Take ten minutes away from it. Then decide.
+> Thumb Okay -> cool
+
+@bill key=Money worries
+Angry Puffs: Bills! They never send nice letters.
+Look -: Is money a worry more often?
+> Check Yes -> money
+> Close No -> bill_no
+
+@bill_no
+Look Magnify: Check it line by line. They make mistakes too.
+> Thumb Okay -> cool
+
+@work
+Idle Laptop: Write the angry email. Then don't send it.
+Look -: Sleep on it. Tomorrow you'll say it better.
+> Thumb Okay -> cool
+
+@myself
+Happy Hearts: Everyone gets things wrong. I once lost to my own tail.
+Look -: What would you tell a friend who did the same?
+> Heart Be kind -> cool
+> Warning It's worse -> dark
+
+@cool
+Look -: Is it still hot in there? / How is the steam now?
+> Moon Breathe -> BREATHE
+> Check I'm okay -> someone
+
+# ---- worried ----
+
+@worried key=Why
+Happy Hearts: Thank you for telling me. What worries you? / Now there's two of us. What worries you?
+> Learn School [ct] -> small_step
+> Learn Work [a] -> small_step
+> CreditCard Money [a] -> money
+> Phone Online -> online
+> Home Family -> home
+> Moon The night [c] -> night
+> Moon Sleep [ta] -> night
+> Syringe Health -> health
+> Message Other [ct] -> w_other
+
+@small_step
+Look -: You don't have to do all of it. Only the next small step.
+Look Book: Write the rest down, so your head can let go.
+> Thumb Okay -> someone
+
+@money
+Look -: Make a list: what comes in, what goes out, what can wait.
+Look -: Call them before the date. Many will agree a plan.
+Look -: In the UK, StepChange and Citizens Advice help for free.
+> Thumb Okay -> someone
+
+@online key=What online
+Idle Laptop: The internet can be a lot. What happened?
+> Loud Mean words -> mean
+> CreditCard A trick -> scam
+> Lock A secret -> pressed
+> Camera A picture -> pressed
+
+@scam key=Gave something
+Look Magnify: Don't feel silly. Tricksters do this all day long.
+Look -: Did you give them money or a password?
+> Check Yes -> scam_yes
+> Close No -> scam_no
+
+@scam_yes
+[ct] Alert -: Tell a grown-up right now. Being quick helps the most.
+[a] Alert -: Call your bank now. In the UK, 159 reaches most of them.
+Look -: Then change that password everywhere you used it.
+> Thumb Okay -> someone
+
+@scam_no
+Cheer Stars: Well spotted! Block them and don't answer.
+> Thumb Okay -> someone
+
+@night
+[c] Scan Waves: The dark is just the room with its light off. I'm on guard.
+[ta] Look Zzz: Worries look bigger at night. Write them down for tomorrow.
+Look -: Shall we breathe until it gets quiet?
+> Moon Yes -> BREATHE
+> Close No -> someone
+
+@health
+[ct] Look -: Tell a grown-up what you feel, even if it's embarrassing.
+[a] Look -: Get it looked at. Knowing is nearly always easier.
+[a] Look -: In the UK, 111 helps day and night.
+> Thumb Okay -> someone
+
+@w_other key=Can change it
+Look -: Is it something you can change today?
+> Check Yes -> w_yes
+> Close No -> w_no
+
+@w_yes
+Cheer -: Then do one small piece of it now.
+> Thumb Okay -> someone
+
+@w_no
+Look -: Then put it down for tonight. I'll keep an eye on it.
+> Thumb Okay -> someone
+
+# ---- people ----
+
+@someone key=Someone to talk to
+Look -: Do you have anyone you can speak to about this?
+> Check Yes -> who
+> Close No -> nobody
+
+@who key=Who
+Happy -: Good. Who would you pick?
+> Home Family -> who_next
+> Friends A friend -> who_next
+> Learn A teacher [ct] -> who_next
+> Heart Partner [a] -> who_next
+> Message Other -> who_next
+
+@who_next
+Wave -: Tell them today if you can. Start with: can I tell you something?
+> Thumb Okay -> end_hard
+
+@nobody
+Happy Hearts: That's hard, and I'm glad you told me.
+[ct] Look -: A teacher or a doctor can help. Or Childline.
+[ct] Look -: Childline, UK: 0800 1111. Free, day and night.
+[a] Look -: Samaritans listen to anyone. UK: 116 123. Free, day and night.
+> Thumb Okay -> end_hard
+
+@end_hard write
+[d] Look Book: I've put it in our diary.
+Happy Hearts: You did well, {name}. Talking about it takes courage. / I'm proud of you for telling me, {name}.
+> Moon Breathe -> BREATHE
+> Smile A joke -> JOKE
+> Check Done -> DONE
+
+# ---- not safe: nothing from here is ever written down ----
+
+@pressed secret
+Happy Hearts: Thank you for telling me. This part I don't write down.
+Look -: Did someone push you for it? That's their fault, not yours.
+Alert -: Don't answer and don't pay. Keep the messages.
+> Thumb Okay -> tell
+
+@unsafe secret keep
+Happy Hearts: Thank you for telling me. That was brave.
+Look -: This part I don't write down. What is it?
+> Swords I get hurt -> hurt
+> Loud I'm scared -> scared
+> Lock A secret -> secret
+> Moon My thoughts -> dark
+
+@hurt secret keep
+Sad -: Nobody is allowed to hurt you. It's not your fault.
+> Thumb Okay -> tell
+
+@scared secret keep
+Sad -: Being scared of someone is reason enough to get help.
+> Thumb Okay -> tell
+
+@secret secret keep
+Look -: Some secrets shouldn't be kept. Telling is brave, not bad.
+> Thumb Okay -> tell
+
+@dark secret keep
+Happy Hearts: I'm really glad you told me. You matter, {name}.
+Look -: This part I don't write down.
+[ct] Look -: Please tell a grown-up now. Don't stay alone with it.
+[a] Look -: Please tell someone now. Don't stay alone with it.
+> Phone Who helps -> help
+
+@tell secret keep
+[ct] Look -: Is there a grown-up you trust, who isn't part of it?
+[a] Look -: Is there someone you trust, who isn't part of it?
+> Check Yes -> tell_yes
+> Close No -> help
+
+@tell_yes secret keep
+Wave -: Tell them today. If the first one doesn't help, tell another.
+> Phone Who else -> help
+
+@help secret keep
+Sad -: I'm just a small cat. I can't call anyone for you.
+[t] Look -: You can also text SHOUT to 85258, in the UK.
+[a] Look -: Hurt at home? UK: 0808 2000 247. Free, day and night.
+[ct] Look -: UK: Childline 0800 1111. Free, day and night. In danger? Call 999.
+[a] Look -: UK: Samaritans 116 123. Free, day and night. In danger? Call 999.
+> Phone Say again -> help
+> Check Done -> DONE
+
+# ---- without the memory card ----
+
+@basic keep
+Look Qmarks: How do you feel, {name}?
+> Smile Good -> b_good
+> Paw So-so -> b_soso
+> Heart Sad -> b_sad
+> Loud Angry -> b_angry
+> Info Worried -> b_sad
+> Warning Not safe -> unsafe
+
+@b_good keep
+Cheer Stars: Yay, {name}! Do a bit more of that tomorrow.
+> Check Done -> DONE
+
+@b_soso keep
+Wave -: So-so days happen. A drink of water and a stretch can help.
+> Check Done -> DONE
+
+@b_sad keep
+Happy Hearts: Thank you for telling me. A chat with someone you trust helps.
+> Moon Breathe -> BREATHE
+> Check Done -> DONE
+
+@b_angry keep
+Angry Puffs: Grr! I puff up too. Count to ten slowly before you speak.
+> Moon Breathe -> BREATHE
+> Check Done -> DONE

@@ -12,7 +12,9 @@ enum class Gadget : uint8_t {
 static constexpr uint16_t kNoMaker = 0xFFFF;
 
 const char* gadgetName(Gadget g);
-const char* makerName(uint16_t company);      // from the Bluetooth company number, "" when unknown
+const char* makerName(uint16_t company);      // from the Bluetooth company number, "" when unknown or not looked up yet
+uint16_t makerWanted();                       // a company whose name is only on the card, or kNoMaker
+void makerFound(uint16_t company, const char* name);  // the answer, "" when it is not there either
 uint16_t memberMaker(uint16_t uuid);          // the company behind a Bluetooth service number, or kNoMaker
 const char* brandOf(const Mac& m);            // from the start of the address, nullptr when unknown or made up
 inline bool madeUp(const Mac& m) { return m.b[0] & 2; }  // a private WiFi address, as phones use

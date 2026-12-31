@@ -6,581 +6,143 @@
 namespace mc {
 
 static const char kMakerText[] =
-  "\000Ericsson\000Nokia Mobile Phones\000Intel\000IBM\000Toshiba\0003Com\000Microsoft\000Lucent\000Motorola\000Infineon\000Qualcomm\000"
-  "Silicon Wave\000Digianswer\000Texas Instruments\000Parthus\000Broadcom\000Mitel Semiconductor\000Widcomm\000Zeevo\000Atmel\000Mitsubishi Electric\000"
-  "RTX\000KC\000Newlogic\000Transilica\000Rohde & Schwarz\000TTPCom\000Signia\000Conexant\000Inventel\000AVM Berlin\000BandSpeed\000Mansella\000"
-  "NEC\000WavePlus\000Alcatel\000NXP\000C Technologies\000Open Interface\000R F Micro Devices\000Hitachi\000Symbol\000Tenovis\000Macronix\000"
-  "GCT Semiconductor\000Norwood\000MewTel\000ST Microelectronics\000Synopsys\000Red-M\000Commil\000Computer Access\000Eclipse S.L\000Renesas\000"
-  "Mobilian\000Syntronix\000Integrated\000Panasonic\000Gennum\000BlackBerry\000IPextreme\000Systems and Chips\000Bluetooth SIG\000Seiko Epson\000"
-  "Integrated Silicon\000Conwise\000Parrot Automotive\000Socket Mobile\000Atheros\000MediaTek\000Bluegiga\000Marvell\0003DSP\000Accel Semiconductor\000"
-  "Continental\000Apple\000Staccato\000Avago\000APT\000SiRF\000Tzero\000J&M\000Free2move\0003DiJoy\000Plantronics\000Sony Ericsson\000"
-  "Harman\000Vizio\000Nordic Semiconductor\000EM\000Ralink\000Belkin\000Realtek\000Stonestreet One\000Wicentric\000RivieraWaves S.A.S\000"
-  "RDA Microelectronics\000Gibson Guitars\000MiCommand\000Band XI\000HP\0009Solutions\000Jabra\000General Motors\000A&D Engineering\000"
-  "MindTree\000Polar Electro\000Beautiful Enterprise\000BriarTek\000Summit Data\000Sound ID\000Monster\000connectBlue\000Super Smart\000"
-  "Group Sense\000Zomm\000Samsung\000Creative\000Laird Connectivity\000Nike\000lesswire\000MStar Semiconductor\000Hanlynn\000A & R Cambridge\000"
-  "Seers\000Sports Tracking\000Autonet Mobile\000DeLorme Publishing\000WuXi Vimicro\000DSEA\000TimeKeeping\000Ludus Helsinki\000BlueRadios\000"
-  "Equinux\000Garmin\000Ecotest\000GN Hearing\000Jawbone\000Topcon Positioning\000Gimbal\000Zscan Software\000Quintic\000Telit Wireless\000"
-  "Funai Electric\000Advanced PANMOBIL\000ThinkOptics\000Universal\000Airoha\000NEC Lighting\000ODM\000ConnecteDevice\000zero1.tv\000i.Tech Dynamic\000"
-  "Alpwise\000Jiangsu Toppower\000Colorfy\000Geoforce\000Bose\000Suunto\000Kensington Computer\000SR-Medizinelektronik\000Vertu\000Meta Watch\000"
-  "LINAK\000OTL Dynamics\000Panda Ocean\000Visteon\000ARP Devices\000Marelli Europe\000Caen Rfid\000Ingenieur-Systemgrup\000Green Throttle Games\000"
-  "Peter Systemtechnik\000Omegawave\000Cinetix\000Passif Semiconductor\000Saris Cycling\000Bekey\000Clarinox\000BDE\000Swirl Networks\000"
-  "Meso\000TreLab\000Qualcomm Innovation\000Johnson Controls\000Starkey Hearing\000S-Power\000Ace Sensor\000Aplix\000AAMP of America\000"
-  "Stalmart\000Amiccom\000Excelsecu Data\000Geneq\000adidas\000LG\000Onset Computer\000Selfly\000Quuppa\000GeLo\000Evluma\000MC10\000Binauric SE\000"
-  "Beats\000Microchip\000Eve\000Archos\000Dexcom\000Polar Electro Europe\000Dialog Semiconductor\000Taixingbang\000Kawantech\000Austco Communication\000"
-  "Timex Group USA\000Qualcomm Connected\000Voyetra Turtle Beach\000txtr\000Snuza\000Procter & Gamble\000Hosiden\000Muzik\000Misfit Wearables\000"
-  "Google\000Danlers\000Semilink\000inMusic Brands\000L.S. Research\000Eden Software\000Freshtemp\000KS\000ACTS\000Vtrack\000www.vtracksystems.co\000"
-  "Server\000BioResearch\000Jolly Logic\000Above Average\000Bitsplitters\000PayPal\000Witron\000Morse Project\000Kent Displays\000Nautilus\000"
-  "Smartifier\000Elcometer\000VSN\000AceUni\000StickNFind\000Crystal Alarm\000KOUKAAM a.s\000Delphi\000ValenceTech\000Stanley Black and\000"
-  "Typo\000TomTom\000Fugoo\000Keiser\000Bang & Olufsen\000PLUS Location\000Ubiquitous Computing\000Innovative Yachtter\000Demant\000Chicony\000"
-  "Atus\000Codegate\000ERi\000Transducers Direct\000Denso Ten\000Audi\000HiSilicon\000Nippon Seiki\000Steelseries\000Visybl\000Openbrain\000"
-  "Xensr\000e.solutions\00010AK\000Wimoto\000Radius Networks\000Wize\000Qualcomm Labs\000Hewlett Packard\000Baidu\000Arendi\000Skoda Auto a.s\000"
-  "Volkswagen\000Porsche\000Sino Wealth\000AirTurn\000Kinsa\000HID Global\000SEAT es\000Promethean\000Salutica Allied\000GPSI\000Nimble Devices\000"
-  "Changzhou Yongse\000SportIQ\000TEMEC Instruments\000Sony\000Assa Abloy\000Clarion\000Warehouse\000Cypress\000MADS\000Blue Maestro\000"
-  "Resolution\000Aireware\000Silvair\000Prestigio Plaza\000NTEO\000Focus\000Tencent\000Allegion\000Murata Manufacturing\000WirelessWERX\000"
-  "Nod\000B&B Manufacturing\000Alpine\000FedEx Services\000Grape\000Bkon Connect\000Lintech\000Novatel Wireless\000Ciright\000Mighty Cast\000"
-  "Ambimat\000Perytons\000Tivoli Audio\000Master Lock\000Mesh-Net\000Huizhou Desay Sv\000Tangerine\000B&W\000Pioneer\000OnBeep\000Vernier Software\000"
-  "ROL Ergo\000Pebble\000Netatmo\000Accumulate\000Amazfit\000Inmite\000ChefSteps\000micas\000Biomedical Research\000Pitius Tec S.L\000"
-  "Estimote\000Unikey\000Timer Cap\000AwoX\000yikes\000MADSGlobalNZ\000PCH\000Qingdao Yeelink\000Milwaukee Electric\000Mishik\000Ascensia Diabetes\000"
-  "Spicebox\000emberlight\000Emerson Digital\000Qblinks\000Mysphera\000LifeScan\000Volantic\000Podo Labs\000Roche Diabetes Care\000Amazon\000"
-  "Connovate\000Kocomojo\000Everykey\000Dynamic Controls\000SentriLock\000I-Syst\000Casio Computer\000LAPIS Semiconductor\000Telemonitor\000"
-  "taskit\000Mercedes-Benz\000BatAndCat\000BluDotz\000XTel Wireless\000Gigaset\000Gecko Health\000HOP Ubiquitous\000Walt Disney\000Nectar\000"
-  "bel'apps\000CORE Lighting\000Seraphim Sense\000Unico RBC\000Physical Enterprises\000Able Trend\000Konica Minolta\000Wilo SE\000Extron Design\000"
-  "Fitbit\000Fireflies\000Intelletto\000FDK\000Cloudleaf\000Maveric Automation\000Acoustic Stream\000Zuli\000Paxton Access\000WiSilica\000"
-  "VENGIT Korlatolt\000Salto Systems S.L\000TRON Forum\000Cubetech\000Cokiya\000CVS Health\000Ceruus\000Strainstall\000Channel Enterprises\000"
-  "FIAMM\000Gigalane\000EROAD\000MSA Innovation\000Icon Health and\000Wille Engineering\000Energous\000Taobao\000Canon\000Geophysical\000"
-  "Meta\000Trividia Health\000FlightSafety\000Earlens\000Sunrise Micro\000Star Micronics\000Netizens Sp. z o.o\000Nymi\000Nytec\000Trineo Sp. z o.o\000"
-  "Nest Labs\000LM\000General Electric\000i+D3 S.L\000HANA Micron\000Stages Cycling\000Cochlear Bone\000SenionLab\000Syszone\000Pulsate Mobile\000"
-  "Hong Kong HunterSun\000pironex\000Bradatech\000Transenergooil\000Bunch\000DME Microelectronics\000Bitcraze\000Hasware\000Abiogenix\000"
-  "Poly-Control\000Avi-on\000Laerdal Medical\000Fetch My Pet\000Sam Labs\000Chengdu Synwing\000Houwa System Design\000BSH\000Primus Inter Pares\000"
-  "August Home\000Gill\000Sky Wave Design\000Newlab\000ELAD\000G-wearables\000Squadrone\000Code\000Savant\000Logitech\000Innblue Consulting\000"
-  "iParking\000Koninklijke Philips\000Minelab\000Bison\000Widex\000Jolla\000Lectronix\000Caterpillar\000Freedom Innovations\000Dynamic Devices\000"
-  "Technology\000IPS\000STIR\000Sano\000Advanced\000AutoMap\000Spreadtrum\000CuteCircuit\000Valeo Service\000Fullpower\000KloudNation\000"
-  "Zebra\000Itron\000The University of\000UTC Fire and\000Cool Webthings\000DJO Global\000Gelliner\000Anyka\000Medtronic\000Gozio\000Form Lifting\000"
-  "Wahoo Fitness\000Kontakt\000Radio\000Freescale\000Verifone Systems\000AR Timing\000Rigado\000Kemppi\000Tapcentive\000Smartbotics\000"
-  "Otter\000STEMP\000LumiGeek\000InvisionHeart\000Macnica\000Jaguar Land Rover\000CoroWare\000Simplo\000Omron Healthcare\000Comodule\000"
-  "ikeGPS\000Telink Semiconductor\000Interplan\000Wyler\000IK Multimedia\000Lukoton Experience\000MTI\000Tech4home\000Hiotech\000DOTT\000"
-  "Blue Speck Labs\000Cisco\000Mobicomm\000Edamic\000Goodnet\000Luster Leaf\000Manus Machina\000Mobiquity Networks\000Praxis Dynamics\000"
-  "Philip Morris\000Comarch\000Nestl Nespresso\000Merlinia\000LifeBEAM\000Twocanoes Labs\000Muoverti\000Stamer Musikanlagen\000Tesla\000"
-  "Pharynks\000Lupine\000Siemens\000Huami Culture\000Foster Electric\000ETA\000x-Senso Solutions\000SuLong Communication\000FengFan\000"
-  "Qrio\000Pitpatpet\000MSHeli\000Trakm8\000JIN\000Alatech Tehnology\000CarePulse\000Awarepoint\000ViCentra\000Raven\000WaveWare\000Argenox\000"
-  "Bragi\00016Lab\000Masimo\000Iotera\000Endress+Hauser\000ACKme Networks\000FiftyThree\000Parker Hannifin\000Transcranial\000Uwatec\000"
-  "Orlan\000Blue Clover Devices\000M-Way\000Microtronics\000Schneider\000Sapphire Circuits\000Lumo Bodytech\000UKC Technosolution\000Xicato\000"
-  "Playbrush\000Dai Nippon Printing\000G24 Power\000AdBabble Local\000Devialet\000Altyor\000University of\000Five Interactive\000NetEase Hangzhou\000"
-  "Lexmark\000Fluke\000Yardarm\000SensaRx\000Secvre\000Glacial Ridge\000Identiv\000DDS\000SMK\000Schawbel\000XMI\000Cerevo\000Torrox\000"
-  "Gemalto\000DEKA Research &\000Domster Tadeusz\000Technogym\000Fleurbaey Bvba\000Aptcode\000Lsi Adl\000Animas\000Alps Alpine\000Oceasoft\000"
-  "Motsai Research\000Geotab\000E.G.O.\000bewhere\000Johnson Outdoors\000steute Schaltgerate\000Ekomini\000DEFA\000Aseptika\000Huawei\000"
-  "HabitAware\000ruwido austria\000ITEC\000StoneL\000Sonova\000Maven Machines\000Synapse\000WOWTech Canada\000RF Code\000Wally Ventures S.L\000"
-  "Willowbank\000SK Telecom\000Jetro\000Code Gears\000Nanolink\000IF\000RF Digital\000Church & Dwight\000Multibit\000CliniCloud\000SwiftSensors\000"
-  "Blue Bite\000ELIAS\000Sivantos\000Petzl\000storm power\000EISST\000Inexess Technology\000Currant\000C2 Development\000Blue Sky Scientific\000"
-  "Alottazs Labs\000Kupson spol. s r.o\000Areus Engineering\000Impossible Camera\000InventureTrack\000Sera4\000Itude\000Pacific Lock\000"
-  "Tendyron\000Robert Bosch\000Illuxtron\000miSport\000Chargelib\000Doppler Lab\000BBPOS\000RTB Elektronik\000Rx Networks\000WeatherFlow\000"
-  "Technicolor USA\000Bestechnic\000Raden\000Oura Health\000Claber\000Hyginex\000Hanshin Electric\000Schneider Electric\000Oort\000Chrono Therapeutics\000"
-  "Rinnai\000Swissprime\000Koha\000Genevac\000Chemtronics\000Seguro Technology\000Redbird Flight\000Dash Robotics\000LINE\000Guillemot\000"
-  "Techtronic Power\000Wilson Sporting\000Lenovo\000Ayatan Sensors\000Electronics Tomorrow\000OneSpan\000PayRange\000ABOV Semiconductor\000"
-  "AINA-Wireless\000Eijkelkamp Soil &\000BMA ergonomics\000Teva Branded\000Anima\0003M\000Empatica\000Afero\000Powercast\000Secuyou\000"
-  "OMRON\000Send\000Nippon Systemware\000Neosfar\000Fliegl Agrartechnik\000Gilvader\000Digi\000DeWalch\000Flint\000Samsung SDS\000Blur Product\000"
-  "Victron Energy\000NTT docomo\000Carmanah\000Bytestorm\000Espressif\000Unwire\000Connected Yard\000American Music\000Sensogram\000Fujitsu\000"
-  "Ardic\000Delta\000HTC\000Citizen\000Smart-Innovation\000Blackrat Software\000The Idea Cave\000GoPro\000AuthAir\000Vensi\000Indagem\000"
-  "Intemo\000DreamVisions\000Runteq\000Imagination\000CoSTAR\000Clarius Mobile\000Frequen\000Uwanna\000Lierda Science\000Silicon Laboratories\000"
-  "World Moto\000Giatec Scientific\000Loop Devices\000IACA electronique\000Proxy\000Swipp\000Life Laboratory\000FUJI\000Surefire\000Dolby Labs\000"
-  "Ellisys\000Magnitude Lighting\000Hilti\000Devdata\000Deviceworx\000Shortcut Labs\000SGL Italia\000Peeq Data\000Ducere Technologies\000"
-  "DiveNav\000RIIG AI Sp. z o.o\000Thermo Fisher\000AG Measurematics Pvt\000CHUO\000Aspenta\000Eugster Frismag\000Wurth Elektronik\000"
-  "HQ\000Lab Sensor\000Enterlab\000Eyefi\000MetaSystem\000SONO\000Jewelbots\000Compumedics\000Rotor Bike\000Astro\000Amotus\000Healthwear\000"
-  "Essex\000Grundfos\000Eargo\000Electronic Design\000Esylux\000Nippon Smt\000BM innovations\000indoormap\000OttoQ\000North Pole\0003flares\000"
-  "Electrocompaniet A.S\000Mul-T-Lock\000Airthings\000Enlighted\000Gistic\000AJP2\000COBI\000Appception\000Courtney Thorne\000Virtuosys\000"
-  "TPV\000Monitra\000Automation\000Letsense\000Etesian\000Gertec Brasil Ltda\000Drekker Development\000Whirl\000Locus Positioning\000Acuity Brands\000"
-  "Prevent Biometrics\000Arioneo\000VersaMe\000Vaddio\000Libratone\000HM\000TASER\000SafeTrust\000Heartland Payment\000Bitstrata\000Pieps\000"
-  "iRidingTechnology\000Alpha Audiotronics\000Toppan Forms\000Sigma Designs\000Spectrum Brands\000Polymap Wireless\000MagniWare\000Novotec Medical\000"
-  "Phillips-Medisize\000Matrix\000Eaton\000KYS\000Naya Health\000Acromag\000Insulet\000Wellinks\000ON Semiconductor\000Freelap\000Favero\000"
-  "BioMech Sensor\000BOLTT Sports\000Saphe\000Metormote\000littleBits\000SetPoint Medical\000BRControls\000Zipcar\000AirBolt\000Motive\000"
-  "Motiv\000Wazombi Labs O\000Orbcomm\000Nixie Labs\000AppNearMe\000Holman\000Expain\000Electronic\000Plejd\000Propeller Health\000iMCO\000"
-  "Algoria\000Apption Labs\000Cronologics\000Microdia\000lulabytes S.L\000Socit des Produits\000LLC\000Sharp\000Precision Outcomes\000"
-  "Kronos\000Ocosmos\000Embedded\000Aterica\000BluStor PMC\000Kapsch TrafficCom\000ActiveBlu\000Kohler Mira\000Noke\000Appion\000Resmed\000"
-  "Crownstone\000Xiaomi\000Infotech\000Thingsquare\000T&D\000Lavazza\000Netclearance\000Sdataway\000BLOKS\000LEGO\000Thetatronics\000Nikon\000"
-  "NeST\000South Silicon\000ALE\000CareView\000SchoolBoard\000Molex\000IVT Wireless\000Alpine Labs\000Candura Instruments\000SmartMovt\000"
-  "Token Zero\000ACE CAD Enterprise\000Medela\000AeroScout\000Esrille\000Thinkerly\000Exon Sp. z o.o\000Meizu\000Smablo\000XiQ\000Allswell\000"
-  "Comm-N-Sense Corp\000Vibradorm\000Otodata Wireless\000Propagation\000Midwest Instruments\000Alpha Nodus\000petPOMM\000Mattel\000Airbly\000"
-  "A-Safe\000Frederique Constant\000Maxscend\000Abbott\000ASB Bank\000amadas\000Applied Science\000iLumi\000Arch\000Ember\000Snapchat\000"
-  "Casambi\000Pico\000St. Jude Medical\000Intricon\000Structural Health\000Avvel\000Gallagher\000In2things\000Sysdev\000Vonkil\000Wynd\000"
-  "Contrinex\000MIRA\000Watteam\000Density\000IOT Pot India\000Sigma Connectivity\000Peg Perego\000Wyzelink\000Yota Devices\000Finsecur\000"
-  "Zen-Me Labs\0003IWare\000EnOcean\000Instabeat\000Nima Labs\000Andreas Stihl\000Nathan Rhoades\000Grob\000Actions\000SPD Development\000"
-  "Sensoan\000Qualcomm Life\000Chip-ing\000ffly4u\000IoT Instruments\000TRUE Fitness\000Reiner Kartengeraete\000Lemonjoy\000Hello\000Ozo Edu\000"
-  "Jigowatts\000Basic Micro.Com\000CUBE\000foolography\000CLINK\000Hestan Smart Cooking\000WindowMaster\000Flowscape\000PAL\000WHERE\000"
-  "Iton\000Owl Labs\000Rockford\000Becon\000Vyassoft\000Nox Medical\000Kimberly-Clark\000Trimble\000Littelfuse\000Withings\000i-developer IT\000"
-  "Relations\000Sears\000Gantner\000Authomate\000Vertex\000Airtago\000Swiss Audio\000ToGetHome\000RYSE\000Zf Openmatics\000Jana Care\000"
-  "Senix\000NorthStar Battery\000SKF\000CO-AX\000Fender Musical\000Luidia\000SEFAM\000Wireless Cables\000Lightning Protection\000Uber\000"
-  "SODA\000Fatigue Science\000Reserved\000Novalogy\000Friday Labs\000OrthoAccel\000WaterGuru\000Benning\000Dell Computer\000Kopin\000TecBakery\000"
-  "Backbone Labs\000Delsey\000Chargifi\000Trainesense\000Unify Software and\000Husqvarna\000Focus fleet and\000SmallLoop\000Prolon\000"
-  "BD Medical\000iMicroMed\000Ticto\000Meshtech\000MemCachier\000Danfoss\000SnapStyk\000Alticor\000Silk Labs\000Pillsy\000Hatch Baby\000"
-  "Blocks Wearables\000Drayson\000eBest IOT\000Helvar\000Radiance\000Nuheara\000Appside\000DeLaval\000Coiler\000Thermomedics\000Tentacle Sync\000"
-  "Valencell\000iProtoXi\000SECOM\000Tucker\000Metanate\000Kobian Canada\000Netgear\000Fabtronics Australia\000Grand Centrix\0001UP USA.com\000"
-  "Shimano\000Nain\000LifeStyle Lock\000VEGA Grieshaber\000Xtrava\000TTS Tooltechnic\000Teenage Engineering\000Tunstall Nordic\000Svep Design Center\000"
-  "Qorvo Utrecht\000Sphinx\000Atomation\000Nemik Consulting\000Rf Innovation\000Mini\000Lumenetix\0002048450 Ontario\000Spaceek\000Delta T\000"
-  "Boston Scientific\000Nuviz\000Real Time Automation\000Kolibree\000vhf elektronik\000Bonsai\000Fathom\000Bellman & Symfon\000International Forte\000"
-  "CycleLabs\000Codenex\000Kynesim\000Palago\000Insigma\000PMD\000Qingdao Realtime\000BEGA\000Pambor\000Develco\000iDesign\000TiVo\000"
-  "Control-J\000Steelcase\000iApartment\000Icom\000Oxstren Wearable\000Blue Spark\000FarSite\000mywerk\000Sinosun\000Miyoshi\000Powermat\000"
-  "Occly\000OurHub Dev IvS\000Pro-Mark\000Dynometrics\000Quintrax\000POS Tuning Udo\000Multi Care\000Revol\000Skidata\000Dev Tecnologia\000"
-  "Centrica Connected\000Automotive Data\000Igarashi Engineering\000Taelek\000CP\000Vectronix\000S-Labs Sp. z o.o\000Companion Medical\000"
-  "BlueKitchen\000Matting\000SOREX - Wireless\000ADC\000Lynxemi\000Sennheiser\000LMT Mercer\000Polymorphic Labs\000Cochlear\000METER\000"
-  "Ruuvi Innovations\000Situne\000nVisti\000DyOcean\000Uhlmann & Zacher\000And!Xor\000Popper Pay\000Vypin\000PNI Sensor\000ovrEngineered\000"
-  "GT-tronics HK\000Herbert Waldmann\000FiiO\000Vinetech\000Dallas Logic\000BioTex\000Discovery Sound\000Linkio\000Harbortronics\000Undagrid\000"
-  "Shure\000ERM\000BIOROWER\000Weba Sport und Med.\000Kartographers\000The Shadow on the\000mobike\000Inuheat\000Swiftronix\000Diagnoptics\000"
-  "Analog Devices\000Soraa\000CSR Building\000Crestron\000Neatebox\000Draegerwerk AG &\000AlbynMedical\000Averos FZCO\000VIT Initiative\000"
-  "Statsports\000Sospitas\000Dmet\000Mantracourt\000TeAM Hutchins\000Seibert Williams\000Insta\000Svantek Sp. z o.o\000Flyco Electrical\000"
-  "Thornwave Labs\000Steiner-Optik\000Novo Nordisk\000Enflux\000Safetech\000Goooled\000DOM\000Olympus\000KTS\000Anloq\000Queercon\0005th Element\000"
-  "Gooee\000Lugloc\000Blincam\000Fujifilm\000RM Acquisition\000Franceschi Marina\000Engineered Audio\000Iottive Private\0004MOD\000Lutron\000"
-  "Emerson Electric\000Guardtec\000Reactec\000EllieGrid\000Under Armour\000Woodenshark\000Avack\000Smart\000Rehabtronics\000Stabilo\000"
-  "Busch Jaeger Elektro\000Pacific Bioscience\000Bird Home Automation\000R9\000Auxivia\000DaisyWorks\000Kosi\000Theben\000InDreamer Techsol\000"
-  "Cerevast Medical\000ZanCompute\000Pirelli Tyre\000McLear\000Goodix\000Convergence\000Interactio\000Androtec\000Benchmark Drives\000"
-  "SwingLync L. L. C\000Tapkey\000Woosim\000Microsemi\000Wiliot\000Polaris IND\000Specifi-Kali\000Locoroll\000Phyplus\000InPlay\000Hager\000"
-  "Yellowcog\000Axes System sp. z\000Garage Smart\000Shake-on\000Vibrissa\000OSRAM\000TRSystems\000Yichip\000Foundation\000UNI\000Brookfield Equinox\000"
-  "Soprod\0009974091 Canada\000FIBRO\000RB Controls\000Footmarks\000Amtronic Sverige\000Mamorio\000Tyto Life\000Leica Camera\000Angee\000"
-  "EDPS\000OFF Line\000Detect Blue\000Setec\000Target\000IAI\000NS\000MTG\000iMagic\000Hongkong Nano Ic\000Honeywell\000Albrecht JUNG\000"
-  "Lunera Lighting\000Lumen UAB\000Keynes Controls\000Novartis\000Geosatis\000EXFO\000Ledvance\000Center ID\000Adolene\000D&M\000CRESCO Wireless\000"
-  "Nura Operations\000Frontiergadget\000Smart Component\000ZTR Control\000MetaLogics\000OPPLE Lighting\000Savitech\000prodigy\000Screenovate\000"
-  "TESA\000CLIM8\000Silergy\000SilverPlus\000Sharknet\000Mist\000Miwa Lock\000OrthoSensor\000Candy Hoover\000Apexar\000LOGICDATA\000Knick Elektronische\000"
-  "Smart Technologies\000Linough\000Advanced Electronic\000Carefree Scott\000Sensome\000FORTRONIK storitve\000Sinnoz\000Versa Networks\000"
-  "Sylero\000Avempace SARL\000Nintendo\000National Instruments\000KROHNE Messtechnik\000Otodynamics\000Arwin\000benegear\000Newcon Optik\000"
-  "Candy House\000Franklin\000Lely\000Valve\000Hekatron Vertriebs\000Protech S.A.S. Di\000Sarita CareTech\000Finder\000Thalmic Labs\000"
-  "Steinel Vertrieb\000Beghelli\000Smartspace\000Core Transport\000Everesports Goods\000Bodyport\000Audionics\000Flipnavi\000Rion\000Long Range\000"
-  "Redmond\000Vizpin\000BikeFinder\000Consumer Sleep\000Psikick\000AntTail.com\000Lighting Science\000Affordable\000Integral Memroy\000"
-  "Globalstar\000True Wearables\000Wellington Drive\000Ensemble Tech\000OMNI Remotes\000Duracell U.S.\000Toor\000Instinct Performance\000"
-  "Beco\000Scuf Gaming\000ARANZ Medical\000LYS\000Breakwall Analytics\000Code Blue\000Gira Giersiepen\000Hearing Lab\000Legrand\000Derichs\000"
-  "Alt-Teknik\000Star\000Start Today\000Maxim Integrated\000Fracarro\000Jungheinrich\000Hendon\000Pur3\000Viasat\000Izitherm\000Spaulding Clinical\000"
-  "Kohler\000Inor Process\000My Smart Blinds\000RadioPulse\000rapitag\000Lazlo326\000Teledyne Lecroy\000Dataflow\000Macrogiga\000Tandem Diabetes Care\000"
-  "Polycom\000Fisher & Paykel\000RCP Software\000Yi\000Adherium\000Axiomware\000O. E. M. Controls\000Kiiroo\000Telecon Mobile\000Sonos\000"
-  "Tom Allebrandi\000Monidor\000Tramex\000Nofence\000GoerTek Dynaudio\000INIA\000Carmate Mfg\000Ov Loop\000NewTec\000Medallion\000CAREL\000"
-  "Parabit\000White Horse\000verisilicon\000Elecs Industry\000Pinecone\000Ambystoma Labs\000Suzhou Pairlink\000igloohome\000Oxford Metrics\000"
-  "Leviton Mfg\000ULC Robotics\000RFID Global by\000Real-World\000Nalu Medical\000P.I.Engineering\000Grote\000Runtime\000Codecoup sp. z o.o.\000"
-  "SELVE\000Smart Animal\000Lippert Components\000SOMFY\000TBS\000MHL Custom\000LucentWear\000WATTS\000RJ Brands\000V-ZUG\000Biowatch\000"
-  "Anova Applied\000Lindab\000frogblue\000Acurable\000Lamplight\000TEGAM\000Zhuhai Jieli\000modum.io\000Farm Jenny\000Toyo\000Applied Neural\000"
-  "Avid Identification\000Petronics\000essentim\000QT Medical\000Virtualclinic.Direct\000Viper Design\000Human\000stAPPtronics\000Elemental Machines\000"
-  "Taiyo Yuden\000Ineo Energy\000Motion Instruments\000PressurePro\000Cowboy\000iconmobile\000ACS-Control\000Bayerische Motoren\000Gycom Svenska\000"
-  "Fuji Xerox\000Wristcam\000SIKOM\000beken\000The Linux Foundation\000Try and E\000SeeScan\000Clearity\000Gs Tag\000DPTechnics\000Tracmo\000"
-  "Anki\000Hagleitner Hygiene\000Konami Sports Life\000Arblet\000Masbando\000Innoseis\000Niko\000Wellnomics\000iRobot\000Schrader\000Geberit\000"
-  "Fourth Evolution\000Cell2Jack\000FMW electronic\000John Deere\000Rookery\000KeySafe-Cloud\000BUCHI Labortechnik\000IQAir\000Triax\000"
-  "Vuzix\000TDK\000Blueair\000Philips Hue\000Adh Guardian Usa\000Beurer\000Playfinity\000Hans Dinslage\000OnAsset Intelligence\000Inter Action\000"
-  "Os42 Ug\000Wizconnected\000Audio-Technica\000Six Guys Labs\000R.W. Beckett\000silex\000Univations\000SENS Innovation\000Diamond Kinetics\000"
-  "Phrame\000Forciot\000Noordung\000Beam Labs\000Philadelphia\000Biovotion\000Square Panda\000Amplifico\000WEG\000Ensto\000Phonepe Pvt\000"
-  "Lunatico Astronomia\000MinebeaMitsumi\000ASPion\000Vossloh-Schwabe\000Procept\000ONKYO\000Asthrea\000Fortiori Design\000Hugo Muller\000"
-  "Wangi Lai PLT\000Fanstel\000Crookwood\000Electronica\000GiP Innovation Tools\000LX\000Minew\000Prolojik\000Kromek\000Contec Medical\000"
-  "Xradio\000The Indoor Lab\000LDL\000Dish Network\000Revenue Collection\000Bluetrum\000makita\000Apogee Instruments\000BM3\000SGV\000"
-  "Med-El\000Ultune\000Ryeex\000Open Research\000Scale-Tec\000Zumtobel\000iLOQ\000KRUXWorks\000Digital Matter\000Coravin\000Stasis Labs\000"
-  "ITZ Innovations-\000Meggitt\000Ledlenser\000Renishaw\000ZhuHai AdvanPro\000Meshtronix\000Payex Norge\000UnSeen\000Zound\000Sesam\000"
-  "PixArt Imaging\000Panduit\000Alo\000Ricoh\000RTC\000Mode Lighting\000Particle\000Advanced Telemetry\000RHA\000Pure\000WTO\000Spark Technology\000"
-  "Bleb\000Livanova USA\000Brady Worldwide\000DewertOkin\000Ztove\000Venso EcoSolutions\000Eurotronik Kranj\000Hug\000Gema Switzerland\000"
-  "Buzz\000Kopi\000Innova Ideas\000BeSpoon\000Deco Enterprises\000Expai Solutions\000Innovation First\000SABIK Offshore\0004iiii Innovations\000"
-  "The Energy\000I.Farm\000Tile\000Form Athletica\000MbientLab\000Netgrid S.N.C. Di\000Mannkind\000Trade FIDES a.s\000Photron\000Eltako\000"
-  "Dermalapps\000Greenwald\000inQs\000Cherry\000Amsted Digital\000Tacx\000Raytac\000Jiangsu Teranovo\000Changzhou Sound\000JetBeep\000"
-  "Razer\000JRM\000Eccrine\000Curie Point\000Georg Fischer\000Hach - Danaher\000T&A Laboratories\000Koki\000Gunakar Private\000Stemco\000"
-  "Wood IT Security\000RandomLab\000Adero\000Dragonchip\000Noomi\000Vakaros\000FlowMotion\000OBIQ Location\000Cardo\000Globalworx\000Nymbus\000"
-  "LIMNO\000Tekzitel\000Roambee\000Chipsea\000GD Midea\000Soundmax\000Produal\000HMS Industrial\000Ingchips\000InnovaSea\000SenseQ\000"
-  "Shoof\000BRK Brands\000SimpliSafe\000Tussock Innovation\000The Hablab\000Sencilion\000Wabilogic\000Sociometric\000iCOGNIZE\000ShadeCraft\000"
-  "Beflex\000Beaconzone\000Leaftronix Analogic\000TWS\000ABB\000HitSeed\000Delcom\000CAME\000Alarm.com\000Measurlogic\000King I\000Dream Labs\000"
-  "Urban Compass\000Simm Tronic\000Somatix\000Storz & Bickel\000Mylaps\000Zhongguang Infotech\000Dyeware\000SmartAction\000DIG\000Fior & Gentz\000"
-  "Belparts\000Etekcity\000Meyer Sound\000CeoTronics\000TriTeq Lock and\000Dynakode Technology\000Sensirion\000JCT Healthcare\000FUBA Automotive\000"
-  "AW\000Mountain View\000Zliide\000Automatic Labs\000Industrial Network\000Intellithings\000Navcast\000HLI\000Avaya\000Milestone AV\000"
-  "Alango\000Spinlock\000Aluna\000OPTEX\000Nihon Dengyo Kousaku\000VELUX\000Almendo\000Zmartfun\000SafeLine Sweden\000Houston Radar\000"
-  "Sigur\000J Neades\000Avantis\000Alcare\000Chargy\000Shibutani\000Trapper Data\000Alfred\000Touch\000Vigil\000Vitulo Plus\000WILKA\000"
-  "BodyPlus\000happybrush\000Enequi\000Sartorius\000Tom Communication\000ESS Embedded\000Mahr\000Redpine Signals\000TraqFreq\000Pafers\000"
-  "Akciju sabiedriba\000Jingdong Century\000JBX Designs\000AB Electrolux\000Wernher von Braun\000Essity Hygiene and\000Be Interactive\000"
-  "Carewear\000Huf Hlsbeck & Frst\000Element\000Winner\000SmartSnugg\000FiveCo Sarl\000California Things\000Audiodo\000ABAX\000Bull\000"
-  "Respiri\000MindPeace Safety\000Mbarc Labs\000Altonics\000iQsquare\000IDIBAIX enginneering\000Coreiot\000Revsmart Wearable Hk\000Precor\000"
-  "F5 Sports\000exoTIC\000HELE\000Liesheng\000Oculeve\000Clover Network\000Eholder\000Ford Motor\000SuperSound\000Tedee Sp. z o.o\000PHC\000"
-  "Stalkit\000Eli Lilly and\000SwaraLink\000JMR embedded\000Bitkey\000GWA Hygiene\000Safera\000Open Platform\000OnePlus\000Wildlife Acoustics\000"
-  "ABLIC\000Dairy\000Iguanavation\000DiUS Computing\000UpRight\000Luna XIO\000LLC Navitek\000Glass Security\000Jiangsu Qinheng\000Chandler\000"
-  "Fantini Cosmi\000Acubit\000Hao Heng Tian\000Bluepack\000Unisoc\000HITIQ\000MAC\000DML\000Sanofi\000Socomec\000Wiznova\000Seitec Elektronik\000"
-  "OR\000KuGou Computer\000Diaodiao\000Illusory Studios\000Sarvavid Software\000iopool\000Amtech\000Eagle Detection\000Mediatech\000Hamilton\000"
-  "Changsha JEMO IC\000Elatec\000JLG\000Michael Parkin\000Brother\000Lumens For Less\000ELA Innovation\000umanSense\000InGeek Cyber\000"
-  "Smart Sensor Devices\000Antitronics\000Rhombus\000Katerra\000Remote\000Vimar\000Mantis\000TerOpta\000Pikolin S.L\000WWZN Information\000"
-  "Voxx\000Art And Program\000Nitto Denko Asia\000Peloton Interactive\000Force Impact\000Dmac Mobile\000Engineered Medical\000Noodle\000"
-  "Graesslin\000WuQi\000Successful\000InnoCon Medical\000Corvex Connected\000Thirdwayv\000Echoflex\000C-MAX Asia\0004eBusiness\000Cyber Transport\000"
-  "Cue\000Koamtac\000Loopshore\000Niruha Systems\000AmaterZ\000radius\000Sensority\000Sparkage\000Glenview Software\000Finch\000Qingping\000"
-  "DeviceDrive\000Esember Limited\000audifon\000O2 Micro\000HLP Controls\000Pangaea\000BubblyNet\000PCB Piezotronics\000The Wildflower\000"
-  "Optikam\000Minibrew\000Cybex\000Fujimic Niigata\000Hanna Instruments\000Kompan\000Scosche\000Cricut\000AEV spol. s r.o\000The Coca-Cola\000"
-  "Gastec\000StarLeaf\000Water-i.d\000HoloKit\000PlantChoir\000Oppo Mobile\000CST\000Sky UK\000Digibale\000Smartloxx\000Pune Scientific LLP\000"
-  "Regent\000Apollo Neuroscience\000Roku\000Comcast Cable\000Mage Information\000RAB Lighting\000Musen Connect\000Zume\000conbee\000Bruel & Kjaer Sound\000"
-  "The Kroger\000Granite River\000LoupeDeck\000New H3C\000Aurea Solucoes\000Hong Kong Bouffalo\000GV Concepts\000Thomas Dynamics\000Moeco IOT\000"
-  "2N TELEKOMUNIKACE\000Hormann KG\000Crono Chip\000Soundbrenner\000Etablissements\000iSwip\000Epona Biotec\000Battery-Biz\000EPIC\000"
-  "Kd Circuits\000Genedrive\000Axentia\000Regula\000Biral\000A.W. Chesterton\000Radinn\000CIMTechniques\000Johnson Health Tech\000June Life\000"
-  "Bluenetics\000iaconicDesign\000WRLDS Creations\000Skullcandy\000Modul-System HH\000West Pharmaceutical\000Barnacle\000Smart Wave\000"
-  "Top-Chip\000NeoSensory\000Tuya Information\000Panchip\000React Accessibility\000Livnex\000Kano Computing\000hoots classic\000ecobee\000"
-  "Nanjing Qinheng\000Solutions Ambra\000Micro-Design\000Starlite\000Remedee Labs\000ThingOS\000Linear Circuits\000Unlimited\000Snap-on\000"
-  "Edifier\000Lucie Labs\000Alfred Kaercher SE\000Geeksme S.L\000Minut\000Waybeyond\000Komfort IQ\000Packetcraft\000Hfele\000ShapeLog\000"
-  "Novabase\000Frecce\000Joule IQ\000KidzTek\000Aktiebolaget\000e-moola.com\000Zimi Innovations\000Serene\000Digisine Energytech\000MEDIRLAB\000"
-  "Byton North America\000TonliScience and\000Cesar\000quip NYC\000Direct Communication\000Klipsch\000Access\000Renault\000JSK\000Birota\000"
-  "maxon motor\000Optek\000Cronus\000NantSound\000Domintell\000Andon Health\000Urbanminded\000TYRI Sweden\000ECD Electronic\000Sistemas Kern\000"
-  "Trulli Audio\000Altaneos\000Nanoleaf Canada\000Ingy\000Azbil\000Tattcom\000Paradox Engineering\000LECO\000Becker Antriebe\000Mstream\000"
-  "Flextronics\000Ossur hf\000SKC\000SPICA\000Wangs Alliance\000tatwah\000Hunter Douglas\000Conex\000DIM3\000Bobrick Washroom\000Potrykus Holdings\000"
-  "iNFORM\000eSenseLab\000Brilliant Home\000INOVA Geophysical\000adafruit\000Nexite\0008Power\000CME\000Hyundai Motor\000Kickmaker\000"
-  "Suisheng Information\000Hexagon Metrology\000Mitutoyo\000fitcare\000Ingics\000Incus Performance\000Blippit\000Core Health and\000Foxble\000"
-  "Intermotive\000Conneqtech\000Riken Keiki\000Canopy Growth\000Bitwards\000vivo Mobile\000Etymotic Research\000A puissance 3\000BPW Bergische\000"
-  "Piaggio Fast Forward\000BeerTech\000Tokenize\000Zorachka\000D-Link\000Down Range\000General Luminaire\000Tangshan HongJia\000Fragrance Delivery\000"
-  "Pepperl + Fuchs\000Dometic\000USound\000Dnanudge\000Juju Joints Canada\000Dopple\000ARCOM\000Biotechware\000ORSO\000SafePort\000Carol Cole\000"
-  "Embedded Fitness\000Yealink Network\000Subeca\000Cognosos\000Pektron\000Tap Sound\000Helios Sports\000Parsyl\000Soundboks\000BlueUp\000"
-  "Dakatech\000Nisshinbo Micro\000ACOS\000Guilin Zhishen\000Krog\000Compegps Team\000Alflex\000SmartSensor Labs\000SmartDrive\000Yo-tronics\000"
-  "Rafaelmicro\000Emergency Lighting\000LAONZ\000Western Digital\000WIOsense\000EVVA\000Odic\000Pacific Track\000Revvo\000Biometrika\000"
-  "Vorwerk Elektrowerke\000Trackunit\000Wyze Labs\000Dension\00011 Health\000Innophase\000Treegreen\000Berner\000SmartResQ\000Tome\000"
-  "The Chamberlain\000Mizuno\000ZRF\000Bystamp\000Crosscan\000Konftel\0001bar.net\000Phillips Connect\000imagiLabs\000Optalert\000Psyonic\000"
-  "Wintersteiger\000Controlid Industria\000Levolor\000Movella\000Hydro-Gear Limited\000EnPointe Fencing\000Xanthio\000sclak\000Tricorder Arraay\000"
-  "GB\000Soliton\000Giga-Tms\000Tait\000Nichiei Intec\000SmartWireless\000Ingenieurbuero\000Maytronics\000Epifit\000Gimer medical\000Nokian Renkaat\000"
-  "Current Lighting\000Sensibo\000SFS unimarket\000Private\000Saucon\000Embedded Devices\000J-J.A.D.E.\000i-SENS\000Witschi\000Aclara\000"
-  "EXEO\000Epic\000Hoffmann SE\000Realme Chongqing\000Umeheal\000Intelligenceworks\000Tgr 1.618\000Kfcube\000Fraunhofer IIS\000Sz Dji\000"
-  "Coburn\000Topre\000Kayamatics\000Moticon ReGo\000Polidea Sp. z o.o\000Trivedi Advanced\000CORE|vision\000Pf\000IONIQ Skincare\000Sengled\000"
-  "TransferFi\000Boehringer\000Check\000U-Shin\000Hyper Ice\000Tokai-rika\000Prevayl\000bf1systems\000ubisys\000SIRC\000Accent Advanced\000"
-  "Rayden.Earth\000Lindinvent\000Chipolo\000CellAssist\000J. Wagner\000Integra Optics\000Monadnock\000Liteboxer\000Noventa\000Nubia\000"
-  "Jt Innovations\000TGM\000ifly\000ZIMI\000betternotstealmybike\000ESTOM Infotech Kft\000Sensovium\000Virscient\000Novel Bits\000ADATA\000"
-  "KEYes\000Nome\000Inovonics\000WARES\000Pointr Labs\000Miridia\000Tertium\000Aukey E Business\000code-Q\000TE Connectivity\000Iris Ohyama\000"
-  "Philia\000Kozo Keikaku\000Simo\000Republic Wireless\000Rashidov\000Crowd Connected\000Eneso Tecnologia de\000Barrot\000Naonext\000Taiwan Intelligent\000"
-  "Cowbell Engineering\000Big Moment\000Denso\000IMI Hydronic\000Askey Computer\000Cumulus Digital\000Joovv\000The L.S. Starrett\000Microoled\000"
-  "PSP - Pauli Services\000Kodimo\000Tymtix Technologies\000Dermal Photonics\000MTD Products Inc &\000instagrid\000Spacelabs Medical\000"
-  "Troo\000Darkglass\000Hill-Rom\000BioIntelliSense\000Ketronixs Sdn Bhd\000Plastimold\000Zizai\000Lucimed\000TSC Auto-ID\000Datamars\000"
-  "Suncorporation\000Yandex Services\000Scope Logistical\000User Hello\000Pinpoint Innovations\00070mai\000Zhuhai Hoksi\000EMBR labs\000"
-  "Radiawave\000IOT Invent\000Optimusiot Tech Llp\000VC\000ASR Microelectronics\000Douglas Lighting\000Nerbio Medical\000Braveheart Wireless\000"
-  "Ineo-Sense\000Honda Motor\000Ambient Sensors\000ASR\000Technosphere Labs\000No Smd\000Albertronic\000Luminostics\000Oblamatik\000Innokind\000"
-  "Melbot Studios\000Myzee\000Omnisense\000KAHA\000MXCHIP Information\000JSB\000Fundacion Tecnalia\000Yukai Engineering\000Gooligum\000"
-  "ROOQ\000AiRISTA\000Qingdao Haier\000Sappl Verwaltungs-\000TekHome\000PCI Private\000Leggett & Platt\000PS\000C.O.B.O\000James Walker\000"
-  "Breathings\000BarVision\000SRAM\000KiteSpring\000Reconnect\000Elekon\000RealThingks\000Henway\000ASTEM\000LinkedSemi\000Enseso\000Xenoma\000"
-  "Adolf Wuerth\000Catalyft Labs\000Jepico\000Hero Workout\000Rivian Automotive\000Transsion\000Agitron\000Globe\000AMC International\000"
-  "First Light\000Wearable Link\000Metronom Health\000Zwift\000Kindeva Drug\000GimmiSys\000tkLABS\000PassiveBolt\000Limited Liability\000"
-  "Capetech\000PPRS\000Apptricity\000LogiLube\000Julbo\000Breville\000Kerlink\000Ohsung\000ZTE\000HerdDogg\000Selekt Bilgisayar\000Lismore Instruments\000"
-  "Electronic Theatre\000BioEchoNet\000Nuance Hearing\000Sena\000Linkura\000GL\000Moonbird\000Countrymate\000Asahi Kasei\000PointGuard\000"
-  "Neo Materials and\000Actev Motors\000SwitchBot\000dricos\000Guide ID\0009374-7319 Quebec\000Gunwerks\000Band\000Lund Motion\000IBA Dosimetry\000"
-  "GA\000Closed Joint Stock\000Popit\000ABEYE\000BlueIOT\000Fauna Audio\000TOYOTA motor\000ZifferEins\000Biotronik Se\000CORE\000CTEK Sweden\000"
-  "Thorley\000CLB\000SonicSensory\000Isemar\000Dekra Testing And\000Bernard Krone\000Elpro-Buchs\000Feedback Sports\000TeraTron\000Lumos Health\000"
-  "Cello Hill\000Tse Brakes\000BHM-Tech\000WIKA Alexander\000Biovigil\000Mequonic Engineering\000bGrid\000C3-Wireless\000Adveez\000Aktiebolaget Regin\000"
-  "Anton Paar\000Telenor\000Big Kaiser\000Absolute Audio Labs\000VT42\000Bronkhorst High\000C. & E. Fein\000NextMind\000Pixie Dust\000"
-  "eTactica ehf\000New Audio\000Sendum Wireless\000deister\000Ykk Ap\000Step One\000Koya Medical\000Proof Diagnostics\000VOS\000Engagenow Data\000"
-  "Arduino\000Kumho Electrics\000Security Enhancement\000Electric Vehicle\000Paybuddy\000KHN\000Nippon Ceramic\000Photodynamic\000DashLogic\000"
-  "Ambiq\000Narhwall\000Pozyx\000ifLink Open\000Deublin\000Blinqy\000DYPHI\000BlueX\000PentaLock\000AUTEC Gesellschaft\000Pegasus\000Bout Labs\000"
-  "PlayerData\000Savoy Electronic\000Elimo Engineering\000SkyStream\000Aerosens\000Centre Suisse\000Vessel\000Span.IO\000AnotherBrain\000"
-  "Rosewill\000Universal Audio\000Japan Tobacco\000Uvisio\000HungYi\000Honor Device\000Combustion\000Xuntong\000CrowdGlow\000Mobitrace\000"
-  "Hx Engineering\000Senso4s\000Blyott\000Julius Blum\000BlueStreak IoT\000Chess Wise\000Ablepay\000Temperature\000HeartHero\000ORBIS\000"
-  "Gear Radio\000Ear Teknik Isitme\000Coyotta\000Synergy Tecnologia\000VivoSensMedical\000Nagravision\000Bionic Avionics\000AON2\000Innoware Development\000"
-  "JLD\000Magnus Technology\000Preddio\000Tag-N-Trac\000Wuhan Linptech\000Friday Home\000CPS\000Mobilogix\000Masonite\000Kabushikigaisha\000"
-  "Melange Systems Pvt\000LumenRadio\000Athlos\000KEAN\000Yukon advanced\000Sibel\000OJMAR\000Steinel\000WatchGas\000OM Digital\000Audeara\000"
-  "Zero Zero Infinity\000Spectrum\000OKI Electric\000Mobile Action\000Sensatec\000R.O\000Yaguan\000Listen\000TOITU\000Confidex\000Keep\000"
-  "Lichtvision\000Airstar\000Ampler Bikes OU\000Cleveron\000Ayxon-Dynamics\000donutrobotics\000Flosonics Medical\000Southwire\000wuqi\000"
-  "Reflow\000Oras\000ECCT\000Volan\000SIANA\000Yidian Intelligent\000Blue Peacock\000Roland\000LIXIL\000Subaru\000Sensolus\000Dyson\000"
-  "Tec4med LifeScience\000Croxel\000Syng\000Ride Vision\000Plume Design\000Cambridge Animal\000Maxell\000Link Labs\000Embrava\000Inpeak S.C\000"
-  "API-K\000CombiQ\000DeVilbiss Healthcare\000Jiangxi Innotech\000Apollogic Sp. z o.o\000Daiichikosho\000Bixolon\000Atmosic\000Eran Financial\000"
-  "Louis Vuitton\000Ayu Devices Private\000NanoFlex Power\000Worthcloud\000Yamaha\000PaceBait IVS\000H&T Intelligent\000Feasycom\000Zuma Array\000"
-  "Instamic\000Air-Weigh\000Nevro\000Pinnacle\000WMF\000Luxer\000safectory\000Ngk Spark Plug\0002587702 Ontario\000Bouffalo Lab\000Blueticketing\000"
-  "Incotex\000Galileo\000Siteco\000Delabie\000Hefei Yunlian\000Yopeak\000Gewiss\000OPEX\000Motionalysis\000Busch\000Novidan\0003SI Security\000"
-  "HC-Infinite\000The Wand\000JRC Mobility\000Venture Research\000Map Large\000MistyWest Energy\000SiFli\000Lockn Technologies\000Toytec\000"
-  "VANMOOF Global\000Nextscape\000CSIRO\000Follow Sense Europe\000KKM\000SQL\000Inugo\000ambie\000Meizhou Guo Wei\000Indigo Diabetes\000"
-  "TourBuilt\000Sontheim Industrie\000LEGIC Identsystems\000Innovative Design\000MG Energy\000LaceClips\000stryker\000Datang Semiconductor\000"
-  "Smart Parks\000MOKO\000Gremsy JSC\000Geopal\000Lytx\000Justmorph\000SuperHexa Century\000Focus Ingenieria\000Happiest Baby\000Scribble Design\000"
-  "Olympic Ophthalmics\000Pokkels\000Kuukanjyokin\000Pac Sane\000Warner Bros\000Ooma\000Senquip\000Jumo\000Innohome\000Microson\000Delta Cycle\000"
-  "Synaptics\000AXTRO\000Sunricher\000Webasto SE\000Emlid\000UniqAir\000Waferlock\000Freedman\000KEBA Handover\000Intuity Medical\000Cleer\000"
-  "Universal Biosensors\000Corsair\000Rivata\000Greennote\000Snowball\000Alizent\000PSA Peugeot Citroen\000SES-Imagotag\000Hainbuch Gmbh\000"
-  "SANlight\000DelpSys\000JCM\000Perfect\000TOTO\000Grandsun\000Monarch\000Carestream Dental\000GiPStech\000OOBIK\000Pamex\000Lightricity\000"
-  "SensTek\000Foil\000high-flying\000Temkin Associates\000Eello\000Xi'an Fengyu\000Canon Finetech Nisca\000LifePlus\000ista\000Loy Tec\000"
-  "Lincogn\000Care Bloom\000DIC\000Fazepro\000Uascent\000Realityworks\000Urbanista\000Zencontrol\000Mrinq\000Computime\000Anhui Listenai\000"
-  "Osm Hk\000Adevo Consulting\000PS Engineering\000Aiaiai\000Visiontronic\000InVue Security\000TouchTronics\000Inner Range\000Ellenby\000"
-  "Elstat\000Xenter\000LogTag North America\000Sens.ai\000STL\000Open Bionics\000R-DAS\000KCCS Mobile\000Inventas\000Robkoo Information\000"
-  "Paul Hartmann\000Omni-ID USA\000Jingxun\000RealMega\000Kenzen\000Codium\000Flexoptix\000Barnes\000Chengdu Aich\000Keepin\000Swedlock\000"
-  "CoolKit\000ise Individuelle\000Nuvoton\000Visuallex Sport\000Kobata Gauge Mfg\000CACI\000Nordic Strong\000Eagle Kingdom\000Lautsprecher Teufel\000"
-  "SSV Software\000Zhuhai Pantum\000Streamit\000nymea\000AL-KO Geraete\000Franz Kaldewei\000Aimore\000Codefabrik\000Reelables\000Duravit\000"
-  "Boss Audio\000Vocera\000Douglas Dynamics\000Viceroy Devices\000ChengDu ForThink\000Imatrix\000GlobalMed\000DALI Alliance\000unu\000"
-  "Hexology\000Sunplus\000LEVEL\000FLIR\000Borda\000Square\000Futek Advanced\000Saxonar\000Velentium\000GLP German Light\000Leupold & Stevens\000"
-  "Craders\000All Link\000701x\000Radioworks\000Unitech\000Ametek\000Irdeto\000First Design\000Unisto\000Chengdu Ambit\000Smt Elektronik\000"
-  "Cerebrum Sensor\000Weber Sensors\000Earda\000Fuseaware\000Flaircomm\000Resideo\000IORA Technology\000Precision Triathlon\000I-Percut\000"
-  "Marquardt\000FAZUA\000Workaround\000Qianfenyi\000soonisys\000Belun\000Sanistaal\000BluPeak\000Sanyo Denko\000Honda Lock Mfg\000B.E.A\000"
-  "Alfa Laval Corporate\000ThermoWorks\000ToughBuilt\000Iotools\000Olumee\000Naos Japan\000Guard RFID\000Sig Sauer\000Decathlon Se\000"
-  "Wbs Project H\000Roca Sanitario\000Enerpac Tool\000Nanoleq\000Accelerated\000PB\000ESWIN Computing\000TKH Security\000ams\000Hygiene IQ\000"
-  "iRhythm\000ZiJie TiaoDong KeJi\000Nibrotech\000Baracoda Daily\000Lumi United\000Chacon\000Tech-Venom\000ACL Airshop\000Mainbot\000Illumagear\000"
-  "Redarc\000MOCA\000Duke Manufacturing\000ART\000Silver Wolf Vehicles\000Hala\000Armatura\000Conzumex Industries\000Bh Sens\000Sintef\000"
-  "Omnivoltaic Energy\000Wisycom\000Red 100 Lighting\000Impact Biosystems\000AIC semiconductor\000Dodge\000Realtimeid\000ISEO Serrature\000"
-  "MindRhythm\000Havells India\000Sentrax\000TSI\000Incitat\000nFore\000Electronic Sensors\000Bird Rides\000Gentex\000Nio Usa\000SkyHawke\000"
-  "Nomono\000EMS Integrators\000BiosBob.Biz\000Adam Hall\000ICP\000Breezi.io\000Mesh\000Fun Factory\000ZIIP\000Kaadas Intelligent\000Emotion Fitness\000"
-  "H G M Automotive\000BORA - Vertriebs\000Convertronix\000Tokai-Denshi\000Versa\000H.P. Shelby\000ImagineVision\000Exponential Power\000"
-  "Fujian Newland\000Cellcontrol\000Rivieh\000RATOC\000Sentek\000Novea Energies\000Innolux\000NingBo klite\000The Apache Software\000CleanSpace\000"
-  "Quha\000Addaday\000Dymo\000Samsara Networks\000Sensitech\000SOLUM\000React Mobile\000Malide\000JDRF Electromag\000lilbit ODM\000Geeknet\000"
-  "Harada Industry\000BQN\000Triple W Japan\000MAX\000Aixlink\000Field Design\000Sankyo Air\000KTC\000Hardcoder\000Scangrip\000FoundersLane\000"
-  "Offcode\000ICU\000Axelife\000SCM\000Mammut Sports\000Taiga Motors\000Presidio Medical\000Vimana\000Trek Bicycle\000Ampetronic\000Muguang Intelligent\000"
-  "Rotronic\000Seiko Instruments\000American Technology\000Motrex\000Pertech\000Gentle Energy\000Senscomm\000Ineos Automotive\000Alfen ICU\000"
-  "Citisend\000BroadLink\000Dreem\000Netwake\000Telecom Design\000Silver Tree Labs\000Gymstory\000The Goodyear Tire &\000Wisepool Infinite\000"
-  "Gisman\000Komatsu\000Sensoria\000Audio Partnership\000Group Lotus\000Data Sciences\000Bunn-O-Matic\000TireCheck\000Sonova Consumer\000"
-  "Vervent Audio\000Sonicos Enterprises\000Nissan Motor\000hearX\000Glowforge\000Allterco Robotics\000Infinitegra\000Grandex\000Machfu\000"
-  "Roambotics\000Soma Labs\000Nitto Kogyo\000Ecolab\000ranxin intelligence\000Fjorden Electra\000Flender\000New Cosmos USA\000Xirgo\000"
-  "Build With Robots\000IONA\000Innovag\000SaluStim\000Huso\000Swissinno\000T2Reality Solutions\000Etheory\000SAAB Aktiebolag\000Himsa Ii K/S\000"
-  "Ready For Sky Llp\000Miele & Cie\000EntWick\000MCOT\000Techtics Engineering\000Aperia\000Tcl Communication\000Signtle\000OTF Distribution\000"
-  "Neuvatek\000Perimeter\000Divesoft\000Sylvac\000Amiko\000Neurosity\000LL Tec\000Durag\000Hubei Yuan Times\000IDEC\000Procon Analytics\000"
-  "ndd Medizintechnik\000Super B Lithium\000Injoinic\000Vinfast Trading And\000Pura Scents\000Elics Basis\000Aardex\000Char-Broil\000Ledworks\000"
-  "Coroflo\000Yale\000Winkey Enterprise\000Koizumi Lighting\000Back40 Precision\000OTC engineering\000Comtel\000Deepfield Connect\000ZWILLING J.A.\000"
-  "Puratap\000Fresnel\000Sensormate\000Shindengen Electric\000Twenty Five Seven\000Luna Health\000Miracle-Ear\000Coral-Taiyi\000Linksys Usa\000"
-  "Safetytest\000Kido Sports\000Site IQ\000Angel Medical\000Pone Biometrics\000ER Lab\000T5 tek\000greenTEG\000Wacker Neuson SE\000Innovacionnye\000"
-  "Alio\000CleanBands\000Dodam Enersys\000T+A elektroakustik\000Esm\000Media-Cartec\000Ratio Electric\000MQA\000Neowrk Sistemas\000Loomanet\000"
-  "Puff\000Happy Health\000Montage Connect\000LED Smart\000Construkts\000limited liability\000Senic\000Automated Pet Care\000aconno\000"
-  "Mendeltron\000Mereltron\000Alex Denko\000Aeterlink\000Cosmed\000Gordon Murray Design\000IoSA\000Scandinavian Health\000Fasetto\000Geva Sol\000"
-  "TYKEE\000SomnoMed\000Corrohm\000Arlo\000Catapult\000Rockchip\000GEMU\000OFF Line Japan\000EC sense\000LVI\000Comelit\000Foshan Viomi\000"
-  "Glamo\000Keytec\000Smartd\000JURA Elektroapparate\000Performance\000Pal\000Embecta\000Denso Aircool\000Caresix\000GigaDevice\000Zeku\000"
-  "OTF Product Sourcing\000Easee\000Beehero\000McIntosh\000Kindoo Llp\000Xian Yisuobao\000Exeger Operations\000BYD\000Thermokon-Sensortech\000"
-  "Cosmicnode\000SignalQuest\000Noritz\000TIGER\000Equinosis\000ORB Innovations\000Classified Cycling\000Wrmth\000Belldesign\000Stinger Equipment\000"
-  "Horiba\000Control\000Heath Consultants\000Berlinger\000Oncelabs\000Brose Verwaltung SE\000Granwin IoT\000Epsilon\000Valeo Management\000"
-  "twopounds\000atSpiro\000Adtran\000Orpyx Medical\000Seekwave\000Tactile Engineering\000SharkNinja Operating\000Imostar\000Innova\000"
-  "ESCEA\000Taco\000HiViz Lighting\000Zintouch\000Rheem Sales\000UNEEG medical\000Hykso\000Cyberdyne\000Lockswitch Sdn Bhd\000Alban Giacomo\000"
-  "Mgm Wirelesss\000StepUp\000BlueID\000Nanjing Linkpower\000KEBA Energy\000NNOXX\000Phiaton\000phg Peter Hengstler\000dormakaba\000WAKO\000"
-  "DEN Smart Home\000Trackting\000Emerja\000BLITZ electric\000Consorcio Trust\000Gilson\000Sniff Logic\000Fidure\000Sensa\000Parakey\000"
-  "Scarab\000BitGreen Technolabz\000StreetCar ORV\000Truma Gertetechnik\000yupiteru\000Embedded Engineering\000Gwell Times\000TEAC\000"
-  "Chargtron Iot\000Zhuhai Smartlink\000Triductor\000Pt Sadamaya Graha\000Mopeka\0003ALogics\000Booming Of Things\000Rochester Sensors\000"
-  "Cardioid\000Carrier\000NACON\000Watchdog\000MAXON\000Amlogic\000Qingdao Eastsoft\000Weltek\000Nextivity\000Agzzx\000Artistic&Co.Global\000"
-  "Heavys\000T-Mobile USA\000tonies\000Technocon\000Radar Automobile\000WESCO\000Yashu\000Kessebhmer\000Movesense\000Baxter Healthcare\000"
-  "Gemstone Lights\000H+B Hightech\000Deako\000MiX Telematics\000Vire Health\000ALF\000NTT sonority\000Sunstone-RTLS Ipari\000Ribbiot\000"
-  "ECCEL\000Dragonfly Energy\000Bigben\000Yamaha Motor\000Xsense\000Maquet\000Princess Cruise\000Megger\000Verve InfoTec\000Sonas\000Mievo Technologies\000"
-  "Poseidon Network\000Herutu\000Shokz\000Openhearing\000Evident\000Neurinnov\000SwipeSense\000RF Creations\000SHINKAWA Sensor\000janova\000"
-  "Eberspaecher\000Racketry\000The Eelectric\000Cucumber Lighting\000Proxy Network\000seca\000Ameso Tech Private\000Emlid Tech Kft\000"
-  "TROX\000Pricer\000Missing Company ID\000Forward Thinking\000Garnet Instruments\000CLEIO\000Anker Innovations\000HMD Global\000ABUS August\000"
-  "Open Road\000Serial\000Sb C&S\000TrikThom\000Innocent\000Cyclops Marine\000Nothing\000Kord Defence\000YanFeng Visteon\000Senospace\000"
-  "CESI Information\000MooreSilicon\000Imagine Marketing\000Eqom Ssc\000TechSwipe\000Zhiduotun IoT\000Numa\000HHO Digital\000Maztech\000"
-  "SIA Mesh\000Minami acoustics\000Wolf Steel\000Circus World\000Ypsomed\000Alif Semiconductor\000Response\000Chenyun\000Vodalogic\000"
-  "Regal Beloit America\000Corvent Medical\000Taiwan Fuhsing\000Off-Highway\000Amina Distribution\000McWong\000Tag Heuer\000Yougo\000PEAG\000"
-  "Hayward\000Tingting\000Pacific Coast\000Cv. Nuri Teknik\000MadgeTech\000POGS\000Thotaka\000Midmark\000BestSens\000Radio Sound\000SOLUX\000"
-  "BOS Balance of\000OJ\000TVS Motor\000core sensing\000Tamblue\000Protect Animals\000Tyromotion\000ElectronX design\000Wuhan Woncan\000"
-  "Thule\000Ergodriven\000Sparkpark\000Keepen\000Rocky Mountain\000MakuSafe\000Bartec Auto Id\000Energy Technology\000doubleO\000Datalogic\000"
-  "Datalogic USA\000Leica Geosystems\000Cateye\000Research\000Planmeca\000C.Ed. Schulte GmbH\000PetVoice\000Timebirds Australia\000Jvc Kenwood\000"
-  "Great Dane\000Spartek\000MERRY\000Merry\000Spark\000Nations\000Akix\000Bioliberty\000C.G. Air Systemes\000Maturix\000Rachio\000Limboid\000"
-  "Electronics4All\000Festina Lotus\000Synkopi\000Scienterra\000Cennox\000Cedarware\000GREE Electric\000Japan Display\000System Elite\000"
-  "Burkert Werke\000velocitux\000Fujitsu Component\000Miyakawa Electric\000PhysioLogic Devices\000Sensoryx\000SIL System\000Cooler Pro\000"
-  "Delta Development\000Laxmi Therapeutic\000Synchron\000Badger Meter\000Micropower\000Zilliot\000Universidad\000Xihao Intelligengt\000"
-  "Zerene\000CycLock\000Systemic Games\000Frost\000Lone Star Marine\000SIRONA Dental\000bHaptics\000Luminoah\000Vogels\000SignalFire Telemetry\000"
-  "CPAC\000Tektro\000Gosuncn\000Ex Makhina\000Odeon\000Thales Simulation &\000DOKE\000Vemcon\000Refrigerated\000Rockpile\000Soundwave Hearing\000"
-  "IotGizmo\000Optec\000Nikat Solutions\000Movano\000Ningbo Fotile\000Genetus\000Divan Trading\000Luxottica\000Honor\000Oppo\000Vivo\000"
-  "Realme\000Nokia phone\000Nest\000Blink\000Ring\000eero\000Philips\000TCL\000Hisense\000Skyworth\000Intel PC\000Dell\000Asus\000Acer\000"
-  "MSI\000Gigabyte\000Raspberry Pi\000PC (Realtek WiFi)\000PC (AzureWave)\000PC (Liteon)\000ESP32 or ESP8266\000Tuya smart home\000Shelly\000"
-  "Roborock\000Midea\000Haier\000Miele\000Bosch home\000Whirlpool\000Tado\000Ecobee\000Epson\000TP-Link\000Linksys\000Ubiquiti\000MikroTik\000"
-  "Zyxel\000AVM Fritz\000DrayTek\000Tenda\000Mercusys\000Buffalo\000Synology\000QNAP\000Cisco Meraki\000Sky\000BT or EE\000Sagemcom\000"
-  "Vantiva\000Arcadyan\000Askey\000Sercomm\000Hitron\000Humax\000Freebox\000Vodafone\000";
+  "Apple\000"
+  "Samsung\000"
+  "Huawei\000"
+  "Honor\000"
+  "Xiaomi\000"
+  "Oppo\000"
+  "Vivo\000"
+  "OnePlus\000"
+  "Realme\000"
+  "Motorola\000"
+  "Nokia phone\000"
+  "Nothing\000"
+  "Google\000"
+  "Nest\000"
+  "Amazon\000"
+  "Blink\000"
+  "Ring\000"
+  "eero\000"
+  "Sonos\000"
+  "Bose\000"
+  "Roku\000"
+  "LG\000"
+  "Sony\000"
+  "Panasonic\000"
+  "Philips\000"
+  "Sharp\000"
+  "TCL\000"
+  "Hisense\000"
+  "Vizio\000"
+  "Skyworth\000"
+  "Nintendo\000"
+  "Microsoft\000"
+  "Valve\000"
+  "Meta\000"
+  "Intel PC\000"
+  "Dell\000"
+  "HP\000"
+  "Lenovo\000"
+  "Asus\000"
+  "Acer\000"
+  "MSI\000"
+  "Gigabyte\000"
+  "Raspberry Pi\000"
+  "PC (Realtek WiFi)\000"
+  "PC (AzureWave)\000"
+  "PC (Liteon)\000"
+  "ESP32 or ESP8266\000"
+  "Tuya smart home\000"
+  "Shelly\000"
+  "iRobot\000"
+  "Roborock\000"
+  "Dyson\000"
+  "Midea\000"
+  "Haier\000"
+  "Miele\000"
+  "Bosch home\000"
+  "Whirlpool\000"
+  "Tado\000"
+  "Ecobee\000"
+  "Netatmo\000"
+  "Tesla\000"
+  "Garmin\000"
+  "Fitbit\000"
+  "Canon\000"
+  "Epson\000"
+  "Brother\000"
+  "TP-Link\000"
+  "Netgear\000"
+  "D-Link\000"
+  "Linksys\000"
+  "Ubiquiti\000"
+  "MikroTik\000"
+  "Zyxel\000"
+  "AVM Fritz\000"
+  "DrayTek\000"
+  "Tenda\000"
+  "Mercusys\000"
+  "Buffalo\000"
+  "Synology\000"
+  "QNAP\000"
+  "Western Digital\000"
+  "Cisco Meraki\000"
+  "Sky\000"
+  "BT or EE\000"
+  "Sagemcom\000"
+  "Vantiva\000"
+  "Arcadyan\000"
+  "Askey\000"
+  "Sercomm\000"
+  "Hitron\000"
+  "Humax\000"
+  "ZTE\000"
+  "Freebox\000"
+  "Vodafone\000"
+  "APT\000"
+  "Plantronics\000"
+  "Harman\000"
+  "Nordic Semiconductor\000"
+  "Jabra\000"
+  "Polar Electro\000"
+  "Dexcom\000"
+  "Procter & Gamble\000"
+  "Amazfit\000"
+  "Nest Labs\000"
+  "August Home\000"
+  "Logitech\000"
+  "Oura Health\000"
+  "Espressif\000"
+  "TASER\000"
+  "LEGO\000"
+  "Abbott\000"
+  "Withings\000"
+  "Sennheiser\000"
+  "Philips Hue\000"
+  "Oppo Mobile\000"
+  "SwitchBot\000"
+  "Honor Device\000";
 
-// Where each maker's name starts, by Bluetooth company number.
-static const uint16_t kCompanyAt[] = {
-  1, 10, 30, 36, 40, 48, 53, 63, 70, 79, 88, 97, 110, 121, 139, 147,
-  156, 176, 184, 190, 196, 216, 220, 223, 232, 243, 259, 266, 273, 88, 282, 291,
-  302, 312, 321, 325, 334, 342, 346, 361, 376, 394, 402, 409, 417, 426, 444, 452,
-  459, 479, 488, 494, 501, 517, 529, 537, 546, 556, 567, 577, 584, 595, 605, 623,
-  637, 649, 668, 676, 694, 708, 716, 725, 734, 742, 747, 767, 779, 785, 794, 800,
-  804, 809, 815, 819, 829, 836, 848, 862, 869, 875, 896, 899, 906, 913, 921, 937,
-  947, 966, 987, 1002, 1012, 1020, 1023, 1034, 1040, 1055, 1071, 1080, 1094, 1115, 1124, 1136,
-  1145, 1153, 1165, 1177, 1189, 1194, 1202, 1211, 1230, 1235, 1244, 1264, 1272, 1288, 1294, 1310,
-  1325, 1344, 1357, 1362, 1374, 1389, 1400, 1408, 1415, 1423, 1434, 1442, 1461, 1468, 1483, 1491,
-  1506, 1521, 1539, 1551, 1561, 1568, 1581, 1585, 1600, 1609, 1624, 1632, 1649, 1657, 1666, 1671,
-  1678, 1698, 1719, 1725, 1736, 1742, 1755, 1767, 1775, 1787, 1802, 1812, 1833, 1854, 1874, 1884,
-  1892, 1913, 1927, 1933, 1942, 1946, 1961, 1966, 1973, 1993, 2010, 2026, 2034, 2045, 2051, 2067,
-  2076, 2084, 2099, 2105, 2112, 2115, 2130, 2137, 2144, 2149, 2156, 2161, 2173, 2179, 2189, 2193,
-  2200, 2207, 2228, 2249, 2261, 2271, 2292, 88, 2308, 2327, 2348, 2353, 2359, 2376, 2384, 2390,
-  2407, 2414, 2422, 2431, 2446, 2460, 2474, 2484, 2487, 2492, 2499, 2520, 2527, 2539, 2551, 2565,
-  2578, 2585, 2592, 2606, 2620, 2629, 2640, 2650, 2654, 2661, 2672, 2686, 2698, 2705, 2717, 2735,
-  2740, 2747, 2753, 2760, 2775, 2789, 2810, 2830, 2837, 2845, 2850, 2859, 2863, 2882, 2892, 2897,
-  2907, 2920, 2932, 2939, 2949, 2955, 2967, 2972, 2979, 2995, 3000, 3014, 3030, 3036, 3043, 3058,
-  3069, 3077, 3089, 3097, 3103, 3114, 3122, 3133, 3149, 3154, 3169, 3186, 3194, 3212, 3217, 3228,
-  3236, 3246, 3254, 3259, 3272, 3283, 3292, 3300, 3316, 3321, 3327, 3335, 3344, 3365, 3378, 3382,
-  3400, 3407, 3422, 3428, 3441, 3449, 3466, 3474, 3486, 3494, 3503, 3516, 3528, 3537, 3554, 3564,
-  3568, 3576, 3583, 3600, 3609, 3616, 3624, 3635, 3643, 3650, 3660, 3666, 3686, 3701, 3710, 3717,
-  3727, 3732, 3738, 3751, 3755, 3771, 3790, 3797, 3815, 3824, 3835, 3851, 3859, 3868, 3877, 3886,
-  3896, 3916, 3923, 3933, 3942, 3951, 3968, 3979, 3986, 4001, 4021, 4033, 4040, 4054, 4064, 4072,
-  4086, 4094, 4107, 4122, 4134, 4141, 4150, 4164, 4179, 4189, 4210, 4221, 4236, 4244, 4258, 4265,
-  4275, 4286, 4290, 4300, 4319, 4335, 4340, 4354, 4363, 4380, 4398, 4409, 4418, 4425, 4436, 4443,
-  4455, 4475, 4481, 4490, 4496, 4511, 4527, 4545, 4554, 4561, 4567, 4579, 4584, 4600, 4613, 4621,
-  4635, 4650, 4669, 4674, 4680, 4697, 4707, 4710, 4727, 4736, 4748, 4763, 4777, 4787, 4795, 4810,
-  4830, 4838, 4848, 4863, 4869, 4890, 4899, 4907, 4917, 4930, 4937, 4953, 4966, 4975, 4991, 5011,
-  5015, 5034, 5046, 5051, 5067, 5074, 5079, 5091, 5101, 5106, 5113, 5122, 5141, 5150, 5170, 5178,
-  5184, 5190, 5196, 5206, 5218, 5238, 5254, 5265, 5269, 5274, 5279, 5288, 5296, 5307, 5319, 5333,
-  5343, 5355, 5361, 5367, 5385, 5398, 5413, 5424, 5433, 5439, 5449, 5455, 5468, 5482, 5490, 5496,
-  5506, 5523, 5533, 5540, 5547, 5558, 5570, 5576, 5582, 5591, 5605, 5613, 5631, 5640, 5647, 5664,
-  5673, 5680, 5701, 5711, 5717, 5731, 5750, 5754, 5764, 5772, 5777, 5793, 5799, 5808, 5815, 5823,
-  5835, 5849, 5868, 5884, 5898, 5906, 5922, 5931, 5940, 5955, 5964, 5984, 5990, 5999, 6006, 6014,
-  6028, 6044, 6048, 6066, 6087, 6095, 6100, 6110, 6117, 6124, 6128, 6146, 6156, 6167, 6176, 6182,
-  6191, 6199, 6205, 6211, 6218, 6225, 6240, 6255, 6266, 6282, 6295, 6302, 6308, 6328, 6334, 6347,
-  6357, 6375, 6389, 6408, 6415, 6425, 6445, 6455, 6470, 6479, 6486, 6500, 6517, 6534, 6542, 6548,
-  6556, 6564, 6571, 6585, 6593, 6597, 6601, 6610, 6614, 6621, 6628, 6636, 6652, 6668, 6678, 6693,
-  6701, 6709, 6716, 6728, 6737, 6753, 6760, 6767, 6775, 6792, 6812, 6820, 6825, 6834, 6841, 6852,
-  6867, 6872, 6879, 6886, 6901, 6909, 6924, 6932, 6951, 6962, 6973, 6979, 6990, 6999, 7002, 7013,
-  7029, 7038, 7049, 7062, 7072, 7078, 7087, 7093, 7105, 7111, 7130, 7138, 7153, 7173, 7187, 7206,
-  7224, 7242, 7257, 7263, 7269, 7282, 7291, 7304, 7314, 7322, 7332, 7344, 7350, 7365, 7377, 7389,
-  7405, 7416, 7422, 7434, 7441, 7449, 7466, 7485, 7490, 7510, 7517, 7528, 7533, 7541, 7553, 7571,
-  7586, 7600, 7605, 7615, 7632, 7648, 7655, 7670, 7691, 7699, 7708, 7727, 7741, 7759, 7774, 7787,
-  7793, 7796, 7805, 7811, 7821, 7829, 7835, 7840, 7858, 7866, 7886, 7895, 7900, 7908, 7914, 7926,
-  6486, 7939, 7954, 7965, 7974, 7984, 7994, 8001, 8016, 8031, 8041, 8049, 8055, 8061, 8065, 8073,
-  8090, 8108, 8122, 8128, 8136, 8142, 8150, 8157, 8170, 8177, 8189, 8196, 8211, 8219, 8226, 8241,
-  8262, 8273, 8291, 8304, 8322, 8328, 8334, 8350, 8355, 8364, 8375, 8383, 8402, 8408, 8416, 8427,
-  8441, 8452, 8462, 8482, 8490, 8508, 8522, 8543, 8548, 8556, 8572, 8589, 8592, 8603, 8612, 8618,
-  8629, 8634, 8644, 8656, 8667, 8673, 8680, 8691, 8697, 8706, 8712, 8730, 8737, 8748, 8763, 8773,
-  8779, 8790, 8798, 8819, 8830, 8840, 8850, 8857, 8862, 7153, 8867, 8878, 8894, 8904, 8908, 8916,
-  8927, 8936, 8944, 8963, 8983, 8989, 9007, 9021, 9040, 9048, 9056, 9063, 9073, 9076, 9082, 9092,
-  9110, 9120, 9126, 9144, 9163, 9176, 9190, 9206, 9223, 9233, 9249, 9267, 9274, 9280, 9284, 9296,
-  9304, 9312, 9321, 9338, 9346, 9353, 9368, 9381, 9387, 9397, 9408, 9425, 9436, 9443, 9451, 9458,
-  9464, 9479, 9487, 9498, 9508, 9515, 9522, 9533, 9539, 9556, 9561, 9569, 9582, 9594, 9603, 9617,
-  9636, 9640, 9646, 9665, 9672, 9680, 9689, 9697, 9709, 9727, 9737, 9749, 9754, 9761, 9768, 9779,
-  9786, 9795, 9807, 9811, 9819, 9832, 9841, 9847, 9852, 9865, 9871, 9876, 9890, 9894, 9903, 9915,
-  9921, 9934, 9946, 9966, 9976, 9987, 10006, 10013, 10023, 10031, 10041, 10056, 10062, 10069, 10073, 10082,
-  10100, 10110, 10127, 10139, 10159, 10171, 10179, 10186, 10193, 10200, 10220, 10229, 10236, 10245, 10252, 10268,
-  10274, 10279, 10285, 10294, 10302, 10307, 10324, 10333, 10351, 10357, 10367, 10377, 10384, 10391, 10396, 10406,
-  10411, 10419, 10427, 10441, 10460, 10471, 10480, 10493, 10502, 10514, 10521, 10529, 10539, 10549, 10563, 10578,
-  10583, 10591, 10607, 10615, 10629, 10638, 10645, 10661, 10674, 10695, 10704, 10710, 10718, 10728, 10744, 10749,
-  10761, 10767, 10788, 10801, 10811, 10815, 10821, 10826, 10835, 10844, 10850, 10859, 10871, 10886, 10894, 10905,
-  10914, 10929, 10939, 10945, 10953, 10963, 10970, 10978, 10990, 11000, 11005, 11019, 11029, 11035, 11053, 11057,
-  11063, 11078, 11085, 11091, 11107, 11128, 11133, 11138, 11154, 11163, 11172, 11184, 11195, 11205, 11213, 11227,
-  11233, 11243, 11257, 11264, 11273, 11285, 11304, 11314, 11330, 11340, 11347, 11358, 11368, 11374, 11383, 11394,
-  11402, 11411, 11419, 11429, 11436, 11447, 11464, 11472, 11482, 11489, 11498, 11506, 11514, 11522, 11529, 11542,
-  11556, 11566, 11575, 11581, 11588, 11597, 11611, 11619, 11640, 11654, 11666, 11674, 11679, 11694, 11710, 11717,
-  11733, 11753, 11769, 11788, 11802, 11809, 11819, 11836, 11850, 11855, 11865, 11881, 11889, 11897, 11915, 11921,
-  11942, 11951, 11966, 11973, 11980, 11997, 12017, 12027, 12035, 12043, 12050, 12058, 12062, 12079, 12084, 12091,
-  12099, 12107, 12112, 12122, 12132, 12143, 12148, 12165, 12176, 12184, 12191, 12199, 12207, 12216, 12222, 12237,
-  12246, 12258, 12267, 12282, 12293, 12299, 12307, 12322, 12341, 12357, 12378, 12385, 12388, 12398, 12415, 12433,
-  12445, 12453, 12470, 12474, 12482, 12493, 12504, 12521, 12530, 12536, 12554, 12561, 12568, 12576, 12593, 12601,
-  12612, 12618, 12629, 12643, 12657, 12674, 12679, 12688, 12701, 12708, 12724, 12731, 12745, 12754, 12760, 12764,
-  12773, 12793, 12807, 12825, 12832, 12840, 12851, 12863, 12878, 12884, 12897, 12906, 12915, 12932, 12945, 12957,
-  12972, 12983, 12992, 12997, 13009, 13023, 13040, 13046, 13064, 13081, 13096, 13110, 13123, 13130, 13139, 13147,
-  13151, 13159, 13163, 13169, 13178, 13190, 13196, 13203, 13211, 13220, 13235, 13253, 13270, 13286, 13291, 13298,
-  13315, 13324, 13332, 13342, 13355, 13367, 13373, 13379, 13392, 13400, 13421, 13440, 70, 13461, 13464, 13472,
-  13483, 13488, 13495, 13513, 13530, 13541, 13554, 13561, 13568, 13580, 13591, 13600, 13617, 13635, 13642, 13649,
-  13659, 13666, 13678, 13691, 13700, 13708, 13715, 13721, 13731, 13749, 13762, 13771, 13780, 13786, 13796, 13803,
-  13814, 13818, 13837, 13844, 13859, 13865, 13877, 13887, 13904, 13912, 13922, 13935, 13941, 13946, 13955, 13967,
-  13973, 13980, 13984, 13987, 13991, 13998, 14015, 14025, 14039, 14055, 14065, 14081, 14090, 14099, 14104, 14113,
-  14123, 14131, 14135, 14151, 14167, 14182, 14198, 14210, 10006, 14221, 14236, 14245, 14253, 14265, 14270, 14276,
-  14284, 14295, 14304, 14309, 14319, 14331, 14344, 14351, 14361, 14381, 14400, 14408, 14428, 14443, 14451, 14470,
-  14477, 14492, 14499, 14513, 14522, 14543, 14562, 14574, 14580, 14589, 14602, 14614, 14623, 14628, 14634, 14653,
-  14671, 14687, 14694, 14707, 14724, 14733, 14744, 14759, 14777, 14786, 14796, 14805, 14810, 14821, 14829, 14836,
-  14847, 14862, 14870, 14882, 14899, 14910, 14926, 14937, 14952, 14969, 14983, 14996, 15010, 15015, 15036, 15041,
-  15053, 15067, 15071, 15091, 15101, 15117, 15129, 15137, 15145, 15156, 15161, 15173, 15190, 15199, 4579, 15212,
-  15219, 15224, 15231, 15240, 15259, 15266, 15279, 15295, 15306, 15314, 15323, 15339, 15348, 15358, 15379, 15387,
-  15403, 15416, 15419, 15428, 15438, 15456, 15463, 15478, 15484, 15499, 15507, 15514, 15522, 15539, 15544, 15556,
-  15564, 15571, 15581, 15587, 15595, 15607, 15619, 15634, 15643, 15658, 15674, 15684, 15699, 15711, 15724, 15739,
-  15750, 15763, 15779, 15785, 15793, 15813, 15819, 15832, 15851, 15857, 15861, 15872, 15883, 15889, 15899, 15905,
-  15914, 15928, 15935, 15944, 15953, 15963, 15969, 15982, 15991, 16002, 16007, 16022, 16042, 16052, 16061, 16072,
-  16093, 16106, 16112, 16125, 16144, 16156, 16168, 16187, 16199, 16206, 16217, 16229, 16248, 16262, 16273, 16282,
-  16288, 16294, 16315, 16325, 16333, 16342, 16349, 16360, 16367, 16372, 16391, 16410, 16417, 16426, 16435, 16440,
-  16451, 16458, 16467, 16475, 16492, 16502, 16517, 16528, 16536, 16550, 16569, 16575, 16581, 16587, 16591, 16599,
-  16611, 16628, 16635, 16646, 16660, 16681, 16694, 16702, 16715, 16730, 16744, 16757, 16763, 16774, 16790, 16807,
-  16814, 16822, 16831, 16841, 16854, 16864, 16877, 16887, 16891, 16897, 16909, 16929, 16944, 16951, 16967, 16975,
-  16981, 16989, 17005, 17017, 17031, 17039, 17049, 17061, 17082, 17085, 17091, 17100, 17107, 17122, 17129, 17144,
-  17148, 17161, 17180, 17189, 17196, 17215, 17219, 17223, 17230, 17237, 17243, 17257, 17267, 17276, 17281, 17291,
-  17306, 17314, 17326, 17343, 17351, 17361, 17370, 17386, 17397, 17409, 17416, 17422, 17428, 17443, 17451, 17455,
-  17461, 17465, 17479, 17488, 17507, 17511, 17516, 17520, 17537, 17542, 17555, 17571, 17582, 17588, 17607, 17624,
-  17628, 17645, 17650, 17655, 17668, 17676, 17693, 17709, 17726, 17741, 17759, 17770, 17777, 17782, 17797, 17807,
-  17825, 17834, 17850, 17858, 17865, 17876, 17886, 17891, 17898, 17913, 17918, 17925, 17942, 17958, 17966, 17972,
-  17976, 17984, 17996, 18010, 18025, 18042, 18047, 18063, 18070, 18087, 18097, 18103, 18114, 18120, 8055, 18128,
-  18139, 18153, 18159, 18170, 18177, 18183, 18192, 18200, 18208, 18217, 18226, 18234, 18249, 18258, 18268, 18275,
-  18281, 18292, 18303, 18322, 18333, 18343, 18353, 18365, 18374, 18385, 18392, 18403, 18423, 18427, 18431, 18439,
-  18446, 18451, 18461, 18473, 18480, 18491, 18505, 18517, 18525, 18540, 18547, 18567, 18575, 18587, 18591, 18604,
-  18613, 18622, 18634, 18645, 18661, 18681, 18691, 18706, 18722, 18725, 18739, 18746, 18761, 18780, 18794, 18802,
-  18806, 18812, 18825, 18832, 18841, 18847, 18853, 18874, 18880, 18888, 18897, 18913, 18927, 18933, 18942, 18950,
-  18957, 18964, 18974, 18987, 18994, 19000, 19006, 19018, 19024, 19033, 19044, 19051, 19061, 19079, 19092, 19097,
-  19113, 19122, 19129, 19147, 19164, 19176, 19190, 19208, 19227, 19242, 19251, 19270, 19278, 19285, 19296, 19308,
-  19326, 19334, 19339, 19344, 19352, 19369, 19380, 19389, 19398, 19419, 19427, 19448, 19455, 19465, 19472, 19477,
-  19486, 19494, 19509, 19517, 19528, 19539, 19555, 19559, 19567, 19581, 19591, 19604, 19611, 19623, 19630, 19644,
-  19652, 19671, 19677, 19683, 19696, 19711, 19719, 19728, 19740, 19755, 19771, 19780, 19794, 19801, 19815, 19824,
-  19831, 19837, 19841, 19845, 19852, 19860, 19868, 19886, 19889, 19904, 19913, 19930, 19948, 19955, 19962, 19978,
-  19988, 19997, 20014, 20021, 20025, 20040, 20048, 20064, 20079, 20089, 862, 20102, 20123, 20135, 20143, 20151,
-  20158, 20164, 20171, 20179, 20191, 20208, 20213, 20229, 20246, 20266, 20279, 20291, 20310, 20317, 20327, 20332,
-  20343, 20359, 20376, 20386, 20395, 20406, 20417, 20433, 20437, 20445, 20455, 20470, 20478, 20485, 20495, 20504,
-  20522, 20528, 20537, 20549, 20565, 20573, 20582, 20595, 20603, 20613, 20630, 20645, 20653, 20662, 20668, 20684,
-  20702, 20709, 20717, 20724, 20740, 20754, 20761, 20770, 20780, 20788, 20799, 20811, 20815, 20822, 20831, 20841,
-  20861, 20868, 20888, 20893, 20907, 20924, 20937, 20951, 20956, 20963, 20983, 20994, 21008, 21018, 21026, 21041,
-  21060, 21072, 21088, 21098, 21116, 21127, 21138, 21151, 21166, 21172, 21185, 21197, 21202, 21214, 21224, 21232,
-  21239, 21245, 21261, 21268, 21282, 21302, 21312, 21323, 21337, 21353, 21364, 21380, 21400, 21409, 21420, 21429,
-  21440, 21457, 21465, 21485, 21492, 21507, 21521, 21528, 21544, 21560, 21573, 21582, 21595, 21603, 21619, 21629,
-  21637, 21645, 21656, 1561, 21675, 21687, 21693, 21703, 21714, 21726, 21732, 21741, 21750, 21757, 21766, 21774,
-  21787, 21799, 21816, 21823, 21843, 21852, 21872, 21889, 21895, 21904, 21925, 21933, 21940, 21948, 21952, 21959,
-  21971, 21977, 21984, 21994, 22004, 22017, 22029, 22041, 22056, 22070, 22083, 22092, 22108, 22113, 22119, 22127,
-  22147, 22152, 22168, 22176, 22188, 22197, 22201, 22207, 22222, 22229, 22244, 22250, 22255, 22272, 22290, 22297,
-  22307, 22322, 22340, 22349, 22356, 22363, 22367, 22381, 22391, 22412, 22430, 22439, 22447, 22454, 18427, 22472,
-  22480, 22496, 22503, 22515, 22526, 22538, 22552, 22561, 22573, 22591, 22605, 22619, 22640, 22649, 22658, 22667,
-  22674, 22685, 22703, 22720, 22739, 22755, 22763, 22770, 22779, 22798, 22805, 22811, 22823, 22828, 22837, 22848,
-  22865, 22881, 22888, 22897, 22905, 22915, 22538, 22929, 22936, 22946, 22953, 22962, 22978, 22983, 22998, 23003,
-  23017, 23024, 23041, 23052, 23063, 23075, 23094, 23100, 23116, 23125, 23130, 23135, 23149, 23155, 23166, 23187,
-  23197, 23207, 23215, 23225, 23235, 23245, 23252, 23262, 23267, 23283, 23290, 23294, 23302, 23311, 23319, 23328,
-  23345, 23355, 23364, 23372, 23386, 23406, 23414, 23422, 23441, 23458, 23466, 23472, 23489, 23492, 23500, 23509,
-  23514, 23528, 23542, 23557, 23568, 23575, 23589, 23604, 23621, 23629, 23643, 23651, 23658, 23675, 23686, 23693,
-  23701, 23708, 23713, 23718, 23730, 23747, 23755, 23773, 23783, 23790, 23805, 23812, 23819, 23825, 23836, 23849,
-  23867, 23884, 23896, 23899, 23914, 23922, 23933, 18427, 23944, 23950, 23957, 23967, 23978, 23986, 23997, 24004,
-  24009, 24025, 24038, 24049, 24057, 24068, 24078, 24093, 24103, 24113, 24121, 24127, 24142, 24146, 24151, 24156,
-  24177, 24196, 24206, 24216, 24227, 24233, 24239, 24244, 24254, 24260, 24272, 24280, 24288, 24305, 24312, 24328,
-  24340, 24347, 24360, 24365, 24383, 24392, 24408, 24428, 24435, 24443, 24462, 24482, 24493, 24499, 24512, 24527,
-  24543, 24549, 24567, 24577, 24598, 24605, 24625, 24642, 24661, 24671, 24689, 24694, 24704, 24713, 24729, 24747,
-  24758, 24764, 24772, 24784, 24793, 24808, 24824, 24841, 24852, 24873, 24879, 24892, 24902, 24912, 24923, 24943,
-  24946, 24967, 24984, 24999, 25019, 25030, 25042, 25058, 25062, 25080, 25087, 25099, 25111, 25121, 25130, 25145,
-  25151, 25161, 25166, 25185, 25189, 25208, 25226, 25235, 25240, 25248, 25262, 25281, 25289, 25301, 25317, 25320,
-  25328, 25341, 25352, 25362, 25367, 25378, 25388, 25395, 25407, 25414, 25420, 25431, 25438, 25445, 25458, 25472,
-  25479, 25492, 25510, 11154, 25520, 25528, 25534, 25552, 25564, 25578, 25594, 25600, 25613, 25622, 25629, 25641,
-  25659, 25668, 25673, 25684, 25693, 25699, 25708, 25716, 25723, 25727, 25736, 25754, 25684, 25774, 25793, 25804,
-  25819, 25824, 25832, 25835, 25844, 25856, 25868, 25879, 25897, 25910, 25920, 25927, 25936, 25953, 25962, 25967,
-  25979, 25993, 25996, 26015, 26021, 26027, 26035, 26047, 26060, 26071, 26084, 26089, 26101, 26109, 26113, 26126,
-  26133, 26151, 26165, 26177, 26193, 26202, 26215, 26226, 26237, 26246, 26261, 26270, 26291, 26297, 26309, 26316,
-  26335, 26346, 26354, 26365, 26385, 26390, 26406, 26419, 26428, 26439, 26452, 26462, 26478, 26486, 26493, 26502,
-  26515, 26533, 26537, 26552, 26560, 26576, 26597, 26614, 26623, 26627, 26642, 26655, 26665, 26671, 26680, 26686,
-  26698, 26706, 26713, 26719, 26725, 26735, 26754, 26762, 26772, 26783, 26800, 26818, 26828, 26837, 26851, 26858,
-  26866, 26879, 26888, 26904, 26918, 26925, 26932, 26945, 26956, 26964, 26974, 26984, 26999, 27007, 27014, 27026,
-  27041, 27052, 27060, 27072, 27082, 27088, 27099, 27117, 27125, 27144, 27160, 27172, 27188, 27193, 27214, 27218,
-  27236, 27244, 27255, 27270, 27282, 27286, 27296, 27305, 27321, 27341, 27352, 27359, 27364, 27379, 27385, 27391,
-  27399, 27408, 27419, 27427, 27446, 27455, 27468, 27482, 27491, 27495, 27502, 27509, 27515, 27524, 27529, 27541,
-  27549, 27565, 27574, 27589, 27603, 27621, 27631, 27636, 27643, 27648, 27653, 27659, 27665, 27684, 27697, 27704,
-  27710, 27717, 27726, 27732, 27752, 27759, 27764, 27776, 27789, 27806, 27813, 27823, 27831, 27842, 27848, 27855,
-  27876, 27893, 27913, 27926, 27934, 27942, 27957, 27971, 27991, 28006, 28017, 28024, 28037, 28053, 28062, 28073,
-  28082, 28092, 28098, 28107, 28111, 28117, 28127, 28142, 28158, 28171, 28185, 28193, 28201, 28208, 28216, 28230,
-  28237, 28244, 28249, 28262, 28268, 28276, 28289, 28301, 28310, 28323, 28340, 28350, 28367, 28373, 28392, 28399,
-  28414, 28424, 28430, 28450, 28454, 28458, 28464, 28470, 28486, 28502, 28512, 28531, 28550, 28568, 28578, 28588,
-  28596, 28617, 28629, 28634, 28645, 28652, 28657, 28667, 28685, 28702, 28716, 28732, 28752, 28760, 28773, 28782,
-  28794, 28799, 28807, 28812, 28821, 28830, 28842, 28852, 28858, 28868, 28879, 28885, 28893, 28903, 28912, 28926,
-  28942, 28948, 28969, 28977, 28984, 28994, 29003, 13373, 29011, 29031, 29044, 29058, 29067, 29075, 29079, 29087,
-  29092, 29101, 29109, 29127, 29136, 29142, 29148, 29160, 29168, 29173, 29185, 29203, 29209, 29222, 29243, 29252,
-  29257, 29265, 29273, 29284, 29288, 29296, 29304, 29317, 29327, 29338, 29344, 29354, 29369, 29376, 29393, 29408,
-  29415, 29428, 29443, 29456, 29468, 29476, 29483, 29490, 29511, 29519, 29523, 29536, 29542, 29554, 29563, 29582,
-  29596, 29608, 29616, 29625, 29632, 29639, 29649, 29656, 29669, 29676, 29685, 29693, 29710, 29718, 29734, 29751,
-  29756, 29770, 29784, 29804, 29817, 29831, 29840, 29846, 29860, 29875, 29882, 29893, 29903, 29911, 29922, 29929,
-  29946, 29962, 29979, 29987, 29997, 30011, 30015, 30024, 30032, 30038, 30043, 30049, 30056, 30071, 30079, 30089,
-  30106, 30124, 30132, 30141, 30146, 30157, 30165, 30172, 30179, 30192, 30199, 30213, 30228, 30244, 30258, 30264,
-  30274, 30284, 30292, 30308, 30328, 30337, 30347, 30353, 30364, 30374, 30383, 30389, 30399, 30407, 30419, 30434,
-  30440, 30461, 30473, 30484, 30492, 30499, 30510, 30521, 30531, 30544, 30558, 30573, 30586, 30594, 30606, 30609,
-  30625, 30638, 30642, 30653, 30661, 30681, 30691, 30706, 30718, 30725, 30736, 30748, 30756, 30767, 30774, 30779,
-  30798, 30802, 30823, 30828, 30837, 30857, 30865, 30872, 30891, 30899, 30916, 30934, 30952, 30958, 30969, 30984,
-  30995, 31009, 31017, 31021, 31029, 31035, 31054, 31065, 31072, 31080, 31089, 31096, 31112, 31124, 31134, 31138,
-  31148, 31153, 31165, 31170, 31189, 31205, 31222, 31239, 31252, 31265, 31271, 31283, 31297, 31315, 31330, 31342,
-  31349, 31355, 31362, 31377, 31385, 31398, 196, 31418, 31429, 31434, 31442, 31447, 31464, 31474, 31480, 31493,
-  31500, 31516, 31527, 31535, 31551, 31555, 31570, 31574, 31582, 31595, 31606, 31610, 31620, 31629, 31642, 31650,
-  31654, 31662, 31666, 31680, 31693, 31710, 31717, 31730, 31741, 31761, 31770, 31788, 31808, 31815, 31823, 31837,
-  31846, 31863, 31873, 31882, 31892, 31898, 31906, 31921, 31938, 31947, 31967, 31985, 31992, 32000, 32009, 32027,
-  32039, 32053, 32066, 32076, 32092, 32106, 32126, 32139, 32145, 32155, 32173, 32185, 32193, 32200, 32211, 32221,
-  32233, 32240, 32260, 32276, 32284, 32299, 32305, 32323, 32328, 32336, 32345, 32350, 32360, 32380, 32388, 32404,
-  32417, 32435, 32447, 32455, 32460, 32481, 32488, 32506, 32514, 32531, 32540, 32550, 32559, 32566, 32572, 32582,
-  32589, 32595, 32612, 32617, 32634, 32653, 32669, 32678, 32698, 32710, 32722, 32729, 32740, 32749, 32757, 32762,
-  32780, 32797, 32814, 32830, 32837, 32855, 32869, 32877, 32885, 32896, 32916, 32934, 32946, 32958, 32970, 32982,
-  32993, 33005, 33013, 33027, 33043, 33050, 33057, 33066, 33083, 33097, 33102, 33113, 33127, 33146, 33150, 33163,
-  33178, 33182, 33198, 33207, 33212, 33225, 33241, 33251, 33262, 33280, 33286, 33305, 33312, 33323, 33333, 33344,
-  33354, 33361, 33382, 33387, 33407, 33415, 33424, 33430, 33439, 33447, 33452, 33461, 33470, 33475, 33490, 33499,
-  33503, 33511, 33524, 33530, 33537, 33544, 33565, 33577, 33581, 33589, 33603, 33611, 33622, 33627, 33648, 33654,
-  33662, 33671, 33682, 33696, 33714, 33718, 33739, 33750, 33762, 33769, 33775, 33785, 33801, 33820, 33826, 33837,
-  33855, 33862, 33870, 33888, 33898, 33907, 33927, 33939, 33947, 33964, 33974, 33982, 33989, 34003, 34012, 34032,
-  34053, 34061, 34068, 34074, 34079, 34094, 34103, 34115, 34129, 34135, 34145, 34164, 34178, 34192, 34199, 34206,
-  34224, 34236, 34242, 34250, 34270, 34280, 34285, 34300, 34310, 34317, 34332, 34348, 34355, 34367, 34374, 34380,
-  34388, 34395, 34415, 34429, 34448, 34457, 34478, 34490, 34495, 34509, 34526, 34536, 34554, 34561, 34570, 34588,
-  34606, 34615, 34623, 34629, 34638, 34644, 34652, 34669, 34676, 34686, 34692, 34711, 34718, 34731, 34738, 34748,
-  34765, 34771, 34777, 34788, 34798, 34816, 34832, 34845, 34851, 34866, 34878, 34882, 34895, 34915, 34923, 34929,
-  34946, 34953, 34966, 34973, 196, 34980, 34996, 35003, 35017, 35023, 35042, 35059, 35066, 35072, 35084, 35092,
-  35102, 35113, 35126, 35142, 35149, 35162, 35171, 35185, 35203, 35217, 35222, 35241, 35256, 35261, 35268, 35287,
-  35304, 35323, 35329, 35347, 35358, 35370, 35380, 35387, 35394, 35403, 35412, 35427, 35435, 35448, 35464, 35474,
-  35491, 35504, 35522, 35531, 35541, 35555, 35560, 35572, 35580, 35589, 35606, 35617, 35630, 35638, 35657, 35666,
-  35674, 35684, 35705, 35721, 35736, 35748, 35767, 35774, 35784, 35790, 35795, 35803, 35812, 35826, 35842, 35852,
-  35857, 35865, 35873, 35882, 35894, 35900, 35915, 35918, 35928, 35941, 35949, 35965, 35976, 35993, 36006, 36012,
-  36023, 36033, 36040, 36055, 36064, 36079, 36097, 36105, 36115, 36129, 36146, 36153, 36162, 36171, 36190, 36199,
-  36219, 36231, 36242, 36250, 36256, 36262, 36268, 36276, 36281, 36292, 36310, 36318, 36325, 36333, 36349, 36363,
-  36371, 36382, 36389, 36399, 36413, 36427, 36440, 36454, 36464, 36482, 36500, 36520, 36529, 36540, 14408, 36551,
-  36569, 36587, 36596, 36609, 36620, 36628, 36640, 36659, 36666, 36674, 36689, 36695, 36712, 36726, 36735, 36744,
-  36751, 36772, 36777, 36784, 36792, 36803, 36809, 36829, 36834, 36841, 36854, 36863, 36881, 36890, 36896, 36912,
-  36919, 36933, 36941, 36955,
+// The most common makers by Bluetooth company number, sorted. All the others are on the memory card.
+struct Company { uint16_t id, at; };
+static const Company kCompanies[] = {
+  {0x0006, 207}, {0x003A, 147}, {0x004C, 0}, {0x004F, 720}, {0x0055, 724}, {0x0057, 736}, {0x0059, 743}, {0x0065, 242}, {0x0067, 764}, {0x006B, 770}, {0x0075, 6}, {0x0087, 460}, {0x009E, 129}, {0x00C4, 139}, {0x00D0, 784}, {0x00DC, 791},
+  {0x00E0, 88}, {0x012D, 142}, {0x0157, 808}, {0x0171, 100}, {0x01AB, 223}, {0x01B5, 816}, {0x01D1, 826}, {0x01DA, 838}, {0x022B, 454}, {0x027D, 14}, {0x02B2, 847}, {0x02E5, 859}, {0x034D, 869}, {0x038F, 27}, {0x0397, 875}, {0x03BB, 880},
+  {0x03FF, 887}, {0x0494, 896}, {0x05A7, 123}, {0x060F, 907}, {0x079A, 919}, {0x0969, 931}, {0x09C6, 941},
 };
 
 static const uint16_t kBrandAt[] = {
-  779, 1194, 6834, 36965, 9779, 36971, 36976, 19644, 36981, 70, 36988, 35427, 2407, 37000, 3916, 37005,
-  37011, 37016, 15478, 1666, 20888, 2112, 3212, 567, 37021, 9640, 37029, 37033, 869, 37041, 14513, 53,
-  14628, 4579, 37050, 37059, 1020, 7648, 37064, 37069, 37074, 37078, 37087, 37100, 37118, 37133, 37145, 37162,
-  37178, 16451, 37185, 27726, 37194, 37200, 37206, 37212, 37223, 37233, 37238, 3616, 5984, 1408, 4258, 4561,
-  37245, 20040, 37251, 11611, 22667, 37259, 37267, 37276, 37285, 37291, 37301, 37309, 37315, 37324, 37332, 37341,
-  23100, 37346, 37359, 37363, 37372, 37381, 37389, 37398, 37404, 37412, 37419, 25723, 37425, 37433,
+  0, 6, 14, 21, 27, 34, 39, 44, 52, 59, 68, 80, 88, 95, 100, 107,
+  113, 118, 123, 129, 134, 139, 142, 147, 157, 165, 171, 175, 183, 189, 198, 207,
+  217, 223, 228, 237, 242, 245, 252, 257, 262, 266, 275, 288, 306, 321, 333, 350,
+  366, 373, 380, 389, 395, 401, 407, 413, 424, 434, 439, 446, 454, 460, 467, 474,
+  480, 486, 494, 502, 510, 517, 525, 534, 543, 549, 559, 567, 573, 582, 590, 599,
+  604, 620, 633, 637, 646, 655, 663, 672, 678, 686, 693, 699, 703, 711,
 };
 
-struct BrandOui { uint32_t oui : 24; uint32_t brand : 8; };  // sorted
+// Brands by the start of the address, sorted. These stay in the program: finding fake hotspots needs them.
+struct BrandOui { uint32_t oui : 24; uint32_t brand : 8; };
 static const BrandOui kBrandOuis[] = {
   {0x000048, 64}, {0x000085, 63}, {0x000095, 22}, {0x000097, 35}, {0x0000C0, 80}, {0x0000DB, 83}, {0x0000DD, 26}, {0x0000E2, 39}, {0x0000F0, 1}, {0x000124, 39}, {0x000144, 35}, {0x00014A, 22}, {0x0001E6, 36}, {0x0001E7, 36}, {0x000220, 63}, {0x00026C, 24},
   {0x000278, 1}, {0x0002A5, 36}, {0x0002B3, 34}, {0x000347, 34}, {0x000378, 90}, {0x000393, 0}, {0x0003FF, 31}, {0x00040E, 73}, {0x00041F, 22}, {0x000423, 34}, {0x00043C, 18}, {0x0004EA, 36}, {0x000502, 0}, {0x00054E, 24}, {0x00054F, 61}, {0x00055D, 68},

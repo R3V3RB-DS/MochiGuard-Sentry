@@ -21,7 +21,10 @@ void close();
 const char* takeIn(int number, uint32_t at, uint32_t total);
 const char* tookIn(bool& done);
 void stopTaking();
-bool erase();                 // MochiGuard's log files only
+bool erase();                 // MochiGuard's log files only, not the diary
+bool diary(const char* line, uint32_t len);  // adds a line to the feelings diary. It is only ever written and deleted, never read or sent
+bool eraseDiary();
+bool awake();                 // in use right now
 
 // One card file: which sectors of the card it is made of. A file copied to a fresh card is in one piece.
 struct File : mc::Pack::Source {
@@ -32,6 +35,7 @@ struct File : mc::Pack::Source {
   bool read(uint32_t sector, void* to, int count) override;
 };
 static constexpr int kFiles = 14;                 // sentry.pak, sentry2.pak and so on
+static constexpr int kWords = 100;                // words.pak, for find()
 enum class Found : uint8_t { No, Yes, Pieces };   // Pieces: too scattered over the card
 Found find(int number, File& f);                  // the card has to be held
 extern uint32_t bytesRead, microsRead;

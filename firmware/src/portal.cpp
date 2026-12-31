@@ -11,6 +11,7 @@
 
 #include "app.h"
 #include "core/art.h"
+#include "library.h"
 #include "core/names.h"
 #include "player.h"
 #include "yoru.h"
@@ -197,6 +198,10 @@ static void postDisplay() {
 
 static void setOwner(const String& name) { cleanText(app.settings.v25.owner, sizeof(app.settings.v25.owner), reinterpret_cast<const uint8_t*>(name.c_str()), name.length()); }
 
+static void setAge(long a) { app.settings.v27.age = uint8_t(a >= 1 && a <= 3 ? a : 0); }
+// The cat itself tells a child or teenager about the diary, and asks. An adult who turns it on knows.
+static void setDiary(bool on) { app.settings.v27.diary = !on ? 2 : app.settings.v27.age == 3 ? 1 : 0; app.settings.v27.asked = 0; }
+
 static void postSetup() {
   if (app.settings.setupDone) return reply(false, "Already set up", 403);
   String pw = server.arg("password"), ssid = server.arg("ssid"), pass = server.arg("pass");
@@ -211,6 +216,8 @@ static void postSetup() {
   s.v4.noJoin = flag("noJoin") || !ssid.length();
   if (s.v4.noJoin) s.pass[0] = 0;
   setOwner(server.arg("owner"));
+  setAge(server.arg("age").toInt());
+  setDiary(flag("diary"));
   s.setupDone = true;
   store::saveSettings(s);
   newSession();
@@ -448,7 +455,7 @@ static void getCat() {
   j.stream();
   j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
    .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit()).num("theme", c.theme())
-   .yes("always", c.always()).str("owner", app.settings.v25.owner).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("card", player::ready())
+   .yes("always", c.always()).str("owner", app.settings.v25.owner).num("age", app.settings.v27.age).num("diary", app.settings.v27.diary).yes("hidden", app.settings.v18.hidden).yes("car", !app.settings.v18.noCar).yes("card", player::ready())
    .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
   for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
   j.close(']').list("names");
@@ -474,6 +481,9 @@ static void postCat() {
   else if (what == "theme" && ((v >= 0 && v < cast::kThemes) || v == Pet::kAuto)) { c.decorate(v); yoru::paint(); text = "Nice place!"; }
   else if (what == "always") { c.setAlways(v); text = v ? "It guards whatever happens" : "It stops guarding when it is badly neglected"; }
   else if (what == "owner") { setOwner(server.arg("value")); store::saveSettings(app.settings); text = "I'll remember that!"; }
+  else if (what == "age") { setAge(v); store::saveSettings(app.settings); text = "Saved"; }
+  else if (what == "diary") { setDiary(v); store::saveSettings(app.settings); text = !v ? "The diary is off" : app.settings.v27.diary ? "The diary is on" : "The cat will explain it and ask"; }
+  else if (what == "forget") { if (!card::eraseDiary()) return reply(false, "The memory card can't be read right now"); text = "The diary is deleted"; }
   else if (what == "hidden") { app.settings.v18.hidden = v; store::saveSettings(app.settings); text = v ? "Other Sentries can't see it" : "Other Sentries can see it"; }
   else if (what == "car") { app.settings.v18.noCar = !v; store::saveSettings(app.settings); text = v ? "It asks when it notices a ride" : "It never switches to driving mode"; }
   else return reply(false, "Unknown choice");
@@ -513,9 +523,12 @@ static void getGuide() {
   Json j;
   j.stream();
   j.obj().list("items");
+  library::Use card;
+  std::unique_ptr<LessonText> held(new LessonText);
+  LessonText& l = *held;
   for (int i = 0; i < int(Topic::Count); i++) {
-    const Lesson& l = lesson(Topic(i));
-    j.obj().num("id", i).str("title", l.title).yes("attack", l.attack).yes("met", app.team.met(Topic(i))).yes("learned", app.team.learned(Topic(i))).list("parts");
+    l.load(Topic(i));
+    j.obj().num("id", i).str("title", lesson(Topic(i)).title).yes("attack", lesson(Topic(i)).attack).yes("met", app.team.met(Topic(i))).yes("learned", app.team.learned(Topic(i))).list("parts");
     for (auto* p : l.part) { j.comma(); j.quoted(p); }
     j.close(']').str("question", l.question).list("answers");
     for (auto* a : l.answer) { j.comma(); j.quoted(a); }
@@ -528,7 +541,9 @@ static void getGuide() {
 static void postQuiz() {
   int i = server.arg("topic").toInt();
   if (i < 0 || i >= int(Topic::Count) || !server.hasArg("answer")) return reply(false, "Unknown question");
-  const Lesson& l = lesson(Topic(i));
+  std::unique_ptr<LessonText> held(new LessonText);
+  LessonText& l = *held;
+  if (!l.load(Topic(i))) return reply(false, "The questions are on the memory card, in the file words.pak");
   if (server.arg("answer").toInt() != l.right) return reply(false, "Not quite. Read it again and have another go.");
   char text[200];
   int won = app.team.learn(Topic(i));
@@ -710,7 +725,7 @@ static void postPack() {
   if (packOpen) packWrong = card::tookIn(done);
   else if (!packWrong) packWrong = "No file arrived";
   packOpen = false;
-  if (done) player::test();
+  if (done) { player::test(); library::find(); }
   Json j;
   j.obj().yes("ok", !packWrong).yes("done", done).num("have", long(packin::have())).str("message", packWrong ? packWrong : done ? "The card file is in" : "").close('}');
   packWrong = nullptr;

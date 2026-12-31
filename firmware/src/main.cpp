@@ -28,6 +28,8 @@
 #include "core/art.h"
 #include "core/names.h"
 #include "core/quiz.h"
+#include "core/words.h"
+#include "library.h"
 #include <memory>
 
 using namespace mc;
@@ -39,7 +41,7 @@ App app;
 enum class View { Home, Alert, Portal, Hunt, Message, Menu };
 enum class Ride : uint8_t { Off, Asked, On, No };  // No: in a car, but not wanted
 static Ride riding = Ride::Off;
-enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, Always, Sweep, Results, Update, Game, Badges, Invite, Car, Driving };
+enum class Page { Main, You, Forget, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, Always, Sweep, Results, Update, Game, Badges, Invite, Car, Driving };
 static Page page = Page::Main;
 static int pageStart = 0;
 static char inviteText[96];
@@ -785,7 +787,8 @@ static void since(uint32_t then, char* out, size_t cap) {
 static const char* const kMenu[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
 static const char* const kPlay[] = {"Talk", "Games", "Toys", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
 static const char* const kGames[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
-static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Guarding", "Light", "Board", "Power off", "Back"};
+static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Guarding", "Light", "Board", "About you", "Power off", "Back"};
+static const char* const kForget[] = {"Delete diary", "Keep it"};
 static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Back"};
 static const char* const kTools[] = {"Channel map", "Bluetooth mix", "Badges", "Saved", "Back"};
 static const char* const kUpdate[] = {"Back"};
@@ -1098,11 +1101,13 @@ static void openQuiz() {
   quizAt = yoru::pet.quizNext(esp_random(), quizAt);
   for (int i = 2; i > 0; i--) std::swap(quizOrder[i], quizOrder[esp_random() % uint32_t(i + 1)]);
   guideStart = 0;
+  library::again();
 }
 static void openLesson(Topic tp, int part, Page back) {
   quizAt = -1;
   if (tp == Topic::Count) return;
   topic = tp; lessonPart = part; lessonBack = back;
+  library::again();
   openMenu(Page::Lesson);
 }
 
@@ -1170,7 +1175,17 @@ static void drawMenu(bool force) {
     case Page::Main: ui::menu(g, "Guard", "", kMenu, 9); return;
     case Page::Play: ui::menu(g, "Play", "", kPlay, 12); return;
     case Page::Games: ui::menu(g, "Games", "", kGames, 7); return;
-    case Page::Settings: ui::menu(g, "Settings", "", kSettings, 10); return;
+    case Page::Settings: ui::menu(g, "Settings", "", kSettings, 11); return;
+    case Page::You: {
+      static const char* const ages[] = {"I don't know your age yet.", "You're a child.", "You're a teenager.", "You're an adult."};
+      const auto& v = app.settings.v27;
+      const char* l[] = {"Child", "Teen", "Adult", v.diary == 1 ? "Diary: on" : "Diary: off", "Delete diary", "Back"};
+      char text[90];
+      snprintf(text, sizeof(text), "%s It picks the words I use in a talk.", ages[v.age & 3]);
+      ui::menu(g, "About you", text, l, 6);
+      return;
+    }
+    case Page::Forget: ui::menu(g, "Delete the diary?", "Everything in it goes, and it can't be brought back.", kForget, 2); return;
     case Page::Sounds: { const auto& v = app.settings; ui::menu(g, "Sound", !v.v4.sound ? "Now: silent. The screen still warns you." : v.v18.cat ? "Now: all sounds. Needs a speaker on the board." : "Now: only alerts make a sound.", kSounds, 4); return; }
     case Page::Update: {
       if (portal::updatesOpen()) ui::updating(g, portal::updateAddress(), portal::updateCode());
@@ -1203,13 +1218,16 @@ static void drawMenu(bool force) {
       return;
     }
     case Page::Lesson: {
-      const Lesson& l = lesson(topic);
-      ui::lesson(g, l.title, kPartNames[lessonPart], l.part[lessonPart], lessonPart + 1, 4, lessonPart < 3 ? "Next" : "Quiz");
+      std::unique_ptr<LessonText> l(new LessonText);
+      l->load(topic);
+      ui::lesson(g, lesson(topic).title, kPartNames[lessonPart], l->part[lessonPart], lessonPart + 1, 4, lessonPart < 3 ? "Next" : "Quiz");
       return;
     }
     case Page::Quiz: {
-      if (quizAt < 0) { ui::quiz(g, "Quiz time!", lesson(topic).question, lesson(topic).answer); return; }
-      const Question& q = question(quizAt);
+      if (quizAt < 0) { std::unique_ptr<LessonText> l(new LessonText); l->load(topic); ui::quiz(g, "Quiz time!", l->question, l->answer); return; }
+      std::unique_ptr<Question> held(new Question);
+      Question& q = *held;
+      if (!q.load(quizAt)) q.ask = "The quiz is on the memory card, in the file words.pak. Put the card in, then try again.";
       const char* a[3];
       for (int i = 0; i < 3; i++) a[i] = q.answer[quizOrder[i]];
       char head[32];
@@ -1450,7 +1468,7 @@ static void onMenuTap(const Screen::Tap& t) {
       break;
     }
     case Page::Settings:
-      switch (ui::menuHit(g, 10, t.x, t.y)) {
+      switch (ui::menuHit(g, 11, t.x, t.y)) {
         case 0: launchPortal(); break;
         case 1: openMenu(Page::Devices); break;
         case 2: openMenu(Page::Sounds); break;
@@ -1459,10 +1477,32 @@ static void onMenuTap(const Screen::Tap& t) {
         case 5: openMenu(Page::Always); break;
         case 6: app.settings.brightness = app.settings.brightness > 170 ? 40 : app.settings.brightness > 90 ? 255 : app.settings.brightness > 30 ? 120 : 200; store::saveSettings(app.settings); break;
         case 7: openMenu(Page::Board); break;
-        case 8: openMenu(Page::PowerOff); break;
-        case 9: openMenu(Page::Main); break;
+        case 8: openMenu(Page::You); break;
+        case 9: openMenu(Page::PowerOff); break;
+        case 10: openMenu(Page::Main); break;
       }
       break;
+    case Page::You: {
+      auto& v = app.settings.v27;
+      const int hit = ui::menuHit(g, 6, t.x, t.y);
+      if (hit >= 0 && hit < 3) { v.age = uint8_t(hit + 1); store::saveSettings(app.settings); redraw = true; }
+      else if (hit == 3 && v.diary == 1) { v.diary = 2; store::saveSettings(app.settings); redraw = true; }
+      else if (hit == 3) {  // the cat explains it first
+        library::again();
+        if (!words::open()) { say("No diary yet", "The diary needs the memory card, with the file words.pak on it.", 0xE8A33Du, 6000); page = Page::You; backToMenu = true; break; }
+        v.diary = 0; store::saveSettings(app.settings); yoru::about(); show(View::Home);
+      }
+      else if (hit == 4) openMenu(Page::Forget);
+      else if (hit == 5) openMenu(Page::Settings);
+      break;
+    }
+    case Page::Forget: {
+      const int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit < 0) break;
+      if (hit == 0) { const bool ok = card::eraseDiary(); say(ok ? "Diary deleted" : "Not deleted", ok ? "It is gone from the memory card." : "I can't read the memory card right now.", ok ? 0x2FBF71u : 0xE8A33Du, 3000); page = Page::You; backToMenu = true; }
+      else openMenu(Page::You);
+      break;
+    }
     case Page::Update: {
       int row = 0;
       ui::ListHit hit = ui::listHit(g, t.x, t.y, row);
@@ -1497,7 +1537,9 @@ static void onMenuTap(const Screen::Tap& t) {
       if (hit == -2) { if (learningAlert) { learningAlert = 0; show(View::Home); } else openPage(quizAt >= 0 ? Page::Guide : lessonBack, quizAt < 0 && lessonBack == Page::Guide ? guideStart : 0); break; }
       if (hit < 0) break;
       if (quizAt >= 0) {
-        const Question& q = question(quizAt);
+        std::unique_ptr<Question> held(new Question);
+        Question& q = *held;
+        if (!q.load(quizAt)) break;
         const bool good = !quizOrder[hit];
         const int level = quizAt / kQuizEach;
         char text[230];
@@ -1512,7 +1554,9 @@ static void onMenuTap(const Screen::Tap& t) {
         backToMenu = true;
         break;
       }
-      const Lesson& l = lesson(topic);
+      std::unique_ptr<LessonText> held(new LessonText);
+      LessonText& l = *held;
+      if (!l.load(topic)) break;
       bool right = hit == l.right;
       int won = right ? app.team.learn(topic) : 0;
       if (won) store::saveTeam(app.team);
@@ -1774,7 +1818,7 @@ static void updateScreen(uint32_t now) {
       bool small;
       ui::homePicture(g, x, y, crop, rows, small);
       player::place(x, y, crop, rows, small);
-      if (!player::ready()) drawNoCard();
+      if (!player::ready() && yoru::around() == ui::Frame::None) drawNoCard();
       yoru::away();
     }
     yoru::frame(now);
@@ -1855,6 +1899,7 @@ void setup() {
     delay(6000);
   }
   player::test();
+  library::find();
   yoru::begin();
   friends::begin();
   app.alerts.recall();
@@ -1915,6 +1960,7 @@ void loop() {
   now = millis();
   update::tick();
   card::tick(now);
+  library::tick(now);
   watchMemory("card log");
   updateSound(now);
   feedTeam(now);
@@ -1929,7 +1975,7 @@ void loop() {
     if (open && tapTile < 0 && tapHero) {
       if (yoru::answer()) {}
       else if (player::ready()) { yoru::stroke(); openYoru(yoru::Scr::Care); }
-      else { say("Looking for the card", "This takes a few seconds.", 0x2FBF71u, 1); player::test(); show(View::Home); if (!player::ready()) openYoru(yoru::Scr::Care); }
+      else { say("Looking for the card", "This takes a few seconds.", 0x2FBF71u, 1); player::test(); library::find(); show(View::Home); if (!player::ready()) openYoru(yoru::Scr::Care); }
     }
     if (open && tapTile >= 0) { groupBack = Page::Main; fromHome = true; kin = 0; group = kTiles[tapTile]; openMenu(Page::Group); }
   }

@@ -58,6 +58,14 @@ struct Settings {
   struct alignas(4) V25 {
     char owner[16] = "";      // what the cat calls its person. Stays on this board: never sent to other Sentries, never in the log
   } v25;
+  struct alignas(4) V27 {
+    uint8_t age = 0;          // mc::Age: picks the words, and who to turn to. Stays here, like the name
+    uint8_t diary = 0;        // 0 not asked yet, 1 on, 2 off. A child or teenager is always told and asked by the cat itself
+    uint8_t asked = 0;        // it has asked by itself once
+    uint8_t spare = 0;
+    uint16_t day = 0;         // when it last asked how someone is, in days since 1970
+    uint8_t spare2[2] = {0};
+  } v27;
 };
 
 namespace store {
