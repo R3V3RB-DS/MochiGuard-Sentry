@@ -3,7 +3,7 @@
 #include <cstdint>
 
 namespace mc {
-namespace art {
+namespace cast {
 
 static constexpr uint32_t kArt = 0xBF005A44;
 enum class Act : uint8_t { Idle, Look, Happy, Eat, Play, Cheer, Wave, Alert, Fight, Dizzy, Angry, Sad, Tired, Dance, Scan, Hunt, Sleep, Bath, Poorly, Jab, Dirty, Sulk, Yawn, Groom, Sneeze };
@@ -50,7 +50,7 @@ static constexpr Theme kTheme[kThemes] = {
     {"Caribbean", "Sun, sea, sardines.", {0x09C9, 0x0A6C, 0x1391, 0x5F19, 0xFC4B}, false, 49},
     {"Underwater", "So many snacks.", {0x0127, 0x09AA, 0x0A6F, 0x3E9D, 0xFD8B}, true, 50},
     {"Graveyard", "Here lies a bug.", {0x10A3, 0x1906, 0x21A9, 0x5C4F, 0xABDF}, true, 51},
-    {"Boba café", "Extra pearls, please.", {0x28A4, 0x4106, 0x5969, 0xFCD8, 0xFE2B}, false, 52},
+    {"Boba cafe", "Extra pearls, please.", {0x28A4, 0x4106, 0x5969, 0xFCD8, 0xFE2B}, false, 52},
     {"Retro arcade", "High score! Mine.", {0x0843, 0x10A7, 0x210B, 0x5F95, 0xFECD}, false, 53},
     {"Magic forest", "Shh. Fairies.", {0x08E3, 0x1185, 0x1A48, 0x5F15, 0xCCDF}, true, 54},
     {"Volcano", "Who turned up the heating?", {0x2042, 0x3883, 0x58E3, 0xFC47, 0xFECD}, true, 55},
@@ -116,5 +116,5 @@ constexpr Fx foe(int i) { return Fx(int(Fx::FoeBug) + 2 * i); }
 constexpr Fx beaten(int i) { return Fx(int(foe(i)) + 1); }
 constexpr bool bare(Act a) { return a >= Act::Sleep; }
 
-}  // namespace art
+}  // namespace cast
 }  // namespace mc

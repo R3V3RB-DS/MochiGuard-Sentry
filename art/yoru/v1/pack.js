@@ -18,7 +18,7 @@ function names(){const L=(n,l)=>`enum class ${n} : uint8_t { ${l.map(cap).join('
 #include <cstdint>
 
 namespace mc {
-namespace art {
+namespace cast {
 
 static constexpr uint32_t kArt = 0x${h.toString(16).toUpperCase()};
 ${L('Act',acts)}${L('Fx',fx)}${L('Set',scenes)}
@@ -54,7 +54,7 @@ constexpr Fx foe(int i) { return Fx(int(Fx::${cap('foe_'+foes[0][0])}) + 2 * i);
 constexpr Fx beaten(int i) { return Fx(int(foe(i)) + 1); }
 constexpr bool bare(Act a) { return a >= Act::${cap(acts.find(a=>AC[a].bare))}; }
 
-}  // namespace art
+}  // namespace cast
 }  // namespace mc
 `)}
 function make(files,out,testLen=262144){files=files.map(f=>({n:f.n,i:id(f.n),p:f.p,s:f.s})).sort((a,b)=>a.i-b.i);for(let k=0;k<files.length;k++)if(files[k].i<0||k&&files[k].i==files[k-1].i)throw new Error('number '+files[k].n);

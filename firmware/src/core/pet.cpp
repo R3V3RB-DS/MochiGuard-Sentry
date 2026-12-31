@@ -25,6 +25,7 @@ void Pet::hatch(uint32_t random) {
   s_.born = true;
   s_.always = always;
   s_.favourite = uint8_t(random % 10);
+  s_.id = uint16_t(random >> 12 | 1);
   touch();
 }
 

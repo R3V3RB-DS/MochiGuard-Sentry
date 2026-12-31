@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <esp_bt.h>
 #include <esp_heap_caps.h>
+#include <esp_random.h>
 
 #include "core/hci.h"
 
@@ -107,12 +108,38 @@ static void applyScan() {
   send(hciScanEnable(true));
 }
 
-// MochiGuard never makes itself visible: the chip stays hidden unless told otherwise.
+// What other Sentries hear. It only goes out while the person wants to be seen by them.
+static uint8_t words[27];
+static bool shouting = false, shoutQuick = false, told = true;   // told: the chip knows about the newest words
+static bool shoutsNow = false, quickNow = false;
+void shout(const uint8_t* what, bool quick) {
+  bool on = what != nullptr;
+  if (on == shouting && quick == shoutQuick && (!on || !memcmp(words, what, sizeof(words)))) return;
+  shouting = on; shoutQuick = quick; told = false;
+  if (on) memcpy(words, what, sizeof(words));
+}
+static void passOn() {
+  if (told || count > 6) return;
+  told = true;
+  if (shoutsNow && (!shouting || quickNow != shoutQuick)) { send(hciShoutEnable(false)); shoutsNow = false; }
+  if (!shouting) return;
+  if (!shoutsNow) {
+    uint8_t r[6];
+    esp_fill_random(r, 6);
+    send(hciOwnAddress(r));
+    send(hciShoutParams(shoutQuick ? 160 : 1600));
+  }
+  send(hciShoutData(words, sizeof(words)));
+  if (!shoutsNow) { send(hciShoutEnable(true)); shoutsNow = true; quickNow = shoutQuick; }
+}
+
+// Apart from that, the chip stays hidden unless told otherwise.
 static void startListening() {
   send(hciReset());
   send(hciEventMask());
   send(hciInquiryWithNames());
   applyScan();
+  shoutsNow = false; told = !shouting;
   heardAt = millis();
 }
 
@@ -151,6 +178,7 @@ void focus(bool on) {
 void tick() {
   if (!ready) return;
   pump();
+  passOn();
   uint32_t now = millis();
   if (naming && now - namingSince > 8000) naming = false;
   if (inquiring && now - inquirySince > 12000) inquiring = false;

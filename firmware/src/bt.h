@@ -18,4 +18,6 @@ void tick();
 bool next(Seen& out);
 // Listens harder, at some cost to WiFi. Used for scans and fox hunting.
 void focus(bool on);
+// Says something to other Sentries, over and over until it changes. 27 bytes, or nullptr to be silent. quick: ten times a second, or once.
+void shout(const uint8_t* what, bool quick);
 }

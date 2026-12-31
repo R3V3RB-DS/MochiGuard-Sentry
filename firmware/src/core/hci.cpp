@@ -35,6 +35,26 @@ HciCommand hciAskName(const Mac& m) {
   return command(0x0419, d, 10);
 }
 
+HciCommand hciOwnAddress(const uint8_t r[6]) {
+  uint8_t d[6];
+  memcpy(d, r, 6);
+  d[5] |= 0xC0;  // marks it as made up
+  return command(0x2005, d, 6);
+}
+HciCommand hciShoutParams(uint16_t interval) {
+  // Type 3: nobody can connect or ask for more. Address type 1: the made-up one, so the board can't be recognised by it.
+  const uint8_t d[15] = {uint8_t(interval), uint8_t(interval >> 8), uint8_t(interval + 32), uint8_t((interval + 32) >> 8), 3, 1, 0, 0, 0, 0, 0, 0, 0, 7, 0};
+  return command(0x2006, d, 15);
+}
+HciCommand hciShoutData(const uint8_t* p, uint8_t len) {
+  uint8_t d[32] = {0};
+  if (len > 27) len = 27;
+  d[0] = uint8_t(len + 4); d[1] = uint8_t(len + 3); d[2] = 0xFF; d[3] = 0xFF; d[4] = 0xFF;  // 0xFFFF: the company number for trying things out
+  memcpy(d + 5, p, len);
+  return command(0x2008, d, 32);
+}
+HciCommand hciShoutEnable(bool on) { const uint8_t d[1] = {uint8_t(on)}; return command(0x200A, d, 1); }
+
 static Mac reversed(const uint8_t* p) {
   Mac m;
   for (int i = 0; i < 6; i++) m.b[i] = p[5 - i];

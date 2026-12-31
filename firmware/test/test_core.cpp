@@ -7,6 +7,9 @@
 #include <vector>
 #include "../src/core/stage.h"
 #include "../src/core/pet.h"
+#include "../src/core/fun.h"
+#include "../src/core/playdate.h"
+#include "../src/core/art.h"
 #include "../src/core/clock.h"
 #include "../src/core/crowd.h"
 #include "../src/core/team.h"
@@ -1286,9 +1289,119 @@ static void testPet() {
   l.tick(5, 0, true); l.missionText(l.mission(0));
 }
 
+static void testFun() {
+  CHECK(against(Move::Wall, Move::Bug) == 1 && against(Move::Bug, Move::Trick) == 1 && against(Move::Trick, Move::Wall) == 1 && against(Move::Bug, Move::Wall) == -1 && !against(Move::Bug, Move::Bug) && against(Move::None, Move::Bug) == -1);
+  int won = 0, rounds = 0;
+  for (uint32_t seed = 1; seed < 400; seed++) {
+    Duel d; d.start(seed * 77777);
+    int n = 0;
+    while (!d.over()) { Move h = d.hint(), m = Move((int(h) + 2) % 3); CHECK(against(m, h) == 1); d.play(m); CHECK(++n < 60); }
+    won += d.other() == 0; rounds += n;
+  }
+  CHECK(won > 250 && won < 399);  // watching pays, but not always
+  printf("  battle: %d of 399 won by trusting the hint, %d rounds each\n", won, rounds / 399);
+  CopyCat c; c.start(9);
+  int seen[4] = {0};
+  for (int i = 0; i < 40; i++) seen[c.move(i)]++;
+  for (int n : seen) CHECK(n > 2);
+  CHECK(c.length() == 1 && c.press(c.move(0)) == 2); c.more(); CHECK(c.press(c.move(0)) == 1 && c.press((c.move(1) + 1) % 4) == 0);
+  for (int m = 0; m <= 12; m++) for (int h = -1; h < 24; h++) CHECK(seasonTheme(m, 15, h) >= 0 && seasonTheme(m, 15, h) < cast::kThemes);
+  CHECK(!strcmp(cast::kTheme[seasonTheme(12, 31, 9)].name, "New Year") && !strcmp(cast::kTheme[seasonTheme(12, 24, 9)].name, "Christmas") && !strcmp(cast::kTheme[seasonTheme(7, 4, 12)].name, "Caribbean"));
+  int d; CHECK(localMonth(1798675200, 0, d) == 12 && d == 31 && localMonth(1798675200, 1440, d) == 1 && d == 1 && !localMonth(0, 0, d));
+}
+
+// Boards in one room, each hearing the others five times a second, with some of it lost.
+struct Room {
+  std::vector<PlayDate> p;
+  uint32_t now = 1000;
+  int loss = 30;
+  std::vector<bool> yes;
+  int8_t rssi[6][6];
+  explicit Room(int n) : p(size_t(n)), yes(size_t(n), true) { for (int i = 0; i < n; i++) p[size_t(i)].setMe(uint16_t(100 + i * 7), uint8_t(i), 0, 1, 2); for (auto& r : rssi) for (auto& v : r) v = -60; }
+  void step() {
+    now += 200;
+    for (size_t i = 0; i < p.size(); i++) { uint8_t b[PlayDate::kBytes]; p[i].say(b); for (size_t k = 0; k < p.size(); k++) if (k != i && rand() % 100 >= loss) p[k].hear(b, sizeof(b), rssi[i][k], now); }
+    for (auto& q : p) q.tick(now, uint32_t(rand()));
+  }
+  void run(uint32_t ms, bool answer = true) {
+    for (uint32_t end = now + ms; now < end;) {
+      step();
+      if (answer) for (size_t i = 0; i < p.size(); i++) { uint16_t who; if (p[i].ask(who) != PlayDate::Ask::None && rand() % 6 == 0) p[i].answer(yes[i], now); }
+    }
+  }
+};
+static void testPlayDate() {
+  using A = PlayDate::Ask; using S = PlayDate::State;
+  uint16_t who = 0;
+  { Room r(2);  // a Sentry nearby that isn't at the den bothers nobody
+    r.run(3000, false); CHECK(r.p[0].ask(who) == A::None);
+    r.p[0].open(r.now); r.run(3000, false); CHECK(r.p[1].ask(who) == A::Play && who == 100 && r.p[0].ask(who) == A::None);
+    r.p[1].answer(false, r.now); r.run(5000, false); CHECK(r.p[1].ask(who) == A::None && !r.p[1].friends()); }
+  for (int seed = 0; seed < 40; seed++) {
+    srand(unsigned(seed));
+    int n = 2 + seed % 3;
+    Room r(n);
+    for (auto& q : r.p) { q.open(r.now); r.run(3000); }
+    r.run(20000);
+    for (auto& q : r.p) CHECK(q.friends() == n - 1);
+    // A battle: everybody ends with the same winner.
+    r.p[0].propose(Date::Battle, r.now, uint32_t(rand()));
+    for (int i = 0; i < 1500 && r.p[0].state() != S::Over; i++) { r.run(200); for (auto& q : r.p) if (!q.moved() && !q.showing() && rand() % 5 == 0) q.move(rand() % 3); }
+    r.run(4000);
+    for (auto& q : r.p) CHECK(q.winner() == r.p[0].winner() && q.winner());
+    r.run(12000);
+    for (auto& q : r.p) CHECK(q.state() == S::None && q.friends() == n - 1);
+    // The same bugs for everybody.
+    r.p[size_t(n - 1)].propose(Date::BugHunt, r.now, uint32_t(rand())); r.run(12000);
+    for (auto& q : r.p) CHECK(q.state() == S::On && q.seed() == r.p[0].seed());
+    for (int i = 0; i < n; i++) { r.p[size_t(i)].finished(10 + i); r.run(1000); }
+    r.run(1500);
+    for (auto& q : r.p) CHECK(q.winner() == r.p[size_t(n - 1)].me().id);
+    r.run(12000);
+    // Hide and seek, twice: somebody else hides the second time.
+    uint16_t before = 0;
+    for (int k = 0; k < 2; k++) {
+      r.p[size_t(k % n)].propose(Date::Hide, r.now, uint32_t(rand())); r.run(10000);
+      int hiders = 0; for (auto& q : r.p) { CHECK(q.state() == S::On); hiders += q.hider(); }
+      CHECK(hiders == 1 && r.p[0].target() != before); before = r.p[0].target();
+      r.run(PlayDate::kHideMs + 3000);
+      size_t finder = 0; while (r.p[finder].hider()) finder++;
+      r.p[finder].reached(r.now); r.run(4000);
+      for (auto& q : r.p) CHECK(q.state() == S::Over && q.winner() == r.p[finder].me().id);
+      r.run(12000);
+    }
+    // One says no to a game, the others play without it.
+    if (n > 2) {
+      r.yes[2] = false; r.p[0].propose(Date::Race, r.now, uint32_t(rand()), 4242); r.run(12000);
+      CHECK(r.p[0].state() == S::On && r.p[1].state() == S::On && r.p[1].target() == 4242 && r.p[2].state() == S::None && r.p[0].players() == n - 1);
+      r.yes[2] = true; r.p[1].reached(r.now); r.run(4000); CHECK(r.p[0].winner() == r.p[1].me().id); r.run(12000);
+    }
+    // Leaving is noticed, by saying so or by going quiet.
+    r.p[0].close(); r.run(5000, false); for (int i = 1; i < n; i++) CHECK(r.p[size_t(i)].friends() == n - 2);
+  }
+  { srand(3); Room r(5); r.yes[4] = false;  // a fifth finds the den full, and gets a turn when the one that played longest agrees
+    for (int i = 0; i < 4; i++) { r.p[size_t(i)].open(r.now); r.run(20000); }
+    for (int i = 0; i < 4; i++) CHECK(r.p[size_t(i)].friends() == 3);
+    r.run(130000);
+    r.yes[4] = true; r.p[4].open(r.now); r.run(8000, false);
+    CHECK(!r.p[4].friends() && r.p[4].find(100)->full && r.p[4].ask(who) == A::None);
+    r.p[4].wantSwap(100); r.run(4000, false);
+    int asked = 0, whom = -1; for (int i = 0; i < 4; i++) if (r.p[size_t(i)].ask(who) == A::Swap) { asked++; whom = i; CHECK(who == r.p[4].me().id); }
+    CHECK(asked == 1);
+    if (whom >= 0) { r.p[size_t(whom)].answer(true, r.now); r.yes[size_t(whom)] = false; }
+    r.run(40000);
+    CHECK(r.p[4].friends() == 3 && whom >= 0 && !r.p[size_t(whom)].isOpen()); }
+  // Nonsense from strangers does no harm.
+  srand(8); PlayDate q; q.setMe(5, 0, 0, 1, 0); q.open(0);
+  for (uint32_t i = 0; i < 60000; i++) { uint8_t b[PlayDate::kBytes]; for (auto& v : b) v = uint8_t(rand()); b[0] = 'M'; b[1] = 'S'; b[2] = 1; if (i % 3) { b[3] = uint8_t(i % 4 + 9); b[4] = 0; b[9] = 5; b[10] = 0; } q.hear(b, sizeof(b), -50, i * 40); q.tick(i * 40, i); if (rand() % 9 == 0) q.answer(rand() & 1, i * 40); if (rand() % 50 == 0) q.propose(Date(1 + rand() % 4), i * 40, uint32_t(rand())); q.move(rand() % 4); }
+  CHECK(!q.hear(reinterpret_cast<const uint8_t*>("MS"), 2, 0, 0));
+}
+
 int main() {
   testStage();
   testPet();
+  testFun();
+  testPlayDate();
   test_attackers();
   test_wifi_tools(); test_fake_hotspots(); test_forged_moves(); test_keyboards(); test_pairing_mode(); test_name_floods();
   test_parse_security(); test_parse_survives_garbage(); test_deauth(); test_evil_twin(); test_mesh_learned();

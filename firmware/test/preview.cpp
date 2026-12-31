@@ -6,6 +6,10 @@
 
 #include "../src/core/firmware_file.h"
 #include "../src/ui.h"
+#include "../src/core/art.h"
+#include "../src/core/stage.h"
+#include <memory>
+#include <vector>
 
 using namespace mc;
 
@@ -27,23 +31,63 @@ static Alert make(Threat t, Source s, const char* detail, int8_t rssi, uint8_t c
   return a;
 }
 
+// The cat, from a real card file, as the board puts it on the screen.
+struct File : Pack::Source { FILE* f = nullptr; bool read(uint32_t at, void* to, int n) override { return !fseek(f, long(at) * 512, SEEK_SET) && fread(to, 1, size_t(n) * 512, f) > 0; } };
+static File file;
+static Pack pack;
+struct Bit { uint32_t id; int coat, picture, dx, dy; bool flip; };
+struct Screen : Stage::Canvas { LGFX_Sprite* s; int x, y, crop; void line(int a, int b, int n, const uint16_t* p) override { s->pushImage(x + a, y + b - crop, n, 1, reinterpret_cast<const lgfx::rgb565_t*>(p)); } };
+static void picture(LGFX_Sprite& s, std::vector<Bit> bits, std::vector<ui::Box> holes = {}) {
+  if (!file.f) return;
+  Stage st; Screen c; int rows; c.s = &s;
+  ui::homePicture(s, c.x, c.y, c.crop, rows);
+  std::vector<std::unique_ptr<Layer>> l; std::vector<std::unique_ptr<uint8_t[]>> mem;
+  for (auto& b : bits) {
+    uint32_t at = pack.find(b.id); if (!at) { printf("missing %x\n", b.id); continue; }
+    mem.emplace_back(new uint8_t[1024]); l.emplace_back(new Layer(mem.back().get(), 2));
+    if (!l.back()->open(file, at, b.coat, Tint(), b.picture)) continue;
+    l.back()->put(b.dx, b.dy, b.flip); st.layer[l.size() - 1] = l.back().get();
+  }
+  for (size_t i = 0; i < holes.size() && i < 2; i++) st.hole[i] = {holes[i].x, holes[i].y, holes[i].w, holes[i].h, holes[i].r};
+  st.from = c.crop; st.to = c.crop + rows; st.all(); st.begin();
+  while (st.step(c) == Stage::Step::More) {}
+}
+
 static art::Look look(int stage, int hero, int power, int mood) { art::Look l; l.stage = stage; l.hero = Hero(hero ? hero : 1); l.power = Power(power); l.mood = Mood(mood); return l; }
 
 int main(int argc, char** argv) {
   std::string out = argc > 1 ? argv[1] : ".";
+  if (getenv("PACK") && (file.f = fopen(getenv("PACK"), "rb")) && !pack.open(file)) file.f = nullptr;
   const int sizes[][2] = {{320, 240}, {240, 320}, {480, 320}};
   for (auto& z : sizes) {
     LGFX_Sprite s;
     s.setColorDepth(16);
     if (!s.createSprite(z[0], z[1])) return 1;
     std::string p = out + "/" + std::to_string(z[0]) + "x" + std::to_string(z[1]) + "-";
-    ui::home(s, {"HomeNetwork", "On channel 6", true, AlertCenter::Level::Calm, 24, 48, 26, 2, 1, 0, look(3, 1, 0, 0), "Skimmer? Not on my watch.", "New device on your WiFi"}, true);
+    using namespace mc::cast;
+    auto k = [](int coat, int fit, int stage, Act a, int pic = 3, int dx = 0, int dy = 0, bool flip = false) { return Bit{mc::cast::cat(bare(a) ? 0 : fit, stage, a), coat, pic, dx, dy, flip}; };
+    auto w = [](uint32_t id, int pic = 3, int dx = 0, int dy = 0) { return Bit{id, 0, pic, dx, dy, false}; };
+    ui::paint(kTheme[0].colour);
+    ui::Box b1 = ui::bubbleBox(s, "Skimmer? Not on my watch.", false);
+    ui::home(s, {"HomeNetwork", "On channel 6", true, AlertCenter::Level::Calm, 24, 48, 26, 2, 1, 0, look(3, 1, 0, 0), true, "Marshmallow"}, true);
+    picture(s, {w(place(0)), k(0, 1, 2, Act::Look)}, {b1}); ui::bubble(s, b1, "Skimmer? Not on my watch.");
     save(s, p + "home.png");
-    ui::home(s, {"No-WiFi mode", "On every channel", true, AlertCenter::Level::Raised, -1, 11, 6, 0, 1, 2, look(1, 0, 0, 1), "", "Possible camera"}, true);
+    ui::paint(kTheme[12].colour);
+    ui::home(s, {"No-WiFi mode", "On every channel", true, AlertCenter::Level::Raised, -1, 11, 6, 0, 1, 2, look(1, 0, 0, 1), true, "Yoru"}, true);
+    picture(s, {w(place(1)), k(0, 1, 3, Act::Happy), w(fx(Fx::Hearts, 2)), w(fx(Fx::SignFood, 0))});
     save(s, p + "nowifi.png");
-    { ui::homeNoCard(s, look(0, 1, 0, 0), "No memory card", "Put the card in, then tap here. I'm guarding without it."); save(s, p + "nocard.png");
+    ui::homeNoCard(s, look(0, 1, 0, 0), "No memory card", "Put the card in, then tap here. I'm guarding without it."); save(s, p + "nocard.png");
       static const char* const t[4] = {"14.9 pics/s", "1012 KB/s", "Free 41K", "Low 32K"};
-      ui::home(s, {"No-WiFi mode", "On every channel", true, AlertCenter::Level::Calm, -1, 9, 5, 1, 0, 0, look(1, 0, 0, 1), "", ""}, true); ui::homeTest(s, t, "Gamer bedroom"); save(s, p + "test.png"); }
+    { using type::Icon;
+      ui::Knob care[] = {{Icon::Food, "Food", true}, {Icon::Shower, "Wash"}, {Icon::Paw, "Play"}, {Icon::Moon, "Sleep"}, {Icon::Syringe, "Heal", false, true}, {Icon::Shirt, "Style"}, {Icon::Back, "Back"}};
+      ui::knobs(s, "Care", Icon::Heart, care, 7, true); const int of[4] = {3, 8, 6, 10}; auto nb = ui::needsBox(); auto bb = ui::bubbleBox(s, "Is it dinner time yet? I could eat a whole router.", true);
+      picture(s, {w(set(Set::Bathroom)), k(0, 0, 2, Act::Bath, 9)}, {nb, bb}); ui::needs(s, nb, of); ui::bubble(s, bb, "Is it dinner time yet? I could eat a whole router."); save(s, p + "care.png");
+      ui::Knob pick[] = {{Icon::Check, "Use it", true}, {Icon::Back, "Before"}, {Icon::Next, "Next"}, {Icon::Dice, "Random"}, {Icon::Back, "Back"}};
+      ui::knobs(s, "Outfits", Icon::Shirt, pick, 5, true); auto cb = ui::captionBox(true, false); picture(s, {w(place(0)), k(0, 44, 2, Act::Idle, 2)}, {cb}); ui::caption(s, cb, "Street runner", "44 of 74", 0, -1); save(s, p + "outfit.png");
+      ui::Knob fight[] = {{Icon::Wall, "Wall"}, {Icon::Bug, "Bug"}, {Icon::Trick, "Trick"}, {Icon::Close, "Stop"}};
+      ui::knobs(s, "Battle", Icon::Swords, fight, 4, true); picture(s, {w(set(Set::Arena)), k(0, 1, 2, Act::Fight, 5, -50), w(fx(foe(0), 0), 4)}, {cb}); ui::score(s, cb, "Yoru", "Glitch bug", 3, 2, 3, "It looks angry"); save(s, p + "battle.png");
+      picture(s, {w(set(Set::BurstGold)), k(0, 1, 2, Act::Cheer), w(fx(Fx::Confetti, 2))}, {cb}); ui::caption(s, cb, "Level up!", "WiFi scans are faster now", 0xF2AE45u, 60); save(s, p + "splashup.png");
+      ui::knobs(s, "Friends", Icon::Friends, fight, 4, true); picture(s, {w(set(Set::Den)), k(3, 1, 0, Act::Idle, 5, -60, 20), k(5, 1, 1, Act::Look, 5), k(7, 1, 2, Act::Idle, 3, 60, 20)}); save(s, p + "den.png"); }
     ui::splash(s, look(3, 1, 0, 1), firmwareVersion()); save(s, p + "splash.png");
     { static const char* const go[] = {"Launch portal", "Close"}; ui::menu(s, "Open the portal?", "Use it on your phone to change anything.", go, 2); save(s, p + "launch.png"); }
     ui::connect(s, PRODUCT_NAME "-4F1A", PRODUCT_SETUP_PASSWORD, true, "Picture wrong? Press BOOT");
@@ -52,8 +96,14 @@ int main(int argc, char** argv) {
     save(s, p + "restarted.png");
     ui::alert(s, make(Threat::Flipper, Source::Ble, "Bobbin", -52, 0), "", look(2, 0, 0, 0));
     save(s, p + "flipper.png");
-    { static const char* const m[] = {"Full sweep", "Nearby", "Tools", "Test", "Saved", "Learn", "Log", "Close", "Settings"};
-      ui::menu(s, "Menu", "", m, 9); save(s, p + "menu.png");
+    { static const char* const m[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
+      ui::menu(s, "Guard", "", m, 9); save(s, p + "menu.png");
+      static const char* const m2[] = {"Care", "Games", "Friends", "Style", "Training", "Missions", "Hackerdex", "Learn", "My cat", "Guard", "Settings"};
+      ui::menu(s, "Play", "", m2, 11); save(s, p + "play.png");
+      static const char* const m3[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Grown-ups", "Brightness", "Board", "Power off", "Back"};
+      ui::menu(s, "Settings", "", m3, 10); save(s, p + "more.png");
+      static const char* const m4[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
+      ui::menu(s, "Games", "", m4, 7); save(s, p + "games.png");
       static const char* const off[] = {"Yes, power off", "No, stay on guard"};
       ui::menu(s, "Power off?", PRODUCT_NAME " cannot protect you while it is off.", off, 2); save(s, p + "power.png");
       ui::message(s, "Safe to unplug", "Everything is saved. You can unplug me or switch off the power now. If you leave me plugged in, I go to sleep. Press BOOT or RST to wake me.", 0x2FBF71u); save(s, p + "off.png");
@@ -75,10 +125,6 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 4; i++) { snprintf(q[i].left, 40, "%s", n4[i]); snprintf(q[i].under, 48, "%s", u4[i]); q[i].right[0] = 0; q[i].icon = i4[i]; if (!i) q[i].tone = ui::Tone::Bad; } ui::list(s, "Hackers", q, 4, "", nullptr, 1, 1); save(s, p + "hackers.png"); }
 static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky Squire", "Moon Ninja", "Solar Mage", "Eternal Storm Knight", "Eclipse, level 3"};
       const art::Look ls[] = {look(0, 1, 0, 0), look(1, 3, 0, 1), look(2, 2, 0, 4), look(3, 1, 0, 0), look(4, 2, 0, 1), look(5, 3, 1, 0), look(6, 1, 2, 0), look(6, 4, 0, 1)};
-      const int sk[][3] = {{3, 1, 1}, {1, 3, 1}, {2, 2, 4}, {4, 3, 3}, {3, 3, 5}, {4, 5, 4}, {5, 5, 5}, {5, 5, 5}}, best[] = {0, 1, 2, 0, 2, 1, 0, -1};
-      static const char* const un[] = {"Next: Radar", "Next: Every hero tool", "Next: Every hero tool", "Next: Hair colours", "There is room for a new hero!", "", "", ""}; static const char* const ft[] = {"My team", "My team", "My team", "My team", "New hero", "Pick a power", "Fuse!", "My team"};
-      static const uint32_t from[] = {0, 12, 35, 80, 130, 200, 300, 400, 600};
-      for (int i = 0; i < 8; i++) { ui::heroCard(s, {st[i], i == 1 ? "Grew from 8 networks, 2 lessons" : "The shield is charged.", ls[i], 40 + i * 5, uint32_t(from[i] + (from[i + 1] - from[i]) * 2 / 5), i == 6 ? 0u : from[i + 1], un[i], {sk[i][0], sk[i][1], sk[i][2]}, best[i], ft[i], i > 3 && i < 7}); save(s, p + "hero" + std::to_string(i) + ".png"); }
       { static const char* const n[] = {"Every WiFi channel", "Bluetooth, trackers, skimmers", "Your home network", "Adding it all up"}; ui::sweeping(s, n, 4, 1, 45, ls[2], true); save(s, p + "sweep.png");
         ui::MenuRow q[8]; const char* a[] = {"Cameras", "Your WiFi's locks", "Trackers", "Flipper Zeros", "Skimmer parts", "Suspicious gadgets", "Attacks"}; const char* b[] = {"1 found", "Tip", "OK", "OK", "OK", "OK", "OK"};
         for (int i = 0; i < 7; i++) { snprintf(q[i].left, 40, "%s", a[i]); snprintf(q[i].right, 24, "%s", b[i]); snprintf(q[i].under, 48, "%s", i == 0 ? "Tap to hunt" : i == 1 ? "One thing to fix, tap" : i == 6 ? "None during the sweep" : i == 2 ? "1 near, nothing odd" : "Nothing unusual"); static const type::Icon ic[] = {type::Icon::Camera, type::Icon::Router, type::Icon::Pin, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::ShieldAlert}; q[i].icon = ic[i]; q[i].tone = i < 2 ? ui::Tone::Look : ui::Tone::Good; }
@@ -89,20 +135,13 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
         ui::list(s, "Worth a look", q, std::min(7, ui::listRows(s)), "", ui::listRows(s) < 7 ? "More" : nullptr, 1, 2); save(s, p + "results.png");
         static const char* const m[] = {"Launch portal", "Back"}; ui::menu(s, "Grown-ups", "Launch the portal, open Heroes and type the code from the README.", m, 2); save(s, p + "grownups.png");
         ui::message(s, "Not yet", "Radar screen opens in 23 more points. Find new things or answer a question under Learn. Grown-ups can open it now: Menu, Settings, Grown-ups.", 0xE8A33Du); save(s, p + "locked.png"); }
-      { art::Look h = ls[3]; h.mood = Mood::Happy; ui::room(s, {h, "Hey! That tickles!", -1, type::Icon::Heart}, true); for (int i = 0; i < 6; i++) ui::room(s, {h, "Hey! That tickles!", i, type::Icon::Heart}, false); save(s, p + "room.png");
-        ui::room(s, {ls[2], "Tip: turn Bluetooth off when you don't need it.", -1, type::Icon::Heart}, true); save(s, p + "room2.png");
+      {
         Game q; q.start(1000, 7); uint32_t t = 1000; int done = 0;
         for (; t < 14000; t += 50) { q.tick(t); if (t % 700 == 0) for (int i = 0; i < 9; i++) if (q.at(i) && q.at(i)->threat && done < 5) { q.tap(i, t); done++; break; } }
         ui::game(s, q, t, 4, true, true); save(s, p + "game.png");
         Game z; z.start(1000, 9); for (t = 1000; t < 30000 && z.running(); t += 50) { z.tick(t); int up = 0; for (int i = 0; i < 9; i++) up += z.at(i) != nullptr; if (up > 3) for (int i = 0; i < 9; i++) if (z.at(i) && z.at(i)->threat) { z.tap(i, t); break; } }
         ui::game(s, z, t, -1, true, true); save(s, p + "game2.png"); }
       ui::updating(s, "http://192.168.100.123", "48201937"); save(s, p + "update.png");
-      { static const char* const m[] = {"Portal", "Saved", "Update", "Rotate", "Grown-ups", "Power off", "Back"}; ui::menu(s, "Settings", "", m, 7); save(s, p + "more.png"); }
-      for (int i = 0; i < 9; i++) ui::growing(s, ls[2], ls[3], i); save(s, p + "growing.png");
-      { ui::PickCard c[] = {{look(3, 1, 0, 1), "Taro", "WiFi", false}, {look(3, 2, 0, 1), "Mochi", "Tracking", false}, {look(3, 3, 0, 1), "Boba", "Bluetooth", false}, {look(6, 4, 0, 1), "Eclipse", "Moon god", true}};
-        ui::pick(s, "Pick your hero", c, 3, false); save(s, p + "pick.png"); c[1].look.shadow = c[2].look.shadow = true; snprintf(c[1].tag, 24, "Locked"); snprintf(c[2].tag, 24, "Locked"); snprintf(c[0].tag, 24, "On guard"); c[0].on = true; ui::pick(s, "My team", c, 3, true); save(s, p + "team.png");
-        c[1].look = look(5, 2, 2, 1); c[2].look = look(6, 3, 3, 1); c[0].look.stage = 6; c[0].on = false; for (int i = 0; i < 3; i++) snprintf(c[i].tag, 24, "%d pts", 640 - i * 17); ui::pick(s, "My team", c, 4, true); save(s, p + "team4.png");
-        ui::PickCard w[] = {{look(5, 2, 1, 1), "Solar", "Blazing sun", false}, {look(5, 2, 2, 1), "Storm", "Blue lightning", false}, {look(5, 2, 3, 1), "Nova", "Purple stars", false}}; ui::pick(s, "Pick a super power", w, 3, true); save(s, p + "power2.png"); }
       { static const char* const m[] = {"Radar", "Channel map", "Bluetooth mix", "Badges", "Back"}; ui::menu(s, "Hero tools", "", m, 5); save(s, p + "tools.png");
         static const char* const n[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}; const int v[] = {5, 0, 1, 0, 0, 8, 1, 0, 2, 0, 3, 0, 1}; ui::Bar b[13]; for (int i = 0; i < 13; i++) b[i] = {n[i], v[i], i == 5 ? 0xFFC93Cu : i % 5 == 0 ? 0x4FD3C4u : 0x3E7C86u};
         ui::bars(s, "Channel map", type::Icon::Wifi, b, 13, true, "You are on channel 6. Channel 11 is quieter: you can change it in your router.", true); save(s, p + "channels.png");
@@ -126,9 +165,10 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
     save(s, p + "tracker.png");
     ui::alert(s, make(Threat::EvilTwin, Source::Wifi, "Uses your WiFi name with no password", -48, 1), "HomeNetwork", look(2, 0, 0, 0));
     save(s, p + "eviltwin.png");
-    ui::hunt(s, {"AirTag", -54, 1, 0, nullptr, 0, false}, true);
+    static const int8_t none[60] = {0};
+    ui::hunt(s, {"AirTag", -54, 1, 0, 0, none, 60, false, false}, true);
     save(s, p + "hunt.png");
-    { int8_t t[60]; for (int i = 0; i < 60; i++) t[i] = int8_t(i < 6 ? 0 : -92 + i * 2 / 3 + (i * 7) % 9); ui::hunt(s, {"AirTag", -54, 1, 0, t, 60, false}, true); save(s, p + "trail.png"); }
+    { int8_t t[60]; for (int i = 0; i < 60; i++) t[i] = int8_t(i < 6 ? 0 : -92 + i * 2 / 3 + (i * 7) % 9); ui::hunt(s, {"AirTag", -54, 1, 0, 0, t, 60, false, true}, true); save(s, p + "trail.png"); }
     ui::message(s, "Blocked", PRODUCT_NAME " now ignores everything this device sends. To take it off your WiFi, block it in your router too.", 0x2FBF71u);
     save(s, p + "message.png");
   }

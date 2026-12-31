@@ -21,6 +21,11 @@
 #include "sweep.h"
 #include "ui.h"
 #include "update.h"
+#include "yoru.h"
+#include "friends.h"
+#include "core/art.h"
+#include "core/names.h"
+#include <memory>
 
 using namespace mc;
 
@@ -29,7 +34,7 @@ SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 App app;
 
 enum class View { Home, Alert, Portal, Hunt, Message, Menu };
-enum class Page { Main, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Hero, Guide, Lesson, Quiz, Pick, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Room, Game, Badges, Test };
+enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Game, Badges };
 static Page page = Page::Main;
 static int pageStart = 0;
 // What the rows on screen stand for, and the one that was tapped.
@@ -39,18 +44,15 @@ static int rowCount = 0;
 static Page backPage = Page::Main;
 static int backStart = 0;
 static around::Group group = around::Trackers;
+static bool fromHome = false;  // the group page was opened from a counter
 static uint32_t kin = 0;      // set while the devices behind one look-alikes row are listed
 static int kinStart = 0;      // and the page that row was on
-static bool tapHero = false;                // or whether it landed on the hero
+static bool tapHero = false;                // or whether it landed on the cat
 static int tapTile = -1;                    // the counter on the home screen that the first tap landed on
-static bool grewNow = false, backToMenu = false, showWhy = false;
-static uint32_t alertGoneAt = 0;           // when an alert was last on screen
+static bool backToMenu = false;
+static Page backTo = Page::Main;           // where the page that is open was opened from
 static Page groupBack = Page::Around;
 static bool sweepHere = false;             // the running sweep was started on the board, so its results belong on screen
-static int growStep = -1;                  // which moment of an evolution is on screen, -1 for none
-static uint32_t growAt = 0;
-static Choice picking = Choice::None;     // what the cards on screen are for. None is changing heroes
-static art::Look growFrom;
 static Topic topic = Topic::Networks;      // the lesson on screen
 static int lessonPart = 0, guideStart = 0;
 static uint32_t learningAlert = 0;         // this alert waits while its lesson is read
@@ -67,7 +69,7 @@ static uint32_t shownAlert = 0, shownRepeats = 0;
 
 static HuntTarget target;
 static float huntRssi = 0, huntSlow = 0;
-static uint32_t huntHeard = 0;
+static uint32_t huntHeard = 0, huntFrom = 0, huntBefore = 0;  // when it was last heard, when the hunt began, and how long before that it was heard
 
 static constexpr uint32_t kLearnMs = 600000;       // first 10 minutes on a network
 static constexpr uint32_t kBluetoothDelayMs = 4000;  // let WiFi settle first
@@ -215,6 +217,10 @@ void App::startHunt(const HuntTarget& t) {
   target = t;
   huntRssi = huntSlow = 0;
   huntHeard = 0;
+  huntFrom = millis();
+  huntBefore = 0;
+  if (around::Item it; around::find(t.mac, it)) huntBefore = it.ago / 1000;
+  yoru::did(Mission::Hunt);
   closeAt = millis() + (portal::isOpen() ? 1200 : 0);  // let the web page get its answer first
   if (!closeAt) closeAt = 1;
   radio::allowBackgroundScan(false);
@@ -238,46 +244,6 @@ bool App::huntDevice(const Mac& m) {
   return true;
 }
 
-const char* App::lockedText(Extra e) const {
-  static char text[176];
-  snprintf(text, sizeof(text), "%s opens in %u more points. Find new things or answer a question under Learn. Grown-ups can open it now: Menu, Settings, Grown-ups.", Team::extraName(e), unsigned(team.pointsFor(e)));
-  return text;
-}
-const char* App::toolText(Skill s) const {
-  static char text[176];
-  Hero best = s == Skill::Tracking ? Hero::Mochi : s == Skill::Bluetooth ? Hero::Boba : Hero::Knight;
-  snprintf(text, sizeof(text), "%s is %s's own tool. The other heroes get it at 80 points, or as soon as %s joins the team.", Team::toolName(s), Team::heroName(best), Team::heroName(best));
-  return text;
-}
-
-static void grow(const art::Look& before) { growFrom = before; grewNow = true; store::saveTeam(app.team); }
-const char* App::pickHero(Hero h, bool& ok) {
-  static char text[120];
-  art::Look before = look();
-  bool isNew = !team.joined(h), first = team.hero() == Hero::None, same = team.hero() == h;
-  ok = team.pick(h, settings.v7.unlockAll);
-  if (!ok) return h == Hero::Eclipse ? "Eclipse appears when all three heroes are fully grown and fuse." : "Grow a hero to 50 points and there is room for one more. Everyone keeps their own points.";
-  if (!same) grow(before);
-  snprintf(text, sizeof(text), first ? "%s is your first hero! All your points came along." : isNew ? "%s joined the team!" : "%s is on guard now.", Team::heroName(h));
-  return text;
-}
-const char* App::fuseHeroes(bool& ok) {
-  art::Look before = look();
-  ok = team.fuse();
-  if (!ok) return "All three heroes have to be fully grown first, with 300 points each.";
-  grow(before);
-  static char text[64];
-  snprintf(text, sizeof(text), "%s, Mochi and Boba became Eclipse, the moon god!", kKnightName);
-  return text;
-}
-const char* App::pickPower(Power p, bool& ok) {
-  art::Look before = look();
-  ok = team.choose(p);
-  if (!ok) return "This hero has to grow to 200 points first.";
-  grow(before);
-  return "What a power!";
-}
-
 bool App::grownUps(const char* code) {
   static const char kCode[] = "MIDNIGHT-SNACK";  // also in README.md
   if (strcasecmp(code, kCode)) return false;
@@ -286,9 +252,10 @@ bool App::grownUps(const char* code) {
   return true;
 }
 
+// The still picture, for when there is no card and for the pages that show the cat in a corner.
 art::Look App::look() const {
   art::Look l;
-  l.stage = team.stage(); l.hero = team.hero(); l.power = team.power(); l.icing = settings.v7.icing;
+  l.stage = 3; l.hero = Hero::Knight;
   return l;
 }
 
@@ -311,6 +278,7 @@ void App::turnScreen() {
   store::saveSettings(settings);
   screen.rotate(settings.rotation);
   if (view == View::Message) show(View::Portal);
+  yoru::away();
   redraw = true;
 }
 
@@ -343,6 +311,7 @@ static void readRadio(uint32_t now) {
   }
   bt::Seen s;
   for (int i = 0; i < 40 && bt::next(s); i++) {
+    if (friends::heard(s, now)) continue;
     if (s.classic) app.ble.onClassic(s.mac, reinterpret_cast<const char*>(s.data), s.rssi, now, s.deviceClass);
     else app.ble.onAdv(s.mac, s.data, s.len, s.rssi, now, s.privateAddress);
     Mac from, to;
@@ -498,7 +467,6 @@ static Threat threatOf(around::Group g, Topic t = Topic::Count) {
 
 static void feedTeam(uint32_t now) {
   static uint32_t next = 0, lastAlert = 0;
-  static art::Look before = app.look();
   if (int32_t(now - next) < 0) return;
   next = now + 1000;
   app.team.tick(now);
@@ -533,8 +501,16 @@ static void feedTeam(uint32_t now) {
     app.team.meet(topicOf(a.ev.threat));
     if (!onlyPresence(a.ev.threat)) app.team.find(Find::Attack, deviceId(a.ev.mac) ^ uint32_t(a.ev.threat), now);
   }
-  if (app.team.grew()) { grewNow = true; growFrom = before; store::saveTeam(app.team); }
-  before = app.look();
+  app.team.grew();  // the cat grows from the same points, see yoru::tick
+  // Something new of its kind gets a moment of its own.
+  static int had[5];
+  static bool counted = false;
+  for (int i = 0; i < 5; i++) {
+    int n = app.team.found(Find(i));
+    if (counted && n > had[i] && app.settings.setupDone) yoru::found(i, n);
+    had[i] = n;
+  }
+  counted = true;
 }
 
 static bool quietNow() {
@@ -542,89 +518,56 @@ static bool quietNow() {
   return s.quiet && inHours(localHour(clockNow(), s.tzMinutes), s.quietFrom, s.quietTo);
 }
 
-static Mood mood() { return app.team.mood(app.alerts.level(), quietNow(), millis()); }
-static art::Look moodLook() { art::Look l = app.look(); l.mood = mood(); return l; }
-
-// Something for the person to decide, or nullptr.
-static const char* waiting() {
-  static const char* const lines[] = {nullptr, "Pick your hero in the menu!", "A super power is ready!", "A new hero can join you!", "Three heroes, ready to fuse!"};
-  return lines[int(app.team.choice())];
-}
+static art::Look moodLook() { art::Look l = app.look(); l.mood = yoru::pet.asleep() ? Mood::Sleepy : app.team.mood(app.alerts.level(), quietNow(), millis()); return l; }
 
 // ---- screen ----
 
 static void drawHome(bool full) {
-  static char status[64];
   int near[around::GroupCount];
   around::count(near);
   int devices = near[around::OnWifi], bluetooth, networks;
   around::steady(bluetooth, networks);
-  uint32_t now = millis();
   bool on = radio::online();
-  bool btOff = app.btTried && !app.btOk;
-  bool roaming = app.settings.v4.noJoin || !app.settings.ssid[0], watching = roaming && app.settings.ssid[0];
-  if (roaming) {
-    int turn = int(now / 10000 % 3);
-    if (btOff && turn == 0) snprintf(status, sizeof(status), "Bluetooth watch is off");
-    else if (watching && !app.settings.learned && turn == 1) snprintf(status, sizeof(status), "Learning this network");
-    else if (turn == 2) snprintf(status, sizeof(status), "Port scan watch is off");
-    else snprintf(status, sizeof(status), "On every channel");
-  }
-  else if (on && btOff && now / 10000 % 2) snprintf(status, sizeof(status), "Bluetooth watch is off");
-  else if (on && !app.settings.learned) snprintf(status, sizeof(status), "Learning your network");
-  else if (on) snprintf(status, sizeof(status), "On channel %u", radio::channel());
-  else if (radio::everFailed()) snprintf(status, sizeof(status), "Wrong WiFi password?");
-  else snprintf(status, sizeof(status), "Joining your WiFi...");
-  ui::home(app.screen.gfx(), {app.settings.ssid[0] ? app.settings.ssid : "No-WiFi mode", status, on || roaming, app.alerts.level(), roaming ? -1 : devices,
-                              bluetooth, networks, near[around::Trackers], near[around::Cameras], around::hackers(), moodLook(),
-                              now / 10000 % 3 == 2 ? "" : now / 10000 % 3 == 0 && waiting() ? waiting() : app.team.remark(mood(), now / 30000, now), app.alerts.count() ? threatInfo(app.alerts.at(0).ev.threat).title : ""}, full);
+  bool roaming = app.settings.v4.noJoin || !app.settings.ssid[0];
+  ui::home(app.screen.gfx(), {app.settings.ssid, "", on || roaming, app.alerts.level(), roaming ? -1 : devices, bluetooth, networks, near[around::Trackers], near[around::Cameras], around::hackers(),
+                              moodLook(), yoru::pet.guarding(), yoru::pet.name()}, full);
 }
 
-// ---- the test ----
+// ---- how the board is doing ----
 
 static uint32_t longestGap = 0;  // between two rounds of the main loop, since the last look at the results
 static size_t freeNow() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
 static size_t freeLow() { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
 
-static void drawNumbers() {
-  const player::Stats& s = player::stats();
-  char t[4][24];
-  bool plays = player::state() == player::State::Ready;
-  if (plays) snprintf(t[0], 24, "%.1f pics/s", double(s.now)); else snprintf(t[0], 24, "No animations");
-  if (s.best >= 0) snprintf(t[1], 24, "%u KB/s", unsigned(s.speed[s.best])); else snprintf(t[1], 24, "No card");
-  snprintf(t[2], 24, "Free %uK", unsigned(freeNow() / 1024));
-  snprintf(t[3], 24, "Low %uK", unsigned(freeLow() / 1024));
-  const char* const text[4] = {t[0], t[1], t[2], t[3]};
-  ui::homeTest(app.screen.gfx(), text, plays ? player::name() : "");
-}
-
 static void drawNoCard() {
   player::State s = player::state();
-  ui::homeNoCard(app.screen.gfx(), app.look(), s == player::State::NoFile ? "No sentry.pak" : s == player::State::Damaged ? "Card trouble" : "No memory card",
-                 s == player::State::NoFile ? "Copy sentry.pak to the card, not in a folder. Then tap here." : s == player::State::Damaged ? "sentry.pak arrived damaged. Copy it again, then tap here." : "Put the card in, then tap here. I'm guarding without it.");
+  const char* what = s == player::State::NoFile ? "No sentry.pak" : s == player::State::Damaged ? "Card trouble" : s == player::State::Pieces ? "Card too full" : s == player::State::Old ? "Old card files" : "No memory card";
+  const char* todo = s == player::State::NoFile ? "Copy the sentry files to the card, not in a folder. Then tap here." : s == player::State::Damaged ? "sentry.pak arrived damaged. Copy it again, then tap here."
+                     : s == player::State::Pieces ? "sentry.pak is in too many pieces. Empty the card, copy it again, then tap here." : s == player::State::Old ? "Copy the newest sentry files to the card, then tap here." : "Put the card in, then tap here. I'm guarding without it.";
+  ui::homeNoCard(app.screen.gfx(), moodLook(), what, todo);
 }
 
-static void testRow(ui::MenuRow& r, type::Icon icon, const char* left) { r = ui::MenuRow(); r.icon = icon; snprintf(r.left, sizeof(r.left), "%s", left); }
-static int testRows(ui::MenuRow* r) {  // seven of them
+static void row(ui::MenuRow& r, type::Icon icon, const char* left) { r = ui::MenuRow(); r.icon = icon; snprintf(r.left, sizeof(r.left), "%s", left); }
+static int boardRows(ui::MenuRow* r) {  // seven of them
   const player::Stats& s = player::stats();
   int n = 0;
-  testRow(r[n], type::Icon::Game, "Pictures a second");
+  row(r[n], type::Icon::Game, "Pictures a second");
   snprintf(r[n].right, 24, "%.1f", double(s.average)); snprintf(r[n].under, 48, "Slowest 5 seconds: %.1f", double(s.slowest)); n++;
-  testRow(r[n], type::Icon::Saved, "Card, KB a second");
+  row(r[n], type::Icon::Saved, "Card, KB a second");
   if (s.best >= 0) snprintf(r[n].right, 24, "%u", unsigned(s.speed[s.best])); else snprintf(r[n].right, 24, "None");
   snprintf(r[n].under, 48, "%u, %u, %u, %u  (failed %u)", unsigned(s.speed[0]), unsigned(s.speed[1]), unsigned(s.speed[2]), unsigned(s.speed[3]), unsigned(s.failures)); n++;
-  testRow(r[n], type::Icon::Chip, "Memory free");
+  row(r[n], type::Icon::Chip, "Memory free");
   snprintf(r[n].right, 24, "%u KB", unsigned(freeNow() / 1024));
   snprintf(r[n].under, 48, "Lowest %u, biggest piece %u", unsigned(freeLow() / 1024), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024)); n++;
-  testRow(r[n], type::Icon::Radar, "Longest pause");
+  row(r[n], type::Icon::Radar, "Longest pause");
   snprintf(r[n].right, 24, "%u ms", unsigned(longestGap)); snprintf(r[n].under, 48, "WiFi messages missed: %u", unsigned(radio::dropped())); n++;
-  testRow(r[n], type::Icon::Download, "Program space free");
+  row(r[n], type::Icon::Download, "Program space free");
   static uint32_t room = 0;
   if (!room) room = ESP.getFreeSketchSpace() - ESP.getSketchSize();
-  snprintf(r[n].right, 24, "%u KB", unsigned(room / 1024)); snprintf(r[n].under, 48, "Of 1920 KB"); n++;
-  testRow(r[n], type::Icon::Bluetooth, "Bluetooth");
+  snprintf(r[n].right, 24, "%u KB", unsigned(room / 1024)); snprintf(r[n].under, 48, "%d card files", player::stats().files); n++;
+  row(r[n], type::Icon::Bluetooth, "Bluetooth");
   snprintf(r[n].right, 24, app.btOk ? "On" : app.btTried ? "Failed" : "Waiting"); snprintf(r[n].under, 48, "Board %s", kBoards[app.board].id); n++;
-  testRow(r[n], type::Icon::Info, "Running for");
+  row(r[n], type::Icon::Info, "Running for");
   snprintf(r[n].right, 24, "%u min", unsigned(millis() / 60000)); snprintf(r[n].under, 48, bootguard::crashed() ? "Restarted by itself before this" : "No crash before this start"); n++;
   return n;
 }
@@ -648,6 +591,7 @@ static void saveEverything() {
   store::saveLog(app.log);
   store::saveJournal(app.journal);
   store::saveTeam(app.team);
+  yoru::save();
   store::saveKnown(app.lan.known());
   store::saveTrusted(app.wifi.trusted());
 }
@@ -689,10 +633,12 @@ static void powerOff() {
 
 static uint32_t menuMs(Page p) {
   // The live pages are worth leaving open for a while.
-  return p == Page::Launch ? kLaunchMs : p == Page::Around || p == Page::Group || p == Page::Radar || p == Page::Channels || p == Page::Mix || p == Page::Pick || p == Page::Sweep || p == Page::Results || p == Page::Lesson || p == Page::Quiz || p == Page::Room || p == Page::Game ? 300000 : kMenuMs;
+  return p == Page::Launch ? kLaunchMs : p == Page::Around || p == Page::Group || p == Page::Radar || p == Page::Channels || p == Page::Mix || p == Page::Hunting || p == Page::Sweep || p == Page::Results || p == Page::Lesson || p == Page::Quiz || p == Page::Game ? 300000 : kMenuMs;
 }
 
+static Page lastMenu = Page::Main;  // Guard or Play, whichever was used last
 static void openMenu(Page p) {
+  if (p == Page::Main || p == Page::Play) lastMenu = p;
   page = p;
   pageStart = 0;
   menuUntil = millis() + menuMs(p);
@@ -709,32 +655,68 @@ static void since(uint32_t then, char* out, size_t cap) {
   else snprintf(out, cap, "%u days ago", unsigned(s / 86400));
 }
 
-static const char* const kMenu[] = {"Full sweep", "Nearby", "Tools", "Test", "Saved", "Learn", "Log", "Close", "Settings"};
-static const char* const kSettings[] = {"Portal", "Saved", "Update", "Rotate", "Grown-ups", "Power off", "Back"};
-static const char* const kTools[] = {"Radar", "Channel map", "Bluetooth mix", "Badges", "Back"};
+static const char* const kMenu[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
+static const char* const kPlay[] = {"Care", "Games", "Friends", "Style", "Training", "Missions", "Hackerdex", "Learn", "My cat", "Guard", "Settings"};
+static const char* const kGames[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
+static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Grown-ups", "Brightness", "Board", "Power off", "Back"};
+static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Back"};
+static const char* const kTools[] = {"Channel map", "Bluetooth mix", "Badges", "Saved", "Back"};
 static const char* const kUpdate[] = {"Back"};
-static const char* const kGrownUps[] = {"Launch portal", "Back"};
+static const char* const kGrownUps[] = {"Launch portal", "Back"}, * const kAlways[] = {"Always guard on", "Always guard off", "Back"};
 static const char* const kLaunch[] = {"Launch portal", "Close"};
 static const char* const kPower[] = {"Yes, power off", "No, stay on guard"};
 
-// Playing with the hero, and the mini game.
+// The bug hunt.
 static Game game;
-static const char* roomSays = "";
-static char roomText[72];
-static type::Icon roomWith = type::Icon::Heart;
-static int roomBeat = -1, flashBox = -1;
-static uint32_t beatAt = 0, flashUntil = 0, roomTurn = 0, fedAt = 0, bondAt = 0;
-static int fed = 0;
-static bool flashGood = false, gameShown = false;
-static ui::Blip blips[142];
-static Mac blipMac[142];
-static int blipCount = 0;
+static int flashBox = -1;
+static uint32_t flashUntil = 0;
+static bool flashGood = false, gameShown = false, gameShared = false;
+
+// What the radar shows. Only there while it is open.
+struct Dots { ui::Blip blip[96]; Mac mac[96]; int count = 0; };
+static std::unique_ptr<Dots> dots;
+
+// What gives off a signal at this moment, strongest first. Only there while the hunt list is open.
+struct Heard { Mac mac; int8_t rssi; uint8_t group; };
+struct Hearing { Heard h[64]; int count = 0; uint32_t next = 0, scan = 0; };
+static std::unique_ptr<Hearing> hearing;
+static int filter = 0;
+static const char* const kFilters[] = {"All", "Bluetooth", "WiFi", "Trackers", "Cameras", "Hackers"};
+static bool wanted(int g) {
+  switch (filter) {
+    case 1: return g == around::OtherBluetooth || g == around::Trackers || g == around::Flippers || g == around::Skimmers;
+    case 2: return g == around::Networks;
+    case 3: return g == around::Trackers;
+    case 4: return g == around::Cameras;
+    case 5: return g == around::Flippers || g == around::Skimmers || g == around::Tools;
+    default: return true;
+  }
+}
+static void listen(uint32_t now) {
+  if (!hearing) hearing.reset(new (std::nothrow) Hearing);
+  if (!hearing || int32_t(now - hearing->next) < 0) return;
+  hearing->next = now + 1500;
+  if (int32_t(now - hearing->scan) >= 0 && !radio::scanning()) { hearing->scan = now + 12000; radio::scan(); }
+  hearing->count = 0;
+  around::each([](const around::Item& i, void*) {
+    Hearing& q = *hearing;
+    if (!i.rssi || i.source == Source::Lan || i.ago > (i.source == Source::Wifi ? 30000u : 15000u) || !wanted(i.group)) return;
+    int at = q.count;
+    if (at == 64) { if (i.rssi <= q.h[63].rssi) return; at = 63; } else q.count++;
+    // In steps, so that rows don't change places all the time.
+    while (at && q.h[at - 1].rssi / 5 < i.rssi / 5) { q.h[at] = q.h[at - 1]; at--; }
+    q.h[at] = {i.mac, i.rssi, uint8_t(i.group)};
+  }, nullptr, true);
+}
 
 static const char* const kRemove[] = {"Yes, remove", "No, keep it"}, * const kClear[] = {"Log and devices", "Log only", "Keep all"};
 
 static const char kClearText[] = "Found devices count again from zero. Saved devices and points stay.";
 
 static int pageTotal() {
+  if (page == Page::Hunting) return hearing ? hearing->count : 0;
+  if (page == Page::Mission) return Pet::kMissions + 1;
+  if (page == Page::MyCat) return 8;
   if (page == Page::Around) return around::GroupCount;
   if (page == Page::Group) return around::rows(group, kin);
   if (page == Page::Guide) return int(Topic::Count);
@@ -746,6 +728,18 @@ static int pageTotal() {
 static const char* signalWord(const around::Item& i) { return !i.rssi ? "In range" : i.rssi > -55 ? "Very close" : !i.far ? "Close" : i.rssi > -90 ? "Far" : "Very far"; }
 
 static const type::Icon kGroupIcon[] = {type::Icon::Pin, type::Icon::Camera, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::Bluetooth, type::Icon::Wifi, type::Icon::Router};
+static const uint32_t kGroupHue[] = {0xFF5A6Eu, 0xFFC93Cu, 0xFF8A1Eu, 0xFF6FCFu, 0xD77BFFu, 0x4FC3FFu, 0x5BE3A0u, 0x9FB4D8u, 0x4FC3FFu, 0xFF5A6Eu};
+// How long a tracker has been around, next to how long it takes to raise an alert.
+static void trackerRow(const around::Item& it, ui::MenuRow& r) {
+  int limit = std::max<int>(1, app.settings.trackerMinutes);
+  r.hue = it.ownerNear ? 0x3DD68Cu : it.minutes >= limit ? 0xFF5A6Eu : 0xFFC93Cu;
+  r.bar = int8_t(it.ownerNear ? 0 : std::min(100, it.minutes * 100 / limit));
+  if (it.ownerNear) snprintf(r.under, sizeof(r.under), "With its owner, no worry");
+  else if (it.minutes >= limit) snprintf(r.under, sizeof(r.under), "With you for %u min!", it.minutes);
+  else snprintf(r.under, sizeof(r.under), "Near %u min, alert at %d", it.minutes, limit);
+  if (it.ago > 20000) { r.bar = -1; snprintf(r.under, sizeof(r.under), "Last heard %u %s ago", unsigned(it.ago < 60000 ? it.ago / 1000 : it.ago / 60000), it.ago < 60000 ? "s" : "min"); }
+  if (it.rssi && it.ago <= 20000) snprintf(r.right, sizeof(r.right), "%d", it.rssi);
+}
 static void aroundRow(int i, ui::MenuRow& r, int total, int far) {
   auto g = around::Group(i);
   snprintf(r.left, sizeof(r.left), "%s", around::title(g));
@@ -757,8 +751,8 @@ static void aroundRow(int i, ui::MenuRow& r, int total, int far) {
   if (far) { snprintf(r.under, sizeof(r.under), "Close by, plus %d far", far); return; }
   if (g != around::Trackers) { if (around::page(g, 0, &it, 1)) snprintf(r.under, sizeof(r.under), g == around::OnWifi ? "Tap to see who is on it" : "Nearest: %.36s", it.name); return; }
   int longest = -1;
-  static around::Item near[8];
-  for (int n = around::page(g, 0, near, 8) - 1; n >= 0; n--) if (!near[n].ownerNear && near[n].minutes > longest) longest = near[n].minutes;
+  std::unique_ptr<around::Item[]> near(new around::Item[8]);
+  for (int n = std::min(8, around::page(g, 0, near.get(), 8)) - 1; n >= 0; n--) if (!near[n].ownerNear && near[n].minutes > longest) longest = near[n].minutes;
   if (longest < 0) { snprintf(r.under, sizeof(r.under), "With their owners"); r.tone = ui::Tone::Good; }
   else if (longest < app.settings.trackerMinutes) snprintf(r.under, sizeof(r.under), "Near %d min, alert at %d", longest, app.settings.trackerMinutes);
   else snprintf(r.under, sizeof(r.under), "Near you for %d min", longest);
@@ -799,13 +793,15 @@ static void resultRow(int k, ui::MenuRow& r) {
 }
 
 
+static void pickItem(const around::Item& it);
+
 // The rows of a list page, and what each stands for.
 static void fillRows(ui::MenuRow* rows, int fit) {
   rowCount = 0;
   int total = pageTotal(), counts[around::GroupCount], far[around::GroupCount];
   if (page == Page::Around) around::count(counts, far);
-  static around::Item found[8];
-  if (page == Page::Group) total = std::min(total, pageStart + around::page(group, pageStart, found, std::min(fit, 8), kin));
+  std::unique_ptr<around::Item[]> found;
+  if (page == Page::Group) { found.reset(new around::Item[8]); total = std::min(total, pageStart + around::page(group, pageStart, found.get(), std::min(fit, 8), kin)); }
   for (int i = pageStart; i < total && rowCount < fit; i++) {
     ui::MenuRow& r = rows[rowCount];
     Pick& p = rowPick[rowCount];
@@ -817,10 +813,48 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       Topic tp = Topic(i);
       p.topic = tp;
       snprintf(r.left, sizeof(r.left), "%s", lesson(tp).title);
-      snprintf(r.right, sizeof(r.right), "%s", app.team.learned(tp) ? "Learned" : app.team.hero() != Hero::None && app.team.hero() != Hero::Eclipse && Team::skillFor(tp) == Team::bestAt(app.team.hero()) ? "2x points" : app.team.met(tp) ? "Met" : "");
+      snprintf(r.right, sizeof(r.right), "%s", app.team.learned(tp) ? "Learned" : app.team.met(tp) ? "Met" : "");
       snprintf(r.under, sizeof(r.under), "%s", app.team.learned(tp) ? "Answer again to practise" : app.team.met(tp) ? "Spotted! Answer its question" : "Not spotted yet");
       r.icon = app.team.learned(tp) ? type::Icon::Star : type::Icon::Learn;
       r.tone = app.team.learned(tp) ? ui::Tone::Good : app.team.met(tp) ? ui::Tone::Look : ui::Tone::Plain;
+    } else if (page == Page::Hunting) {
+      static const char* const kinds[] = {"Tracker", "Camera", "Flipper Zero", "Skimmer part", "Suspicious", "Bluetooth", "WiFi", "On your WiFi"};
+      const Heard& q = hearing->h[i];
+      around::Item it;
+      if (!around::find(q.mac, it)) { it.mac = q.mac; it.group = around::Group(q.group); snprintf(it.name, sizeof(it.name), "Gone quiet"); }
+      pickItem(it);
+      p = picked;
+      p.index = i;
+      snprintf(r.left, sizeof(r.left), "%s", it.name);
+      r.icon = kGroupIcon[it.group]; r.hue = kGroupHue[it.group];
+      snprintf(r.right, sizeof(r.right), "%d", q.rssi);
+      char ago[16];
+      if (it.ago < 3000) snprintf(ago, sizeof(ago), "now"); else snprintf(ago, sizeof(ago), "%u s ago", unsigned(it.ago / 3000 * 3) % 1000u);
+      if (it.source == Source::Wifi) snprintf(r.under, sizeof(r.under), "%s, ch %u, %s", kinds[it.group], it.channel, ago);
+      else snprintf(r.under, sizeof(r.under), "%s%s%s, %s", it.what[0] ? "" : kinds[it.group], it.what[0] ? it.what : "", it.pairing ? ", pairing" : "", ago);
+      r.bar = int8_t(std::max(3, std::min(100, (q.rssi + 95) * 100 / 60)) / 4 * 4);
+    } else if (page == Page::Mission) {
+      const Pet& c = yoru::pet;
+      if (i < Pet::kMissions) {
+        snprintf(r.left, sizeof(r.left), "%s", Pet::missionText(c.mission(i)));
+        snprintf(r.right, sizeof(r.right), "%d of %d", std::min(c.done(i), c.wanted(i)), c.wanted(i));
+        snprintf(r.under, sizeof(r.under), "%s", c.finished(i) ? "Done! It helped the cat grow" : "Today's mission");
+        r.icon = c.finished(i) ? type::Icon::Check : type::Icon::Missions; r.tone = c.finished(i) ? ui::Tone::Good : ui::Tone::Look; r.bar = int8_t(c.done(i) * 100 / std::max(1, c.wanted(i)));
+      } else {
+        snprintf(r.left, sizeof(r.left), "Days in a row"); snprintf(r.right, sizeof(r.right), "%d", c.streak());
+        snprintf(r.under, sizeof(r.under), "All three every day keeps it going"); r.icon = type::Icon::Star; r.hue = 0xF2AE45u;
+      }
+    } else if (page == Page::MyCat) {
+      const Pet& c = yoru::pet;
+      switch (i) {
+        case 0: snprintf(r.left, 40, "%s, %s", c.name(), Pet::stageName(c.stage())); snprintf(r.right, 24, "%u", unsigned(c.xp())); if (c.nextAt()) snprintf(r.under, 48, "Grows up at %u points", unsigned(c.nextAt())); else snprintf(r.under, 48, "Fully grown"); r.icon = type::Icon::Cat; r.bar = int8_t(c.growth()); r.hue = 0xA86BFFu; break;
+        case 1: case 2: snprintf(r.left, 40, i == 1 ? "WiFi scan" : "Bluetooth scan"); snprintf(r.right, 24, "Level %d", c.level(i == 2)); snprintf(r.under, 48, "Takes %u seconds", unsigned(c.scanMs(i == 2) / 1000)); r.icon = i == 1 ? type::Icon::Wifi : type::Icon::Bluetooth; r.bar = int8_t(c.levelPercent(i == 2)); break;
+        case 3: snprintf(r.left, 40, "Together"); snprintf(r.right, 24, "%u days", unsigned(c.daysTogether())); snprintf(r.under, 48, "Counted while it is switched on"); r.icon = type::Icon::Heart; r.hue = 0xFF7BB0u; break;
+        case 4: { int n = 0; for (int k = 0; k < cast::kFoes; k++) n += c.spotted(k); snprintf(r.left, 40, "Hackerdex"); snprintf(r.right, 24, "%d of %d", n, cast::kFoes); snprintf(r.under, 48, "Fights won: %d", c.fights()); r.icon = type::Icon::Bug; r.hue = 0xFF6B5Eu; r.bar = int8_t(n * 100 / cast::kFoes); break; }
+        case 5: snprintf(r.left, 40, "Games won"); snprintf(r.right, 24, "%d of %d", c.won(), c.played()); if (c.bestMs()) snprintf(r.under, 48, "Best pounce %d.%02d s, best copy %d", c.bestMs() / 1000, c.bestMs() % 1000 / 10, c.bestCopy()); else snprintf(r.under, 48, "Best copy: %d moves", c.bestCopy()); r.icon = type::Icon::Game; break;
+        case 6: snprintf(r.left, 40, "Friends met"); snprintf(r.right, 24, "%d", c.friends()); snprintf(r.under, 48, "Other Sentries"); r.icon = type::Icon::Friends; break;
+        default: snprintf(r.left, 40, "Favourite food"); snprintf(r.under, 48, "%s", c.tasted(c.favourite()) ? cast::kFood[c.favourite() % cast::kFoods] : "Not found yet. Try them all"); r.icon = type::Icon::Food; r.hue = 0xFFB454u; break;
+      }
     } else if (page == Page::Badges) {
       Team::Badge b = app.team.badge(i, app.settings.v7.best);
       snprintf(r.left, sizeof(r.left), "%s", b.name);
@@ -834,7 +868,7 @@ static void fillRows(ui::MenuRow* rows, int fit) {
     } else if (page == Page::Around) {
       aroundRow(i, r, counts[i], far[i]);
     } else if (page == Page::Group) {
-      const around::Item& it = found[i - pageStart];
+      const around::Item& it = found[size_t(i - pageStart)];
       it.mac.str(mac);
       p.mac = p.ev.mac = it.mac; p.ev.source = it.source; p.ev.rssi = it.rssi; p.ev.channel = it.channel; p.hunt = true;
       p.ev.threat = threatOf(it.group, it.topic);
@@ -865,6 +899,7 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       else if (it.alike > 1) { p.kin = it.kin; snprintf(r.under, sizeof(r.under), "%s, tap to see all", signalWord(it)); snprintf(r.right, sizeof(r.right), "%u", it.alike); }
       else if (it.topic == Topic::Keyboard) snprintf(r.under, sizeof(r.under), "%s, acts as a keyboard", signalWord(it));
       else if (it.pairing) snprintf(r.under, sizeof(r.under), "%s, in pairing mode", signalWord(it));
+      else if (it.group == around::Trackers && it.attack == Threat::Count) trackerRow(it, r);
       else if (it.ownerNear) snprintf(r.under, sizeof(r.under), "%s, with its owner", signalWord(it));
       else snprintf(r.under, sizeof(r.under), "%s, %s%s%s", signalWord(it), heard, sep, it.what);
       if (it.attack != Threat::Count && !p.hunt) snprintf(p.note, sizeof(p.note), "%.40s. The sender hides, so it can't be followed.", r.under);
@@ -928,40 +963,6 @@ static int choices(Do out[4], const char* labels[4]) {
   return n;
 }
 
-// The cards to choose from. Returns how many.
-static int pickCards(ui::PickCard* c) {
-  const Team& t = app.team;
-  int n = 0;
-  if (picking == Choice::Power) {
-    static const char* const tag[] = {"Blazing sun", "Blue lightning", "Purple stars"};
-    for (; n < 3; n++) {
-      c[n].look = app.look(); c[n].look.power = Power(n + 1); c[n].on = t.power() == Power(n + 1);
-      snprintf(c[n].name, sizeof(c[n].name), "%s", Team::powerName(Power(n + 1)));
-      snprintf(c[n].tag, sizeof(c[n].tag), "%s", tag[n]);
-    }
-    return n;
-  }
-  bool room = t.hero() == Hero::None || t.roomToJoin() || app.settings.v7.unlockAll;
-  for (int i = 1; i <= (t.joined(Hero::Eclipse) ? 4 : 3); i++, n++) {
-    Hero h = Hero(i);
-    bool in = t.joined(h);
-    ui::PickCard& k = c[n];
-    k.look = art::Look();
-    k.look.hero = h; k.look.power = t.powerOf(h); k.look.icing = app.settings.v7.icing; k.look.mood = Mood::Happy;
-    // Show newcomers as they could be, because a baby gives little away.
-    k.look.stage = in ? t.stageOf(h) : 3;
-    k.look.shadow = !in && !room;
-    k.on = h == t.hero();
-    snprintf(k.name, sizeof(k.name), "%s", Team::heroName(h));
-    if (picking == Choice::Starter || (!in && room)) snprintf(k.tag, sizeof(k.tag), "%s", Team::skillName(Team::bestAt(h)));
-    else if (!in) snprintf(k.tag, sizeof(k.tag), "Locked");
-    else if (k.on) snprintf(k.tag, sizeof(k.tag), "On guard");
-    else if (h == Hero::Eclipse) snprintf(k.tag, sizeof(k.tag), "Moon god");
-    else snprintf(k.tag, sizeof(k.tag), "%u pts", unsigned(t.pointsOf(h)));
-  }
-  return n;
-}
-
 // How busy each WiFi channel is, and whether another one would suit the home router better.
 static void drawChannels(bool force) {
   static const char* const names[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"};
@@ -1010,16 +1011,19 @@ static void drawMix(bool force) {
 static void drawMenu(bool force) {
   auto& g = app.screen.gfx();
   switch (page) {
-    case Page::Main: ui::menu(g, "Menu", "Still on guard while this is open.", kMenu, 9); return;
-    case Page::Settings: ui::menu(g, "Settings", "", kSettings, 7); return;
+    case Page::Main: ui::menu(g, "Guard", "", kMenu, 9); return;
+    case Page::Play: ui::menu(g, "Play", "", kPlay, 11); return;
+    case Page::Games: ui::menu(g, "Games", "", kGames, 7); return;
+    case Page::Settings: ui::menu(g, "Settings", "", kSettings, 10); return;
+    case Page::Sounds: { const auto& v = app.settings; ui::menu(g, "Sound", !v.v4.sound ? "Now: silent. The screen still warns you." : v.v18.cat ? "Now: all sounds. Needs a speaker on the board." : "Now: only alerts make a sound.", kSounds, 4); return; }
     case Page::Update: {
       if (portal::updatesOpen()) ui::updating(g, portal::updateAddress(), portal::updateCode());
       else ui::menu(g, "Update me", radio::online() ? "The update page has closed. Go back and press Update to open it again." : "I'm not on your home WiFi now. You can also update in the portal, under Settings.", kUpdate, 1);
       return;
     }
     case Page::GrownUps:
-      if (app.settings.v7.unlockAll) ui::menu(g, "Grown-ups", "Every feature is open. Lock them again in the portal, under Heroes.", kGrownUps, 2);
-      else ui::menu(g, "Grown-ups", "Launch the portal, open Heroes and type the code from the README.", kGrownUps, 2);
+      if (app.settings.v7.unlockAll) ui::menu(g, "Grown-ups", yoru::pet.always() ? "Always guard is on: the cat never stops guarding, however cross it is." : "Always guard is off: a cat left alone for over a week stops guarding until it is looked after.", kAlways, 3);
+      else ui::menu(g, "Grown-ups", "Launch the portal, open Yoru and type the code from the README. Then Always guard can be switched here.", kGrownUps, 2);
       return;
     case Page::Sweep: {
       static int drawn = -1;
@@ -1040,87 +1044,64 @@ static void drawMenu(bool force) {
       ui::menu(g, picked.name, picked.note, labels, n);
       return;
     }
-    case Page::Hero: {
-      char stage[32], unlock[96] = "";
-      app.team.stageName(stage, sizeof(stage));
-      Choice ch = app.team.choice();
-      if (ch == Choice::Join) snprintf(unlock, sizeof(unlock), "There is room for a new hero!");
-      else if (ch == Choice::Fuse) snprintf(unlock, sizeof(unlock), "All three are fully grown. Fuse them!");
-      else if (app.team.heroesLeft() && app.team.unlocked(Extra::Radar) && app.team.points() < Team::kJoinAt) snprintf(unlock, sizeof(unlock), "Next: a new hero at %u", unsigned(Team::kJoinAt));
-      else for (int i = 0; i < int(Extra::Count); i++) {
-        if (app.team.unlocked(Extra(i))) continue;
-        snprintf(unlock, sizeof(unlock), "Next: %s", Team::extraName(Extra(i)));
-        break;
-      }
-      static const char* const foot[] = {"My team", "Pick a hero", "Pick a power", "New hero", "Fuse!"};
-      Hero h = app.team.hero();
-      ui::HeroCard c = {stage, showWhy ? app.team.why() : app.team.remark(mood(), millis() / 30000, millis()), moodLook(), app.team.progress(), app.team.points(), app.team.nextAt(), unlock,
-                        {app.team.skill(Skill::Wifi), app.team.skill(Skill::Bluetooth), app.team.skill(Skill::Tracking)}, h == Hero::None || h == Hero::Eclipse ? -1 : int(Team::bestAt(h)), foot[int(ch)], ch != Choice::None};
-      ui::heroCard(g, c);
-      return;
-    }
     case Page::Lesson: {
       const Lesson& l = lesson(topic);
       ui::lesson(g, l.title, kPartNames[lessonPart], l.part[lessonPart], lessonPart + 1, 4, lessonPart < 3 ? "Next" : "Quiz");
       return;
     }
     case Page::Quiz: ui::quiz(g, lesson(topic).question, lesson(topic).answer); return;
-    case Page::Pick: {
-      static ui::PickCard cards[4];
-      int n = pickCards(cards);
-      static const char* const heads[] = {"My team", "Pick your hero", "Pick a super power", "Who joins next?", ""};
-      ui::pick(g, heads[int(picking)], cards, n, picking != Choice::Starter);
-      return;
-    }
     case Page::Tools: ui::menu(g, "Tools", "Extra ways to look around. Every alert works without them.", kTools, 5); return;
-    case Page::Test: {
-      static ui::MenuRow r[7];
-      int n = testRows(r), fit = std::max(1, ui::listRows(g));
+    case Page::Board: {
+      std::unique_ptr<ui::MenuRow[]> r(new ui::MenuRow[7]);
+      int n = boardRows(r.get()), fit = std::max(1, ui::listRows(g));
       if (pageStart >= n) pageStart = 0;
-      ui::list(g, "Test results", r + pageStart, std::min(fit, n - pageStart), "", n > fit ? "More" : nullptr, pageStart / fit + 1, (n + fit - 1) / fit);
+      ui::list(g, "Board", r.get() + pageStart, std::min(fit, n - pageStart), "", n > fit ? "More" : nullptr, pageStart / fit + 1, (n + fit - 1) / fit);
       return;
     }
     case Page::Channels: drawChannels(force); return;
     case Page::Mix: drawMix(force); return;
     case Page::Radar: {
-      blipCount = 0;
-      around::each([](const around::Item& i, void* v) {
-        (void)v;
-        if (blipCount >= int(sizeof(blips) / sizeof(blips[0])) || !i.rssi) return;
-        blipMac[blipCount] = i.mac;
-        // Steps of 8 dB, so the picture only moves when something really changed.
-        blips[blipCount++] = {float(fnv1a(i.mac.b, 6) % 628) / 100, int8_t(i.rssi / 8 * 8), uint8_t(i.group), uint8_t(i.group == around::Trackers && i.ownerNear), 0};
-      }, nullptr);
-      static const uint32_t colours[] = {0xFF5A4Au, 0xFFC93Cu, 0xFF8A1Eu, 0xFF6FCFu, 0xE06BFFu, 0x4FC3FFu, 0x6F958Eu};
+      if (!dots) dots.reset(new (std::nothrow) Dots);
+      if (!dots) return;
+      static uint32_t nextLook = 0;
+      if (force || int32_t(millis() - nextLook) >= 0) {
+        nextLook = millis() + 1000;
+        dots->count = 0;
+        // The important ones first, in case there are more than fit.
+        for (int pass = 0; pass < 2; pass++) around::each([](const around::Item& i, void* v) {
+          Dots& d = *dots;
+          if (d.count >= int(sizeof(d.blip) / sizeof(d.blip[0])) || !i.rssi || (i.group < around::OtherBluetooth) != (*static_cast<int*>(v) == 0)) return;
+          d.mac[d.count] = i.mac;
+          // Steps of 4 dB, so the picture only moves when something really changed.
+          d.blip[d.count++] = {float(fnv1a(i.mac.b, 6) % 628) / 100, int8_t(i.rssi / 4 * 4), uint8_t(i.group), uint8_t(i.group == around::Trackers && i.ownerNear), 0};
+        }, &pass);
+      }
+      static const uint32_t* const colours = kGroupHue;
       static const char* const names[] = {"Trackers", "Cameras", "Flippers", "Skimmers", "Suspicious", "Bluetooth", "WiFi"};
-      ui::radar(g, blips, blipCount, names, colours, 7, float(millis() % 4000) * 0.0015708f, force);
-      return;
-    }
-    case Page::Room: {
-      art::Look l = moodLook();
-      if (roomBeat >= 0) { l.mood = Mood::Happy; l.frame = uint8_t(roomBeat); }
-      else l.blink = millis() / 200 % 16 == 0;
-      ui::room(g, {l, roomSays, roomBeat, roomWith}, force);
+      ui::radar(g, dots->blip, dots->count, names, colours, 7, float(millis() % 4000) * 0.0015708f, force);
       return;
     }
     case Page::Game: ui::game(g, game, millis(), flashBox, flashGood, force); return;
     default: break;
   }
-  static ui::MenuRow rows[8];
+  std::unique_ptr<ui::MenuRow[]> hold(new ui::MenuRow[8]);
+  ui::MenuRow* rows = hold.get();
+  if (page == Page::Hunting) listen(millis());
   fillRows(rows, ui::listRows(g));
   if (!rowCount && pageStart) { pageStart = 0; fillRows(rows, ui::listRows(g)); }  // the last page emptied
   bool more = pageStart + rowCount < pageTotal();
   uint32_t h = fnv1a(rows, sizeof(rows[0]) * size_t(rowCount)) ^ uint32_t(more) ^ uint32_t(rowCount) << 8 ^ uint32_t(pageTotal()) << 16;
   if (!force && h == drawnHash) return;
   drawnHash = h;
-  const char* head = page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
-  const char* empty = page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group && group == around::Hackers ? "No hacking gadgets near, and no attacks in the last half hour." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
+  const char* head = page == Page::Hunting ? "Hunt" : page == Page::Mission ? "Missions" : page == Page::MyCat ? "My cat" : page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
+  const char* empty = page == Page::Hunting ? (filter ? "Nothing of this kind at this moment. Still listening." : "Listening to everything around us...") : page == Page::Group && group == around::Trackers ? "No tracking tags near you. If one stays, I will tell you." : page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group && group == around::Hackers ? "No hacking gadgets near, and no attacks in the last half hour." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
   int fit = std::max(1, ui::listRows(g));
-  ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : nullptr);
+  ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : page == Page::Hunting ? kFilters[filter] : nullptr, force);
 }
 
 static void launchPortal() { portal::open(); show(View::Portal); }
 
+static void openYoru(yoru::Scr s) { yoru::enter(s); show(View::Home); }
 static void openPage(Page p, int start) { openMenu(p); pageStart = start; }
 
 static void onDetail(Do d) {
@@ -1128,7 +1109,15 @@ static void onDetail(Do d) {
   switch (d) {
     case Do::Learn: openLesson(picked.topic, 0, Page::Detail); break;
     case Do::Hunt:
-      if (!app.huntDevice(picked.mac)) tell("Can't hear it", app.lan.find(picked.mac) && !radio::online() ? "This one is on your WiFi, so I have to be on it too." : "It is out of range, switched off, or has changed its address since. Try Nearby in the menu.", false);
+      if (!app.huntDevice(picked.mac)) {
+        // Not heard lately. The hunt starts all the same, and shows it as soon as it speaks up.
+        if (app.lan.find(picked.mac) || picked.ev.source == Source::Lan) { tell("Can't follow it", "This one is only on the WiFi, so I have to be on it too.", false); break; }
+        HuntTarget h;
+        h.mac = picked.mac; h.source = picked.ev.source; h.channel = picked.ev.channel;
+        if (const LogEntry* l = app.log.find(picked.mac)) h.source = l->source;
+        snprintf(h.name, sizeof(h.name), "%s", picked.name);
+        app.startHunt(h);
+      }
       break;
     case Do::Allow: {
       bool flipper = picked.ev.threat == Threat::Flipper && picked.ev.name[0];
@@ -1154,31 +1143,9 @@ static void pickItem(const around::Item& it) {
   snprintf(picked.note, sizeof(picked.note), "%s. %s%s%s", mac, signalWord(it), it.what[0] ? ", " : "", it.what);
 }
 
-static void react(Team::Touch what, type::Icon with) {
-  uint32_t now = millis();
-  bool sleepy = quietNow();
-  roomSays = app.team.answer(what, roomTurn++, sleepy);
-  roomWith = with;
-  roomBeat = sleepy ? -1 : 0;
-  beatAt = now;
-  // A little for spending time together, at most every ten minutes and from the same budget as the game.
-  if (what != Team::Touch::Tap && !sleepy && app.team.hero() != Hero::None && (!bondAt || now - bondAt > 600000) && app.team.play(1, false)) {
-    bondAt = now | 1;
-    store::saveTeam(app.team);
-    snprintf(roomText, sizeof(roomText), "%s +1 point", roomSays);
-    roomSays = roomText;
-  }
-  redraw = false;
-  drawMenu(false);
-}
-[[maybe_unused]] static void openRoom() {
-  static const char* const hi[] = {"Tap me!", "What shall we do?", "Shall we play?", "I like it when you visit."};
-  roomSays = quietNow() ? "Zzz..." : hi[esp_random() % 4];
-  roomBeat = -1;
-  openMenu(Page::Room);
-}
-static void startGame() {
-  game.start(millis(), esp_random());
+static void startGame(uint32_t seed = 0) {
+  gameShared = seed != 0;
+  game.start(millis(), seed ? seed : esp_random());
   flashBox = -1;
   gameShown = true;
   openMenu(Page::Game);
@@ -1186,21 +1153,18 @@ static void startGame() {
 static void endGame() {
   gameShown = false;
   game.stop();
-  int s = game.score(), won = app.team.hero() != Hero::None ? app.team.play(Game::prize(s), true) : 0;
+  int s = game.score();
   bool best = s > app.settings.v7.best;
   if (best) { app.settings.v7.best = uint16_t(s); store::saveSettings(app.settings); }
-  if (won) store::saveTeam(app.team);
-  char text[200], earned[56] = "";
-  if (won) snprintf(earned, sizeof(earned), " %s earned %d point%s!", Team::heroName(app.team.hero()), won, won == 1 ? "" : "s");
-  else if (Game::prize(s) && app.team.hero() != Hero::None) snprintf(earned, sizeof(earned), " %s is tired. Points again in a few hours.", Team::heroName(app.team.hero()));
+  yoru::pet.result(s >= 10);
+  if (gameShared) { gameShared = false; friends::bugScore(s); openYoru(yoru::Scr::Friends); return; }
+  char text[200];
   const GameItem* m = game.missed();
-  if (m && game.shields() <= 0) snprintf(text, sizeof(text), m->threat ? "%s got past you. Score %d, best %d.%s" : "%s was a friend. Score %d, best %d.%s", m->name, s, app.settings.v7.best, earned);
-  else snprintf(text, sizeof(text), "Score %d, best %d.%s", s, app.settings.v7.best, earned);
+  if (m && game.shields() <= 0) snprintf(text, sizeof(text), m->threat ? "%s got past you. Score %d, best %d." : "%s was a friend. Score %d, best %d.", m->name, s, app.settings.v7.best);
+  else snprintf(text, sizeof(text), "Score %d, best %d.", s, app.settings.v7.best);
   say(best && s ? "New best!" : s >= 20 ? "Well guarded!" : "Good try!", text, s >= 10 || best ? 0x2FBF71u : 0xE8A33Du, 9000);
   backToMenu = true;
-  roomSays = s >= 20 ? "What a team we are!" : "Again? Watch the names.";
-  roomBeat = -1;
-  page = Page::Room;
+  page = Page::Games;
 }
 
 static void startSweep() { sweepHere = true; sweep::start(); openMenu(Page::Sweep); }
@@ -1210,21 +1174,56 @@ static void onMenuTap(const Screen::Tap& t) {
   menuUntil = millis() + menuMs(page);
   // Boards without touch have only BOOT, so there it launches the portal.
   if (t.button) { if (page == Page::Launch) launchPortal(); else show(View::Home); return; }
-  auto locked = [](const char* text) { say("Not yet", text, 0xE8A33Du, 8000); backToMenu = true; };
   switch (page) {
     case Page::Main:
       switch (ui::menuHit(g, 9, t.x, t.y)) {
-        case 0: startSweep(); break;
-        case 1: openMenu(Page::Around); break;
-        case 2: openMenu(Page::Tools); break;
-        case 3: openMenu(Page::Test); break;
-        case 4: openMenu(Page::Devices); break;
-        case 5: openMenu(Page::Guide); break;
-        case 6: openMenu(Page::Log); break;
-        case 7: show(View::Home); break;
+        case -2: show(View::Home); break;
+        case 0: filter = 0; hearing.reset(); bt::focus(true); focusUntil = 0; openMenu(Page::Hunting); break;
+        case 1: groupBack = Page::Main; kin = 0; group = around::Trackers; fromHome = false; openMenu(Page::Group); break;
+        case 2: openMenu(Page::Around); break;
+        case 3: openMenu(Page::Radar); break;
+        case 4: startSweep(); break;
+        case 5: openMenu(Page::Log); break;
+        case 6: openMenu(Page::Tools); break;
+        case 7: openMenu(Page::Play); break;
         case 8: openMenu(Page::Settings); break;
       }
       break;
+    case Page::Play:
+      switch (ui::menuHit(g, 11, t.x, t.y)) {
+        case -2: show(View::Home); break;
+        case 0: openYoru(yoru::Scr::Care); break;
+        case 1: openMenu(Page::Games); break;
+        case 2: openYoru(yoru::Scr::Friends); break;
+        case 3: openYoru(yoru::Scr::Style); break;
+        case 4: openYoru(yoru::Scr::Train); break;
+        case 5: openMenu(Page::Mission); break;
+        case 6: openYoru(yoru::Scr::Dex); break;
+        case 7: openMenu(Page::Guide); break;
+        case 8: openMenu(Page::MyCat); break;
+        case 9: openMenu(Page::Main); break;
+        case 10: openMenu(Page::Settings); break;
+      }
+      break;
+    case Page::Games: {
+      int hit = ui::menuHit(g, 7, t.x, t.y);
+      if (hit == 0) startGame();
+      else if (hit > 0 && hit < 6) { static constexpr yoru::Scr to[] = {yoru::Scr::Duel, yoru::Scr::Copy, yoru::Scr::Pounce, yoru::Scr::Boxes, yoru::Scr::Friends}; openYoru(to[hit - 1]); }
+      else if (hit == 6) openMenu(Page::Play);
+      break;
+    }
+    case Page::Sounds: {
+      int hit = ui::menuHit(g, 4, t.x, t.y);
+      if (hit == 3) { openMenu(Page::Settings); break; }
+      if (hit < 0) break;
+      if (hit == 2) app.settings.v4.sound = 0;
+      else { if (!app.settings.v4.sound || !hit) app.settings.v4.sound = 2; app.settings.v18.cat = hit == 0; }
+      store::saveSettings(app.settings);
+      sound::stop();
+      if (hit == 0) sound::play(sound::Tune::Meow, app.settings.v4.loud); else if (hit == 1) sound::play(sound::Tune::Chirp, app.settings.v4.loud);
+      redraw = true;
+      break;
+    }
     case Page::Launch: {
       int hit = ui::menuHit(g, 2, t.x, t.y);
       if (hit == 0) launchPortal(); else if (hit == 1) show(View::Home);
@@ -1237,56 +1236,28 @@ static void onMenuTap(const Screen::Tap& t) {
     }
     case Page::Tools:
       switch (ui::menuHit(g, 5, t.x, t.y)) {
-        case 0: if (app.has(Extra::Radar)) openMenu(Page::Radar); else locked(app.lockedText(Extra::Radar)); break;
-        case 1: if (app.hasTool(Skill::Wifi)) openMenu(Page::Channels); else locked(app.toolText(Skill::Wifi)); break;
-        case 2: if (app.hasTool(Skill::Bluetooth)) openMenu(Page::Mix); else locked(app.toolText(Skill::Bluetooth)); break;
-        case 3: openMenu(Page::Badges); break;
+        case 0: openMenu(Page::Channels); break;
+        case 1: openMenu(Page::Mix); break;
+        case 2: openMenu(Page::Badges); break;
+        case 3: openMenu(Page::Devices); break;
         case 4: openMenu(Page::Main); break;
       }
       break;
-    case Page::Hero: {
-      int row = 0;
-      ui::ListHit hit = ui::listHit(g, t.x, t.y, row);
-      if (hit == ui::ListHit::Back) openMenu(Page::Main);
-      else if (hit == ui::ListHit::More) {
-        picking = app.team.choice();
-        if (picking == Choice::Fuse) { bool ok; app.fuseHeroes(ok); showWhy = false; openMenu(Page::Hero); }
-        else openMenu(Page::Pick);
-      }
-      break;
-    }
     case Page::Channels: case Page::Mix: openMenu(Page::Tools); break;
-    case Page::Test: {
+    case Page::Board: {
       int row = 0;
       ui::ListHit h = ui::listHit(g, t.x, t.y, row);
-      if (h == ui::ListHit::Back) { longestGap = 0; openMenu(Page::Main); }
+      if (h == ui::ListHit::Back) { longestGap = 0; openMenu(Page::Settings); }
       else if (h == ui::ListHit::More) { pageStart += ui::listRows(g); redraw = true; }
       break;
     }
     case Page::Radar: {
-      int hit = ui::radarHit(g, blips, blipCount, t.x, t.y), row = 0;
+      int hit = dots ? ui::radarHit(g, dots->blip, dots->count, t.x, t.y) : -1, row = 0;
       around::Item it;
-      if (hit >= 0 && around::find(blipMac[hit], it)) { pickItem(it); backPage = Page::Radar; backStart = 0; openMenu(Page::Detail); }
-      else if (ui::ListHit h = ui::listHit(g, t.x, t.y, row); h == ui::ListHit::Back || h == ui::ListHit::More) openMenu(Page::Tools);
+      if (hit >= 0 && around::find(dots->mac[hit], it)) { pickItem(it); backPage = Page::Radar; backStart = 0; openMenu(Page::Detail); }
+      else if (ui::ListHit h = ui::listHit(g, t.x, t.y, row); h == ui::ListHit::Back || h == ui::ListHit::More) openMenu(Page::Main);
       break;
     }
-    case Page::Room:
-      switch (ui::roomHit(g, t.x, t.y)) {
-        case ui::RoomHit::Hero: react(Team::Touch::Tap, type::Icon::Heart); break;
-        case ui::RoomHit::HighFive: react(Team::Touch::HighFive, type::Icon::Star); break;
-        case ui::RoomHit::Treat: {
-          uint32_t now = millis();
-          if (now - fedAt > 60000) fed = 0;
-          fedAt = now;
-          if (++fed > 4) { roomSays = "I'm so full! Maybe later."; roomBeat = -1; drawMenu(false); break; }
-          react(Team::Touch::Treat, type::Icon::Treat);
-          break;
-        }
-        case ui::RoomHit::Play: startGame(); break;
-        case ui::RoomHit::Back: show(View::Home); break;
-        default: break;
-      }
-      break;
     case Page::Game: {
       int hit = ui::gameHit(g, t.x, t.y);
       if (hit == -2) { endGame(); break; }
@@ -1298,14 +1269,17 @@ static void onMenuTap(const Screen::Tap& t) {
       break;
     }
     case Page::Settings:
-      switch (ui::menuHit(g, 7, t.x, t.y)) {
+      switch (ui::menuHit(g, 10, t.x, t.y)) {
         case 0: launchPortal(); break;
         case 1: openMenu(Page::Devices); break;
-        case 2: portal::openUpdates(); openMenu(Page::Update); break;
+        case 2: openMenu(Page::Sounds); break;
         case 3: app.turnScreen(); break;
-        case 4: openMenu(Page::GrownUps); break;
-        case 5: openMenu(Page::PowerOff); break;
-        case 6: openMenu(Page::Main); break;
+        case 4: portal::openUpdates(); openMenu(Page::Update); break;
+        case 5: openMenu(Page::GrownUps); break;
+        case 6: app.settings.brightness = app.settings.brightness > 170 ? 40 : app.settings.brightness > 90 ? 255 : app.settings.brightness > 30 ? 120 : 200; store::saveSettings(app.settings); break;
+        case 7: openMenu(Page::Board); break;
+        case 8: openMenu(Page::PowerOff); break;
+        case 9: openMenu(Page::Main); break;
       }
       break;
     case Page::Update: {
@@ -1315,24 +1289,17 @@ static void onMenuTap(const Screen::Tap& t) {
       break;
     }
     case Page::GrownUps: {
-      int hit = ui::menuHit(g, 2, t.x, t.y);
-      if (hit == 0) launchPortal(); else if (hit == 1) openMenu(Page::Settings);
+      bool open = app.settings.v7.unlockAll;
+      int hit = ui::menuHit(g, open ? 3 : 2, t.x, t.y);
+      if (hit == (open ? 2 : 1)) openMenu(Page::Settings);
+      else if (hit >= 0 && open) { yoru::pet.setAlways(hit == 0); yoru::save(); redraw = true; }
+      else if (hit == 0) launchPortal();
       break;
     }
     case Page::Sweep: {
       int row = 0;
       ui::ListHit hit = ui::listHit(g, t.x, t.y, row);
       if (hit == ui::ListHit::Back || hit == ui::ListHit::More) { sweep::cancel(); openMenu(Page::Main); }
-      break;
-    }
-    case Page::Pick: {
-      int hit = ui::pickHit(g, picking != Choice::Power && app.team.joined(Hero::Eclipse) ? 4 : 3, picking != Choice::Starter, t.x, t.y);
-      if (hit == -1) break;
-      showWhy = false;
-      if (hit == -2) { openMenu(Page::Hero); break; }
-      bool ok = false;
-      const char* text = picking == Choice::Power ? app.pickPower(Power(hit + 1), ok) : app.pickHero(Hero(hit + 1), ok);
-      if (ok) openMenu(Page::Hero); else locked(text);
       break;
     }
     case Page::Lesson: {
@@ -1353,8 +1320,9 @@ static void onMenuTap(const Screen::Tap& t) {
       bool right = hit == l.right;
       int won = right ? app.team.learn(topic) : 0;
       if (won) store::saveTeam(app.team);
+      if (right) yoru::did(Mission::Learn);
       char text[200];
-      if (won) snprintf(text, sizeof(text), "%s %s earned %d points!", l.because, Team::heroName(app.team.hero()), won);
+      if (won) snprintf(text, sizeof(text), "%s %s grew %d points!", l.because, yoru::pet.name(), won);
       else snprintf(text, sizeof(text), "%s", right ? l.because : "Have another look at the lesson, then try again. There is no hurry.");
       say(right ? "That's right!" : "Not quite", text, right ? 0x2FBF71u : 0xE8A33Du, 8000);
       if (learningAlert) { learningAlert = 0; break; }
@@ -1385,14 +1353,16 @@ static void onMenuTap(const Screen::Tap& t) {
     }
     default: {
       int row = 0;
-      ui::ListHit hit = ui::listHit(g, t.x, t.y, row, page == Page::Log ? "Clear" : nullptr);
+      ui::ListHit hit = ui::listHit(g, t.x, t.y, row, page == Page::Log || page == Page::Hunting ? "Clear" : nullptr);
+      if (hit == ui::ListHit::Action && page == Page::Hunting) { filter = (filter + 1) % 6; pageStart = 0; if (hearing) hearing->next = 0; redraw = true; break; }
       if (hit == ui::ListHit::Action) { openMenu(Page::ClearLog); break; }
       if (hit == ui::ListHit::More && !pageStart && rowCount >= pageTotal()) hit = ui::ListHit::Back;  // one page: Back fills the row
       if (hit == ui::ListHit::Back && page == Page::Group && kin) { kin = 0; openPage(Page::Group, kinStart); break; }
-      if (hit == ui::ListHit::Back) { if (page == Page::Group && groupBack == Page::Main) show(View::Home); else openMenu(page == Page::Group ? groupBack : page == Page::Badges ? Page::Tools : page == Page::Devices ? Page::Settings : Page::Main); }
+      if (hit == ui::ListHit::Back) { if (page == Page::Group && groupBack == Page::Main && fromHome) show(View::Home); else openMenu(page == Page::Group ? groupBack : page == Page::Badges ? Page::Tools : page == Page::Devices ? Page::Settings : page == Page::Guide || page == Page::Mission || page == Page::MyCat ? Page::Play : Page::Main); }
       else if (hit == ui::ListHit::More && (pageStart || pageStart + rowCount < pageTotal())) { pageStart = pageStart + rowCount < pageTotal() ? pageStart + rowCount : 0; redraw = true; }
       else if (hit == ui::ListHit::Row && row < rowCount) {
-        if (page == Page::Badges) break;
+        if (page == Page::Badges || page == Page::Mission || page == Page::MyCat) break;
+        if (page == Page::Hunting) { picked = rowPick[row]; backPage = page; backStart = pageStart; if (!app.huntDevice(picked.mac)) openMenu(Page::Detail); break; }
         if (page == Page::Around) { groupBack = Page::Around; kin = 0; group = around::Group(rowPick[row].index); openMenu(Page::Group); }
         else if (page == Page::Results) {
           int k = rowPick[row].index;
@@ -1413,8 +1383,9 @@ static void onTap(const Screen::Tap& t) {
     case View::Home:
       // Boards without touch have only BOOT, and it opens the portal.
       if (t.button) { openMenu(Page::Launch); break; }
+      if (yoru::tap(t.x, t.y)) break;
       // Wait a moment to see whether a second tap follows.
-      if (firstTapAt) { firstTapAt = 0; openMenu(Page::Main); }
+      if (firstTapAt) { firstTapAt = 0; openMenu(tapTile < 0 && tapHero ? lastMenu : Page::Main); }
       else { firstTapAt = millis() | 1; tapTile = ui::homeTile(app.screen.gfx(), !(app.settings.v4.noJoin || !app.settings.ssid[0]), t.x, t.y); tapHero = ui::homeHeroHit(app.screen.gfx(), t.x, t.y); }
       break;
     case View::Menu:
@@ -1477,7 +1448,7 @@ static void updateSound(uint32_t now) {
     nextAt = now + uint32_t(1200 - near * 1100);
     return;
   }
-  const Alert* a = app.alerts.current();
+  const Alert* a = yoru::pet.guarding() ? app.alerts.current() : nullptr;
   if (!a || !app.settings.setupDone) {
     if (lastId) { sound::stop(); lastId = 0; }
     return;
@@ -1492,7 +1463,12 @@ static void updateSound(uint32_t now) {
 
 static void updateScreen(uint32_t now) {
   auto& g = app.screen.gfx();
-  const Alert* a = app.alerts.current();
+  // A cat that was left alone for well over a week refuses. What happens is still written in the log.
+  const Alert* a = yoru::pet.guarding() ? app.alerts.current() : nullptr;
+  // Once an attack has been dealt with, the cat gets its fight. The alert always comes first.
+  static Threat dealt = Threat::Count;
+  if (a && threatInfo(a->ev.threat).critical && !onlyPresence(a->ev.threat)) dealt = a->ev.threat;
+  else if (!a && dealt != Threat::Count && view == View::Home) { yoru::fought(dealt); dealt = Threat::Count; }
   if (view == View::Message && int32_t(now - messageUntil) >= 0) {
     show(portal::isOpen() ? View::Portal : backToMenu ? View::Menu : View::Home);
     menuUntil = now + menuMs(page);
@@ -1502,10 +1478,9 @@ static void updateScreen(uint32_t now) {
   if (page == Page::Update && updateShown != portal::updatesOpen()) { updateShown = portal::updatesOpen(); redraw = true; }
   if (view == View::Menu && page == Page::Update && portal::updatesOpen()) menuUntil = now + kMenuMs;  // stays up until it is used or times out
   if (view == View::Menu && int32_t(now - menuUntil) >= 0) show(View::Home);
-  if (view != View::Menu) { learningAlert = 0; growStep = -1; }
+  if (view != View::Menu) learningAlert = 0;
   // Alerts take over the screen, except while someone is hunting or setting up. Only red ones interrupt the menu.
-  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Hero || page == Page::Pick || page == Page::Room || page == Page::Game);
-  if (a) alertGoneAt = now | 1;
+  bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game);
   // An alert puts the game on hold. It carries on once the alert has been dealt with.
   if (gameShown && (view != View::Menu || page != Page::Game || urgent)) game.hold(now);
   if (gameShown && view == View::Home && !a) { openMenu(Page::Game); game.resume(now); }
@@ -1518,16 +1493,22 @@ static void updateScreen(uint32_t now) {
       sweep::verdict(text, sizeof(text));
       bool clean = sweep::result().clean();
       say(clean ? "All clear" : "Sweep finished", text, clean ? 0x2FBF71u : 0xE8A33Du, 7000);
+      yoru::did(Mission::Sweep);
       page = Page::Results; pageStart = 0; backToMenu = true;
-    } else if (view == View::Home) openMenu(Page::Results);
+    } else if (view == View::Home && yoru::at() == yoru::Scr::Home) openMenu(Page::Results);
   }
-  // Someone without a hero gets to pick one, once after every start. Points earned before version 10 go to that hero.
-  static bool asked = false;
-  if (false && !asked && app.settings.setupDone && view == View::Home && !a && now > 4000 && app.team.hero() == Hero::None) { asked = true; picking = Choice::Starter; openMenu(Page::Pick); }
-  grewNow = false;  // no growing in the test version
-  // Not straight after an alert, or growing would look like a prize for being attacked.
-  if (grewNow && view == View::Home && !a && (!alertGoneAt || now - alertGoneAt > 60000)) { showWhy = true; openMenu(Page::Hero); menuUntil = now + 15000; }
-  if (grewNow && view == View::Menu && page == Page::Hero) { grewNow = false; growStep = 0; growAt = now; }
+  if (uint32_t seed; view == View::Home && friends::bugHunt(seed)) startGame(seed);
+  // Told once each time the home WiFi goes away, not again and again.
+  static uint32_t lostAt = 0;
+  static bool told = false;
+  bool lost = app.settings.setupDone && !app.settings.v4.noJoin && app.settings.ssid[0] && !radio::online();
+  if (!lost) { if (told) yoru::offline(false); told = false; lostAt = 0; }
+  else if (!lostAt) lostAt = now | 1;
+  else if (!told && now - lostAt > 45000 && view == View::Home && yoru::at() == yoru::Scr::Home && !yoru::busy() && !a) {
+    told = true;
+    say("Not connected to WiFi", "I can't reach your home WiFi. No worry: I keep guarding by listening. Tap for OK.", 0xE8A33Du, 60000);
+    return;
+  }
   if (a && app.settings.setupDone && (urgent || view == View::Home || view == View::Alert || view == View::Portal)) {
     if (view != View::Alert || shownAlert != a->id || (a->repeats != shownRepeats && now % 2000 < 50)) redraw = true;
     view = View::Alert;
@@ -1537,36 +1518,32 @@ static void updateScreen(uint32_t now) {
   }
 
   static uint32_t nextHome = 0, nextHunt = 0;
+  static bool wasOwn = false;
   if (view == View::Home) {
-    static uint32_t nextNumbers = 0;
-    bool fresh = redraw;
-    if (redraw || int32_t(now - nextHome) >= 0) { drawHome(redraw); redraw = false; nextHome = now + 10000; }
+    bool own = yoru::at() != yoru::Scr::Home, stale = yoru::stale(), fresh = redraw || (stale && !player::ready());
+    if (fresh || (stale && !own) || own != wasOwn) fresh = true;
+    if (fresh || stale || (!own && int32_t(now - nextHome) >= 0)) {
+      if (own) yoru::draw(fresh); else drawHome(fresh);
+      redraw = false; wasOwn = own; nextHome = now + 5000;
+    }
     if (fresh) {
       int x, y, crop, rows;
       ui::homePicture(g, x, y, crop, rows);
       player::place(x, y, crop, rows);
-      player::start();
-      nextNumbers = now;
+      if (!player::ready()) drawNoCard();
+      yoru::away();
     }
+    yoru::frame(now);
+    if (fresh) player::start();
     static bool played = false;
     bool plays = player::tick(g, millis());
-    if (!plays && (fresh || played)) drawNoCard();
+    if (played && !plays) redraw = true;  // the card went away
     played = plays;
-    if (int32_t(now - nextNumbers) >= 0 || player::changed()) { drawNumbers(); nextNumbers = now + 2000; }
   } else if (view == View::Menu) {
     static uint32_t nextLive = 0;
-    if (growStep >= 0) {
-      // One moment at a time, so listening never waits for the show.
-      redraw = false;
-      if (int32_t(now - growAt) >= 0) {
-        if (growStep == ui::kGrowSteps) { growStep = -1; redraw = true; }
-        else { ui::growing(g, growFrom, app.look(), growStep); growAt = now + (++growStep == ui::kGrowSteps ? 1500 : 220); }
-      }
-    }
     if (page == Page::Game && flashBox >= 0 && int32_t(now - flashUntil) >= 0) flashBox = -1;
-    if (page == Page::Room && roomBeat >= 0 && int32_t(now - nextLive) >= 0 && ++roomBeat >= ui::kBeats) roomBeat = -1;
-    if (!redraw && (page == Page::Around || page == Page::Group || page == Page::Radar || page == Page::Channels || page == Page::Mix || page == Page::Sweep || page == Page::Room || page == Page::Game) && int32_t(now - nextLive) >= 0) { drawMenu(false); uint32_t took = millis() - now; nextLive = now + (page == Page::Game ? 60 : page == Page::Room ? std::max<uint32_t>(200, took * 3) : page == Page::Sweep ? 500 : page == Page::Radar ? std::max<uint32_t>(120, took * 4) : 3000); }
-    if (redraw) { drawMenu(true); redraw = false; nextLive = now + (page == Page::Radar || page == Page::Game || page == Page::Room ? 120 : 3000); }
+    if (!redraw && (page == Page::Around || page == Page::Group || page == Page::Hunting || page == Page::Radar || page == Page::Channels || page == Page::Mix || page == Page::Sweep || page == Page::Game) && int32_t(now - nextLive) >= 0) { drawMenu(false); uint32_t took = millis() - now; nextLive = now + (page == Page::Game ? 60 : page == Page::Sweep ? 500 : page == Page::Radar ? std::max<uint32_t>(10, took) : page == Page::Hunting ? 1500 : 3000); }
+    if (redraw) { drawMenu(true); redraw = false; nextLive = now + (page == Page::Radar || page == Page::Game ? 60 : page == Page::Hunting ? 1000 : 3000); }
   } else if (view == View::Portal && redraw) {
     ui::connect(g, app.apName, app.apKey, !app.settings.setupDone, app.settings.setupDone ? "Tap to close" : "Picture wrong? Press BOOT");
     redraw = false;
@@ -1576,12 +1553,13 @@ static void updateScreen(uint32_t now) {
     static uint32_t nextTrail = 0;
     if (redraw && int32_t(now - nextTrail) > 3000) memset(trail, 0, sizeof(trail));
     if (redraw || int32_t(now - nextTrail) >= 0) { memmove(trail, trail + 1, sizeof(trail) - 1); trail[sizeof(trail) - 1] = huntHeard && now - huntHeard < 3000 ? int8_t(huntRssi) : 0; nextTrail = now + 1000; }
-    ui::hunt(g, {target.name, int(huntRssi), diff > 1.5f ? 1 : diff < -1.5f ? -1 : 0, huntHeard ? (now - huntHeard) / 1000 : 999, app.hasTool(Skill::Tracking) ? trail : nullptr, int(sizeof(trail)), target.source == Source::Lan}, redraw);
+    ui::hunt(g, {target.name, int(huntRssi), diff > 1.5f ? 1 : diff < -1.5f ? -1 : 0, huntHeard ? int((now - huntHeard) / 1000) : -1, int(huntBefore), trail, int(sizeof(trail)), target.source == Source::Lan, yoru::pet.stage() >= 2}, redraw);
     redraw = false;
     nextHunt = now + 250;
   }
 
-  if (view != View::Menu || page != Page::Radar) ui::radarDone();
+  if (view != View::Menu || page != Page::Radar) { ui::radarDone(); if (view != View::Menu || page != Page::Detail) dots.reset(); }
+  if (view != View::Menu || (page != Page::Hunting && page != Page::Detail)) { if (hearing && view != View::Hunt) focusUntil = now | 1; hearing.reset(); }
 
   bool quiet = quietNow();
   static int lit = -1;
@@ -1626,6 +1604,8 @@ void setup() {
     delay(6000);
   }
   player::test();
+  yoru::begin();
+  friends::begin();
   app.alerts.recall();
   app.applySentrySettings();
   lan::begin();
@@ -1693,10 +1673,10 @@ void loop() {
     firstTapAt = 0;
     static const around::Group kTiles[] = {around::Hackers, around::Trackers, around::Cameras, around::OnWifi, around::AllBluetooth, around::Networks};
     if (open && tapTile < 0 && tapHero) {
-      if (player::state() == player::State::Ready) player::next();
-      else { say("Looking for the card", "This takes a few seconds.", 0x2FBF71u, 1); player::test(); show(View::Home); }
+      if (player::ready()) { yoru::stroke(); openYoru(yoru::Scr::Care); }
+      else { say("Looking for the card", "This takes a few seconds.", 0x2FBF71u, 1); player::test(); show(View::Home); if (!player::ready()) openYoru(yoru::Scr::Care); }
     }
-    if (open && tapTile >= 0) { groupBack = Page::Main; kin = 0; group = kTiles[tapTile]; openMenu(Page::Group); }
+    if (open && tapTile >= 0) { groupBack = Page::Main; fromHome = true; kin = 0; group = kTiles[tapTile]; openMenu(Page::Group); }
   }
   if (closeAt && int32_t(now - closeAt) >= 0) {
     closeAt = 0;
@@ -1719,6 +1699,8 @@ void loop() {
     delay(1500);
     ESP.restart();
   }
+  yoru::tick(now);
+  friends::tick(now);
   if (t.tapped) onTap(t);
   if (calibrate) {
     calibrate = false;
@@ -1726,14 +1708,14 @@ void loop() {
     store::saveSettings(app.settings);
     redraw = true;
   }
-  if (view != View::Home) player::stop();
+  if (view != View::Home) { player::stop(); yoru::away(); }
   if (portal::isOpen() || portal::updatesOpen()) player::release();  // the phone needs the memory more
   updateScreen(now);
   static uint32_t lastRound = 0;
   uint32_t round = millis();
 #ifdef SENTRY_EMULATOR
   static uint32_t told = 0;
-  if (round - told > 5000) { told = round; Serial.printf("[test] %s, %.1f a second, %u KB/s used, free %u, lowest %u, pause %u ms, view %d\n", player::name(), double(player::stats().now), unsigned(player::stats().used), unsigned(freeNow()), unsigned(freeLow()), unsigned(longestGap), int(view)); }
+  if (round - told > 5000) { told = round; Serial.printf("[test] %s, %.1f a second, %u KB/s used, free %u, lowest %u, pause %u ms, view %d\n", player::ready() ? "plays" : "no card", double(player::stats().now), unsigned(player::stats().used), unsigned(freeNow()), unsigned(freeLow()), unsigned(longestGap), int(view)); }
 #endif
   if (lastRound && view == View::Home) longestGap = std::max(longestGap, round - lastRound);
   lastRound = view == View::Home ? round : 0;

@@ -47,15 +47,6 @@ struct App {
   void startHunt(const HuntTarget& t);
   // Hunts a device heard in the last few minutes. False when it is not around.
   bool huntDevice(const mc::Mac& m);
-  // Extras open as heroes grow, or all at once with the grown-ups' code. Never used for alerts or safety advice.
-  bool has(mc::Extra e) const { (void)e; return true; }
-  bool hasTool(mc::Skill s) const { (void)s; return true; }
-  const char* lockedText(mc::Extra e) const;
-  const char* toolText(mc::Skill s) const;
-  // Puts a hero on guard, or joins all three into Eclipse. Returns what to tell the person, and in ok whether it worked.
-  const char* pickHero(mc::Hero h, bool& ok);
-  const char* fuseHeroes(bool& ok);
-  const char* pickPower(mc::Power p, bool& ok);
   // Takes the grown-ups' code. It is printed in the README, so it only keeps small children out.
   bool grownUps(const char* code);
   art::Look look() const;

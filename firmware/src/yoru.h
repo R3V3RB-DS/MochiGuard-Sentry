@@ -1,0 +1,37 @@
+// Everything the cat does: how it feels, what it says, its care, its clothes and places, its games, and the scenes that play when
+// something happens. It draws on the home screen only. Detection and alerts never wait for it.
+#pragma once
+#include "core/pet.h"
+#include "core/types.h"
+
+namespace yoru {
+
+enum class Scr : uint8_t { Home, Care, Food, Toys, Style, Cats, Fits, Themes, Names, Train, Dex, Duel, Copy, Pounce, Boxes, Friends };
+extern mc::Pet pet;
+
+void begin();                    // after the settings were read
+void tick(uint32_t now);         // time goes by for it, whatever is on the screen
+void enter(Scr s);
+Scr at();
+bool busy();                     // a scene is playing, which a tap ends
+void draw(bool full);            // the buttons beside the picture. The home screen has counters there instead, see main.cpp
+void frame(uint32_t now);        // moves the picture on. Call it as often as possible while it is on screen
+void away();                     // something else is on the screen now
+// A tap on one of its own screens, or one that ends a scene. False when it means nothing here, so the home screen may use it.
+bool tap(int x, int y);
+void stroke();
+void say(const char* text, uint32_t ms = 6000);
+void paint();                    // gives every screen the colours of the theme
+
+// Things that happened.
+void fought(mc::Threat t);       // an attack was dealt with
+void found(int kind, int total); // something new nearby, 0 to 4 as in mc::Find: a tracker, a camera, a Flipper, a skimmer, a gadget
+void offline(bool lost);
+int foeOf(mc::Threat t);
+const char* foeLine(int foe);
+void sleepNow(bool on);
+void save();
+void did(mc::Mission m);         // one of the daily jobs, done elsewhere
+bool stale();                    // the buttons or counters have to be drawn again
+void friendMet(uint32_t id, int name);
+}  // namespace yoru

@@ -15,7 +15,7 @@ enum class Care : uint8_t { Done, Enough, Ill, Asleep, Cross };  // Enough: it d
 class Pet {
  public:
   static constexpr int kStages = 4, kTop = 10000, kLevels = 10, kMissions = 3;
-  static constexpr uint8_t kAuto = 255;            // the theme follows the season and the hour
+  static constexpr uint8_t kAuto = 255;            // the theme follows the season and the hour, the outfit follows the theme
 
   // now: milliseconds since the start. clock: seconds since 1970, or 0 while nobody has told the time.
   void tick(uint32_t now, uint32_t clock, bool night);
@@ -64,6 +64,13 @@ class Pet {
   int streak() const { return s_.streak; }
 
   void result(bool won) { s_.played++; if (won) { s_.won++; gain(3); did(Mission::WinGame); } touch(); }
+  // The Hackerdex: which attackers it has met. True the first time.
+  bool spot(int foe) { if (s_.foes >> foe & 1) return false; s_.foes = uint16_t(s_.foes | 1u << foe); touch(); gain(4); return true; }
+  bool spotted(int foe) const { return s_.foes >> foe & 1; }
+  int bestMs() const { return s_.bestMs; }          // the fastest pounce, 0 for none yet
+  bool pounced(int ms) { if (s_.bestMs && ms >= s_.bestMs) return false; s_.bestMs = uint16_t(ms); touch(); return true; }
+  int bestCopy() const { return s_.bestCopy; }
+  bool copied(int n) { if (n <= s_.bestCopy) return false; s_.bestCopy = uint8_t(n > 255 ? 255 : n); touch(); return true; }
   int won() const { return s_.won; }
   int played() const { return s_.played; }
   int fights() const { return s_.fights; }
@@ -86,6 +93,7 @@ class Pet {
   bool tasted(int food) const { return s_.foods >> food & 1; }
   int favourite() const { return s_.favourite; }    // the food that makes it happiest
 
+  uint16_t id() const { return s_.id; }             // how other Sentries know it again. Made up, and never 0 once it has hatched
   void hatch(uint32_t random);                      // a new cat
   bool fresh() const { return !s_.born; }
 
@@ -97,7 +105,7 @@ class Pet {
 
  private:
   struct Saved {
-    uint8_t version = 1, coat = 0, fit = 1, theme = kAuto, name = 0, favourite = 0;
+    uint8_t version = 1, coat = 0, fit = kAuto, theme = kAuto, name = 0, favourite = 0;
     bool born = false, named = false, ill = false, cross = false, asleep = false, always = false;
     int16_t need[4] = {7000, 9000, 8000, 10000};
     uint32_t xp = 0, clock = 0, minutes = 0, day = 0, fightDay = 0;
@@ -106,7 +114,10 @@ class Pet {
     uint8_t rewarded = 0, sickness = 0;
     uint16_t streak = 0, played = 0, won = 0, fights = 0, foods = 0, friends = 0;
     uint32_t met[8] = {0};
-    uint8_t spare[32] = {0};
+    uint16_t foes = 0, bestMs = 0;
+    uint8_t bestCopy = 0, spare0 = 0;
+    uint16_t id = 0;
+    uint8_t spare[24] = {0};
   } s_;
   int average() const { return (s_.need[0] + s_.need[1] + s_.need[2]) / 3; }
   void add(Need n, int much);

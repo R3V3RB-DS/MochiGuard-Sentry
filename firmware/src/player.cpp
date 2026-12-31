@@ -83,8 +83,8 @@ State test() {
     int good = 0;
     for (int i = 0; i < files; i++) {
       if (good != i) file[good] = file[i];
-      if (pack[good].open(file[good]) && pack[good].art == art::kArt && pack[good].sectors <= file[good].sectors) good++;
-      else if (!i) { now_ = pack[good].art == art::kArt || !pack[good].clips ? State::Damaged : State::Old; break; }
+      if (pack[good].open(file[good]) && pack[good].art == cast::kArt && pack[good].sectors <= file[good].sectors) good++;
+      else if (!i) { now_ = pack[good].art == cast::kArt || !pack[good].clips ? State::Damaged : State::Old; break; }
     }
 #ifdef SENTRY_EMULATOR
     if (files) { good = 1; now_ = State::Ready; }

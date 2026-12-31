@@ -14,9 +14,15 @@ namespace ui {
 using namespace mc;
 using type::Icon;
 
-// One palette for every screen.
-static constexpr uint32_t kBg = 0x0C1020u, kPanel = 0x222B50u, kRaise = 0x3A4678u, kSky = 0x5AB4FFu, kPink = 0xFF7BB0u, kText = 0xF7F4FFu, kDim = 0xB0B9D8u, kBlue = 0x4F8DFFu, kViolet = 0xA86BFFu, kGold = 0xF2AE45u, kTeal = 0x5CF2E0u,
+// One palette for every screen. The first ones follow the theme that was picked, the others mean something and stay.
+static uint32_t kBg = 0x0C1020u, kPanel = 0x222B50u, kRaise = 0x3A4678u, kBlue = 0x4F8DFFu, kViolet = 0xA86BFFu, kTeal = 0x5CF2E0u;
+static constexpr uint32_t kSky = 0x5AB4FFu, kPink = 0xFF7BB0u, kText = 0xF7F4FFu, kDim = 0xB0B9D8u, kGold = 0xF2AE45u, kMint = 0x5CF2E0u, kLilac = 0xA86BFFu,
                           kRed = 0xC4161Cu, kAmber = 0xA85F00u, kGreen = 0x3DD68Cu, kCoral = 0xFF6B5Eu, kDarkRed = 0x6E0B10u, kDarkAmber = 0x5C3400u, kInk = 0x1A1206u;
+
+void paint(const uint16_t c[5]) {
+  auto wide = [](uint16_t v) { return uint32_t(v >> 11) * 255 / 31 << 16 | uint32_t(v >> 5 & 63) * 255 / 63 << 8 | uint32_t(v & 31) * 255 / 31; };
+  kBg = wide(c[0]); kPanel = wide(c[1]); kRaise = wide(c[2]); kTeal = kBlue = wide(c[3]); kViolet = wide(c[4]);
+}
 
 static uint32_t mix(uint32_t a, uint32_t b, int pct) {
   uint32_t o = 0;
@@ -166,9 +172,9 @@ void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows) { HomePlan p = ho
 
 static Button tileBox(Gfx& g, int count, int i) {
   HomePlan p = homePlan(g);
-  if (p.wide) { int top = p.y + 21, h = (p.rows - 24 - 55) / count; return {ActAllow, "", p.x + 3, top + i * h, p.w - 6, h - 3}; }
+  if (p.wide) { int top = p.y + 21, h = (p.rows - 24 - 21) / count; return {ActAllow, "", p.x + 3, top + i * h, p.w - 6, h - 3}; }
   int w = 240 / count;
-  return {ActAllow, "", p.x + i * w + 1, p.foot + 3, w - 2, 24};
+  return {ActAllow, "", p.x + i * w + 1, p.foot + 6, w - 2, 32};
 }
 int homeTile(Gfx& g, bool joined, int x, int y) {
   int count = joined ? 6 : 5;
@@ -180,17 +186,26 @@ int homeTile(Gfx& g, bool joined, int x, int y) {
 }
 bool homeHeroHit(Gfx& g, int x, int y) { HomePlan p = homePlan(g); return x >= p.px && x < p.px + 240 && y >= p.py && y < p.py + p.rows; }
 
+// The cat's name, in the corner that is left over.
+static void nameTag(Gfx& g, const HomePlan& p, const char* name) {
+  ink(g, &type::Body14, kTeal);
+  if (p.wide) { g.setTextDatum(middle_center); int y = p.py + p.rows - 11; if (g.textWidth(name) > p.w - 4) g.setFont(&type::Body11); g.drawString(name, p.x + p.w / 2, y); }
+  else { g.setTextDatum(middle_right); g.drawString(name, p.px + 236, p.y + 9); }
+  g.setTextDatum(top_left);
+}
+
 void home(Gfx& g, const Home& v, bool full) {
   HomePlan p = homePlan(g);
   g.startWrite();
   if (full) g.fillScreen(kBg);
-  uint32_t state = v.wifiOk ? kGreen : kGold;
+  uint32_t state = !v.guarding ? kCoral : v.wifiOk ? kGreen : kGold;
   const type::Font* f = p.wide && p.w < 100 ? &type::Body14 : label(g);
   ink(g, f, state);
   g.setTextDatum(top_left);
-  if (!full) g.fillRect(p.x, p.y, p.wide ? p.w : 130, 18, kBg);
-  type::icon(g, v.wifiOk ? Icon::Shield : Icon::Wifi, p.x + 9, p.y + 9, 14, state, kBg);
-  g.drawString(v.wifiOk ? "On guard" : "Watching", p.x + 18, p.y + 9 - g.fontHeight() / 2);
+  if (!full) g.fillRect(p.x, p.y, p.wide ? p.w : 120, 18, kBg);
+  type::icon(g, !v.guarding ? Icon::ShieldAlert : v.wifiOk ? Icon::Shield : Icon::Wifi, p.x + 9, p.y + 9, 14, state, kBg);
+  g.drawString(!v.guarding ? (p.wide && p.w < 100 ? "Sulking" : "Not guarding") : v.wifiOk ? "On guard" : "No WiFi", p.x + 18, p.y + 9 - g.fontHeight() / 2);
+  if (full) nameTag(g, p, v.name);
 
   const struct { int n; Icon icon; bool alarm; int most; } all[] = {
     {v.hackers, Icon::ShieldAlert, true, 999}, {v.trackers, Icon::Pin, true, 999}, {v.cameras, Icon::Camera, true, 999},
@@ -214,26 +229,146 @@ void home(Gfx& g, const Home& v, bool full) {
   g.endWrite();
 }
 
-// What this test version measures: four short texts, and which clip is playing.
-void homeTest(Gfx& g, const char* const text[4], const char* clip) {
+// ---- beside and on top of the cat ----
+
+void screenBox(Gfx& g, const Box& b, int& x, int& y) { HomePlan p = homePlan(g); x = p.px + b.x; y = p.py + b.y - p.crop; }
+
+static Button knobBox(Gfx& g, int count, int i) {
+  HomePlan p = homePlan(g);
+  if (p.wide) { int top = p.y + 21, h = std::min(big(g) ? 48 : 44, (p.rows - 24) / count); return {ActAllow, "", p.x + 3, top + i * h, p.w - 6, h - 4}; }
+  int x = p.px + i * 240 / count, e = p.px + (i + 1) * 240 / count;
+  return {ActAllow, "", x + 1, p.foot + 3, e - x - 2, 39};
+}
+void knobs(Gfx& g, const char* head, Icon icon, const Knob* k, int count, bool full) {
   HomePlan p = homePlan(g);
   g.startWrite();
+  if (full) g.fillScreen(kBg);
+  else if (p.wide) g.fillRect(p.x, p.py, p.w, p.rows, kBg);
+  else { g.fillRect(p.px, p.y - 2, 240, 22, kBg); g.fillRect(p.px, p.foot, 240, 44, kBg); }
   g.setTextDatum(top_left);
-  ink(g, &type::Body11, kDim);
-  if (p.wide) {
-    int y = p.py + p.rows - 54;
-    g.fillRect(p.x, y, p.w, 54, kBg);
-    for (int i = 0; i < 4; i++) fitString(g, text[i], p.x + 5, y + i * 13, p.w - 6);
-  } else {
-    char all[96];
-    snprintf(all, sizeof(all), "%s \xC2\xB7 %s \xC2\xB7 %s \xC2\xB7 %s", text[0], text[1], text[2], text[3]);
-    g.fillRect(p.px, p.foot + 29, 240, 15, kBg);
-    fitString(g, all, p.px + std::max<int>(0, (240 - g.textWidth(all)) / 2), p.foot + 29, 240);
-    g.fillRect(p.px + 130, p.y, 110, 18, kBg);
-    ink(g, &type::Body14, kDim);
-    int w = std::min<int>(108, g.textWidth(clip));
-    fitString(g, clip, p.px + 238 - w, p.y + 9 - g.fontHeight() / 2, 109);
+  type::icon(g, icon, p.x + 10, p.y + 9, 14, kGold, kBg);
+  const type::Font* hf = p.wide && p.w < 100 ? &type::Body14 : &type::Head16;
+  ink(g, hf, kText);
+  fitString(g, head, p.x + 20, p.y + 9 - g.fontHeight() / 2, p.w - 22);
+  for (int i = 0; i < count; i++) {
+    Button b = knobBox(g, count, i);
+    uint32_t fill = k[i].hot ? kGold : k[i].off ? mix(kBg, kPanel, 60) : kPanel, col = k[i].hot ? kInk : k[i].off ? mix(kDim, kBg, 50) : kText;
+    card(g, b.x, b.y, b.w, b.h, 8, fill, kBg, k[i].hot ? mix(kGold, 0xFFFFFFu, 40) : mix(fill, kTeal, 30));
+    ink(g, &type::Body14, col, fill);
+    uint32_t ic = k[i].hot ? kInk : k[i].off ? col : kTeal;
+    if (p.wide && b.h < 100 && !k[i].tall) {
+      int tw = b.w - 25;
+      if (g.textWidth(k[i].label) > tw) g.setFont(&type::Body11);
+      type::icon(g, k[i].icon, b.x + 12, b.y + b.h / 2, 14, ic, fill);
+      fitString(g, k[i].label, b.x + 22, b.y + (b.h - g.fontHeight()) / 2, tw + 2);
+    } else {
+      g.setFont(&type::Body11);
+      bool room = b.h >= 36;
+      type::icon(g, k[i].icon, b.x + b.w / 2, b.y + (room ? 13 : 9), room && b.w > 30 ? 20 : 14, ic, fill);
+      g.setTextDatum(top_center);
+      if (g.textWidth(k[i].label) <= b.w) g.drawString(k[i].label, b.x + b.w / 2, b.y + b.h - 15);
+      g.setTextDatum(top_left);
+    }
   }
+  g.endWrite();
+}
+int knobHit(Gfx& g, int count, int x, int y) {
+  for (int i = 0; i < count; i++) { Button b = knobBox(g, count, i); if (x >= b.x - 2 && x < b.x + b.w + 2 && y >= b.y - 3 && y < b.y + b.h + 3) { press(g, b); return i; } }
+  return -1;
+}
+
+static const type::Font* speech(Gfx& g, const char* text, int w, int& h) {
+  const type::Font* f = &type::Body18;
+  g.setFont(f);
+  h = wrapped(g, text, 0, 0, w, 10000, false);
+  if (h > 2 * f->line()) { f = &type::Body14; g.setFont(f); h = wrapped(g, text, 0, 0, w, 10000, false); }
+  return f;
+}
+Box bubbleBox(Gfx& g, const char* text, bool low) {
+  int h, w = 204;
+  g.setFont(&type::Body18);
+  if (int(g.textWidth(text)) < w) w = std::max<int>(90, g.textWidth(text));
+  speech(g, text, w, h);
+  Box b;
+  b.w = int16_t(w + 22); b.h = int16_t(h + 12); b.x = int16_t((240 - b.w) / 2); b.y = int16_t(low ? 240 - b.h : 12); b.r = 11;
+  return b;
+}
+void bubble(Gfx& g, const Box& b, const char* text) {
+  int x, y, h;
+  screenBox(g, b, x, y);
+  static constexpr uint32_t kPaper = 0xFFF8EEu;
+  g.startWrite();
+  type::panel(g, x, y, b.w, b.h, b.r, kPaper, 0x2B1748u, kPaper, 2, 0);
+  const type::Font* f = speech(g, text, b.w - 22, h);
+  ink(g, f, 0x2B1748u, kPaper);
+  g.setTextDatum(top_center);
+  wrapped(g, text, x + b.w / 2, y + (b.h - h) / 2, b.w - 22, y + b.h);
+  g.setTextDatum(top_left);
+  g.endWrite();
+}
+
+Box captionBox(bool line, bool low) { Box b; b.x = 10; b.w = 220; b.h = int16_t(line ? 50 : 32); b.y = int16_t(low ? 240 - b.h : 11); b.r = 10; return b; }
+void caption(Gfx& g, const Box& b, const char* head, const char* line, uint32_t colour, int percent) {
+  int x, y;
+  screenBox(g, b, x, y);
+  uint32_t edge = colour ? colour : kTeal, fill = mix(kPanel, 0x000000u, 25);
+  g.startWrite();
+  type::panel(g, x, y, b.w, b.h, b.r, fill, edge, fill, 2, 0);
+  ink(g, &type::Head21, colour ? mix(colour, 0xFFFFFFu, 35) : kText, fill);
+  if (int(g.textWidth(head)) > b.w - 16) g.setFont(&type::Head16);
+  g.setTextDatum(top_center);
+  int room = line && line[0] ? 27 : b.h - 2;
+  char s[48];
+  snprintf(s, sizeof(s), "%s", head);
+  g.drawString(s, x + b.w / 2, y + 2 + (room - g.fontHeight()) / 2);
+  if (line && line[0]) {
+    ink(g, &type::Body14, kDim, fill);
+    if (int(g.textWidth(line)) > b.w - 14) g.setFont(&type::Body11);
+    g.drawString(line, x + b.w / 2, y + (percent >= 0 ? 25 : 28));
+  }
+  g.setTextDatum(top_left);
+  if (percent >= 0) bar(g, x + 10, y + b.h - 8, b.w - 20, 5, percent, edge, fill);
+  g.endWrite();
+}
+
+Box needsBox() { Box b; b.x = 6; b.y = 10; b.w = 228; b.h = 44; b.r = 10; return b; }
+void needs(Gfx& g, const Box& b, const int v[4]) {
+  static const Icon ic[] = {Icon::Food, Icon::Shower, Icon::Heart, Icon::Moon};
+  static const uint32_t hue[] = {0xFFB454u, 0x6CB8FFu, 0xFF7BB0u, 0xA98CFFu};
+  int x, y;
+  screenBox(g, b, x, y);
+  uint32_t fill = mix(kPanel, 0x000000u, 25);
+  g.startWrite();
+  type::panel(g, x, y, b.w, b.h, b.r, fill, mix(fill, kTeal, 45), fill, 1, 0);
+  for (int i = 0; i < 4; i++) {
+    int cx = x + 8 + i % 2 * (b.w / 2 - 3), cy = y + 12 + i / 2 * 20;
+    uint32_t c = v[i] <= 3 ? kCoral : hue[i];
+    type::icon(g, ic[i], cx + 7, cy, 14, c, fill);
+    // Ten small blocks, one for each point.
+    for (int k = 0; k < 10; k++) g.fillRect(cx + 18 + k * 8, cy - 4, 7, 8, k < v[i] ? c : mix(fill, kRaise, 80));
+  }
+  g.endWrite();
+}
+
+// Three hearts for each side of a fight.
+void score(Gfx& g, const Box& b, const char* a, const char* c, int left, int right, int most, const char* line) {
+  int x, y;
+  screenBox(g, b, x, y);
+  uint32_t fill = mix(kPanel, 0x000000u, 25);
+  g.startWrite();
+  type::panel(g, x, y, b.w, b.h, b.r, fill, kViolet, fill, 2, 0);
+  ink(g, &type::Body14, kText, fill);
+  fitString(g, a, x + 9, y + 4, b.w / 2 - 14);
+  int w = std::min<int>(b.w / 2 - 14, g.textWidth(c));
+  fitString(g, c, x + b.w - 9 - w, y + 4, b.w / 2 - 12);
+  for (int i = 0; i < most; i++) {
+    type::icon(g, Icon::Heart, x + 16 + i * 17, y + 29, 14, i < left ? kPink : kRaise, fill);
+    type::icon(g, Icon::Heart, x + b.w - 16 - i * 17, y + 29, 14, i < right ? kCoral : kRaise, fill);
+  }
+  ink(g, &type::Body11, kDim, fill);
+  g.setTextDatum(top_center);
+  g.drawString(line, x + b.w / 2, y + 23);
+  g.setTextDatum(top_left);
   g.endWrite();
 }
 
@@ -264,7 +399,7 @@ void splash(Gfx& g, const art::Look& l, int version) {
   y += g.fontHeight() + 2;
   ink(g, tiny(g), kDim);
   char s[64];
-  snprintf(s, sizeof(s), PRODUCT_NAME " Sentry V1  \xC2\xB7  test %d", version - 17);
+  snprintf(s, sizeof(s), PRODUCT_NAME " Sentry V1  \xC2\xB7  build %d", version);
   g.drawString(s, W / 2, y);
   g.setTextDatum(top_left);
   g.endWrite();
@@ -448,9 +583,25 @@ void message(Gfx& g, const char* head, const char* text, uint32_t colour) {
 
 // ---- fox hunt ----
 
+// Two cat's eyes. The further open, the closer it is: slits in the dark turn into big round pupils.
+static void eyes(Gfx& g, int cx, int cy, int size, int pct, uint32_t c) {
+  int w = size, h = std::max(4, size * (38 + pct * 62 / 100) / 100), pw = std::max(2, w * (14 + pct * 50 / 100) / 100), ph = std::max(3, h - 4);
+  for (int side = -1; side <= 1; side += 2) {
+    int x = cx + side * (size + 6);
+    g.fillRect(x - w - 1, cy - size - 1, 2 * w + 2, 2 * size + 2, kBg);
+    g.fillEllipse(x, cy, w, h, mix(c, kBg, 55));
+    g.fillEllipse(x, cy, w - 2, std::max(2, h - 2), c);
+    g.fillEllipse(x, cy, pw / 2 + 1, ph - 1, 0x0A0714u);
+    g.fillEllipse(x - w / 3, cy - h / 3, std::max(1, w / 6), std::max(1, h / 7), 0xFFFFFFu);
+  }
+}
+// Cold blue, through gold, to hot pink.
+static uint32_t heat(int pct) { return pct < 45 ? mix(0x36C5FFu, kGold, pct * 100 / 45) : mix(kGold, 0xFF3D7Fu, (pct - 45) * 100 / 55); }
+
 void hunt(Gfx& g, const Hunt& v, bool full) {
   int W = g.width(), H = g.height(), m = margin(g);
-  static char lastWord[20], lastLine[48];
+  static char lastWord[20], lastLine[56];
+  static int lastEyes = -1;
   g.startWrite();
   if (full) {
     g.fillScreen(kBg);
@@ -459,30 +610,35 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
     fitString(g, v.name, m, headHeight(g), W - 2 * m);
     footer(g, "Stop", nullptr);
     lastWord[0] = lastLine[0] = 0;
+    lastEyes = -1;
   }
-  bool heard = v.rssi != 0 && v.silentSec < 20;
+  bool never = v.silentSec < 0;                      // nothing since the hunt began
+  bool heard = !never && v.rssi != 0 && v.silentSec < 20;
   int pct = heard ? std::max(3, std::min(100, (v.rssi + 95) * 100 / 60)) : 0;  // -95 far, -35 touching
-  const char* word = !heard ? (v.silentSec < 60 ? "Listening\xE2\x80\xA6" : "Can't hear it") : pct > 80 ? "Right here!" : pct > 60 ? "Hot" : pct > 35 ? "Warm" : "Cold";
-  uint32_t col = !heard ? kDim : pct > 60 ? kCoral : pct > 35 ? kGold : 0x6CB8FFu;
-  char s[48];
+  const char* word = never || (!heard && v.silentSec < 60) ? "Listening\xE2\x80\xA6" : !heard ? "Lost it" : pct > 80 ? "Right here!" : pct > 60 ? "Hot" : pct > 35 ? "Warm" : "Cold";
+  uint32_t col = !heard ? kDim : heat(pct);
+  char s[56];
   if (heard) snprintf(s, sizeof(s), "%d dBm  \xC2\xB7  %s", v.rssi, v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
-  else if (v.silentSec < 60) snprintf(s, sizeof(s), "Walk around slowly");
-  else if (v.onWifi) snprintf(s, sizeof(s), W > H ? "Asleep, or on 5 GHz where I can't hear" : "Asleep, or on 5 GHz WiFi");
-  else snprintf(s, sizeof(s), W > H ? "Lost it: out of range or new address" : "Out of range or new address");
-  if (heard && v.trail) {  // the tracking tool also guesses the distance
+  else if (never && v.onWifi) snprintf(s, sizeof(s), "Asking it to say something");
+  else if (never && v.before) snprintf(s, sizeof(s), v.before < 120 ? "Last heard %d s before" : "Last heard %d min before", v.before < 120 ? v.before : std::min(9999, v.before / 60));
+  else if (never) snprintf(s, sizeof(s), "Walk around slowly");
+  else if (v.silentSec < 60) snprintf(s, sizeof(s), "Quiet for %d s, wait a bit", v.silentSec);
+  else if (v.onWifi) snprintf(s, sizeof(s), "Asleep, or on 5 GHz WiFi");
+  else snprintf(s, sizeof(s), "Out of range, or it changed address");
+  if (heard) {  // and a guess of the distance
     float d = powf(10, float(-59 - v.rssi) / 25);
     char at[12];
     if (d < 1) snprintf(at, sizeof(at), "under 1 m"); else snprintf(at, sizeof(at), "~%u m", unsigned(std::min(99, int(d + 0.5f))) % 100u);
-    snprintf(s, sizeof(s), "%s  \xC2\xB7  %s", at, v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
+    snprintf(s, sizeof(s), "%d dBm, %s  \xC2\xB7  %s", v.rssi, at, v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
   }
   // A ring of lights that fills as it gets closer, with the word in the middle.
   bool wide = W > H, b = big(g);
-  int foot = listFoot(g), top = headHeight(g) + body(g)->line() + 2, bh = v.trail ? (b ? 70 : wide ? 62 : 46) : (b ? 54 : 38);
+  int foot = listFoot(g), top = headHeight(g) + body(g)->line() + 2, bh = b ? 90 : wide ? 74 : 56;
   int by = foot - bh - 8, under = 2 * body(g)->line() + 4;
   int r = wide ? (foot - top) / 2 - 6 : std::min(W * 34 / 100, (by - top - under) / 2 - 8);
   int cx = wide ? m + r + 6 : W / 2, cy = wide ? (top + foot) / 2 : top + r + 5;
   int bx = wide ? cx + r + 18 : m, tw = wide ? W - bx - m : W - 2 * m, ty = wide ? top + 4 : cy + r + 10;
-  static constexpr int kLights = 30;
+  static constexpr int kLights = 36;
   static int ringLit = -1;
   if (full) ringLit = -1;
   int on = (pct * kLights + 50) / 100, dot = b ? 6 : 4;
@@ -490,22 +646,24 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
     bool now = i < on;
     if (ringLit >= 0 && now == (i < ringLit)) continue;
     float a = (float(i) + 0.5f) * 5.0f / kLights + 2.21f;  // open at the bottom
-    uint32_t c = i < 11 ? mix(0x6CB8FFu, kGold, i * 9) : mix(kGold, kCoral, std::min(100, (i - 11) * 9));
     int px = cx + int(cosf(a) * float(r)), py = cy + int(sinf(a) * float(r));
-    type::box(g, px - dot, py - dot, 2 * dot, 2 * dot, dot, now ? c : kRaise, kBg);
+    type::box(g, px - dot, py - dot, 2 * dot, 2 * dot, dot, now ? heat(i * 100 / kLights) : kRaise, kBg);
   }
   ringLit = on;
+  int wy = v.eyes ? cy + r * 2 / 5 : cy;
+  if (v.eyes && pct / 6 != lastEyes) { lastEyes = pct / 6; eyes(g, cx, cy - r / 6, std::min(r / 3, b ? 34 : 22), heard ? pct : 0, heard ? col : mix(kDim, kBg, 40)); }
   if (strcmp(word, lastWord)) {
     snprintf(lastWord, sizeof(lastWord), "%s", word);
-    int in = r - dot - 3;
-    const type::Font* wf = &type::Head30;
+    int in = v.eyes ? r * 4 / 5 : r - dot - 3;
+    const type::Font* wf = v.eyes ? &type::Head21 : &type::Head30;
     ink(g, wf, col);
     if (g.textWidth(word) > 2 * in - 6) g.setFont(wf = &type::Head21);
     if (g.textWidth(word) > 2 * in - 6) g.setFont(wf = &type::Head16);
     if (g.textWidth(word) > 2 * in - 6) g.setFont(wf = &type::Body11);
-    g.fillRect(cx - in, cy - 18, 2 * in, 36, kBg);
+    int half = v.eyes ? 13 : 18;
+    g.fillRect(cx - in, wy - half, 2 * in, 2 * half, kBg);
     g.setTextDatum(top_center);
-    g.drawString(word, cx, cy - wf->line() / 2);
+    g.drawString(word, cx, wy - wf->line() / 2);
     g.setTextDatum(top_left);
   }
   if (strcmp(s, lastLine)) {
@@ -516,26 +674,29 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
     if (dot2) {  // the signal large, the direction under it
       *dot2 = 0;
       ink(g, label(g), kText);
+      if (int(g.textWidth(s)) > tw) g.setFont(body(g));
       g.drawString(s, bx, ty);
       ink(g, body(g), v.trend > 0 ? kCoral : v.trend < 0 ? 0x6CB8FFu : kDim);
       g.drawString(dot2 + 6, bx, ty + label(g)->line());
     } else {
-      if (!wide) g.setTextDatum(top_center);
+      if (!wide) { g.setTextDatum(top_center); if (int(g.textWidth(s)) > tw) g.setFont(tiny(g)); }
       wrapped(g, s, wide ? bx : cx, ty, tw, ty + under);
     }
     g.setTextDatum(top_left);
   }
-  if (v.trail) {  // where the signal has been, newest on the right
-    int n = v.trailLen, x0 = bx, x1 = bx + tw;
-    for (int i = 0; i < n; i++) {
-      int x = x0 + (x1 - x0) * i / n, w = x0 + (x1 - x0) * (i + 1) / n - x, q = v.trail[i] ? std::max(4, std::min(100, (v.trail[i] + 95) * 100 / 60)) : 0;
-      int h = q ? std::max(3, bh * q / 100) : 2;
-      g.fillRect(x, by, w, bh - h, kBg);
-      g.fillRect(x, by + bh - h, w > 2 ? w - 1 : w, h, !q ? kRaise : q < 35 ? 0x6CB8FFu : q < 60 ? kGold : kCoral);
-    }
-    g.endWrite();
-    return;
+  // Where the signal has been, like a spectrum: every column glows from cold at its foot to its own heat at the top.
+  int n = v.trailLen, peak = 0;
+  for (int i = 0; i < n; i++) if (v.trail[i]) peak = std::max(peak, std::max(4, std::min(100, (v.trail[i] + 95) * 100 / 60)));
+  uint32_t face = mix(kBg, 0x000000u, 35), lines = mix(face, kTeal, 22);
+  for (int i = 0; i < n; i++) {
+    int x = bx + tw * i / n, w = bx + tw * (i + 1) / n - x, q = v.trail[i] ? std::max(4, std::min(100, (v.trail[i] + 95) * 100 / 60)) : 0, h = bh * q / 100;
+    g.fillRect(x, by, w, bh - h, face);
+    for (int k = 1; k < 4; k++) if (int ly = by + bh * k / 4; ly < by + bh - h) g.drawFastHLine(x, ly, w, lines);
+    for (int k = 0; k < h; k += 4) { int part = std::min(4, h - k); g.fillRect(x, by + bh - k - part, w > 2 ? w - 1 : w, part, mix(heat(k * 100 / bh), face, 45 - 45 * k / std::max(1, h))); }
+    if (q) g.drawFastHLine(x, by + bh - h, w, 0xFFFFFFu);
+    if (peak) { int py = by + bh - bh * peak / 100; if (py < by + bh - h && i % 2) g.drawFastHLine(x, py, w, mix(face, kPink, 70)); }
   }
+  g.drawRect(bx - 1, by - 1, tw + 2, bh + 2, lines);
   g.endWrite();
 }
 
@@ -544,10 +705,13 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
 // Every entry has its own picture and colour, the same wherever it shows up.
 struct Entry { const char* s; Icon i; uint32_t c; };
 static const Entry kEntries[] = {
-  {"Full sweep", Icon::Sweep, kGold}, {"Nearby", Icon::Pin, kSky}, {"Tools", Icon::Wrench, kTeal}, {"Test", Icon::Game, kPink}, {"Heroes", Icon::Star, kViolet}, {"Play", Icon::Game, kPink}, {"Learn", Icon::Learn, kGreen}, {"Log", Icon::Log, kGold},
-  {"Settings", Icon::Gear, kDim}, {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
-  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Update", Icon::Download, kTeal}, {"Rotate", Icon::Rotate, kViolet}, {"Grown-ups", Icon::Key, kGold}, {"Power off", Icon::Power, kCoral},
-  {"Radar", Icon::Radar, kTeal}, {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kViolet}, {"Badges", Icon::Trophy, kGold},
+  {"Hunt", Icon::Hunt, kGold}, {"Trackers", Icon::Pin, kCoral}, {"Nearby", Icon::Eye, kSky}, {"Radar", Icon::Radar, kMint}, {"Full sweep", Icon::Sweep, kGold}, {"Log", Icon::Log, kGold}, {"Tools", Icon::Wrench, kMint},
+  {"Play", Icon::Game, 0}, {"Guard", Icon::Shield, 0}, {"Settings", Icon::Gear, 0},
+  {"Care", Icon::Paw, kGold}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
+  {"Hackerdex", Icon::Bug, kCoral}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
+  {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
+  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Grown-ups", Icon::Key, kGold}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Brightness", Icon::Sun, kGold},
+  {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kLilac}, {"Badges", Icon::Trophy, kGold}, {"All sounds", Icon::Loud, 0}, {"Alerts only", Icon::Warning, 0}, {"Silent", Icon::Silent, 0},
   {"Launch portal", Icon::Phone, 0}, {"Yes, power off", Icon::Power, 0}, {"No, stay on guard", Icon::Shield, 0}, {"Yes, remove", Icon::Bin, 0}, {"No, keep it", Icon::Close, 0},
   {"Hunt it", Icon::Hunt, 0}, {"Allow", Icon::Check, 0}, {"Remove", Icon::Bin, 0}, {"Log and devices", Icon::Bin, 0}, {"Log only", Icon::Log, 0}, {"Keep all", Icon::Close, 0}};
 static Entry entry(const char* s) {
@@ -555,8 +719,8 @@ static Entry entry(const char* s) {
   return {s, Icon::None, kTeal};
 }
 
-// The main menu has nine entries: a full sweep that stands out, six tiles, and two buttons at the bottom.
-static constexpr int kMainMenu = 9;
+// The guard menu has nine entries: one that stands out, six tiles, and two buttons at the bottom. The play menu has nine tiles and two buttons.
+static constexpr int kMainMenu = 9, kPlayMenu = 11;
 static Button menuButton(Gfx& g, int count, int i) {
   int W = g.width(), H = g.height(), m = margin(g), gap = big(g) ? 10 : 7;
   bool wide = W > H, tiles = count >= 5;
@@ -569,7 +733,11 @@ static Button menuButton(Gfx& g, int count, int i) {
     return {ActAllow, "", m + (i % cols) * (w + gap), top + (i / cols) * (h + gap), w, h};
   }
   int y = listFoot(g) + 4, fh = H - y - 6, top = headHeight(g) + 1, left = m, foot = y - gap;
-  if (count == kMainMenu) {
+  if (count == kPlayMenu) {
+    int half = (W - 2 * m - gap) / 2;
+    if (i >= 9) return {ActAllow, "", m + (i - 9) * (half + gap), y, half, fh};
+    count = 9;
+  } else if (count == kMainMenu) {
     int half = (W - 2 * m - gap) / 2;
     if (i >= 7) return {ActAllow, "", m + (i - 7) * (half + gap), y, half, fh};
     int side = big(g) ? 128 : 88, sh = big(g) ? 60 : 44;
@@ -587,6 +755,19 @@ static void tile(Gfx& g, const Button& b, const char* name, bool main) {
   uint32_t fill = main ? kGold : kPanel, c = main ? kInk : e.c;
   if (main) { type::panel(g, b.x, b.y, b.w, b.h, corner(g), fill, mix(fill, 0x000000u, 38), kBg, 0, 2); g.drawFastHLine(b.x + corner(g), b.y, b.w - 2 * corner(g), mix(fill, 0xFFFFFFu, 40)); }
   else card(g, b.x, b.y, b.w, b.h, corner(g), fill, kBg, mix(fill, e.c, 34));
+  if (b.h < 58 && !main) {  // side by side
+    int is = b.w < 110 ? 14 : iconM(g), chip = std::min(b.h - 10, is + (b.w < 110 ? 8 : 10));
+    uint32_t under = mix(kPanel, e.c, 26);
+    type::box(g, b.x + 5, b.y + (b.h - chip) / 2, chip, chip, chip * 3 / 10, under, fill);
+    type::icon(g, e.i, b.x + 5 + chip / 2, b.y + b.h / 2, is, mix(e.c, 0xFFFFFFu, 18), under);
+    int x = b.x + chip + 10, w = b.x + b.w - x - 2;
+    ink(g, label(g), kText, fill);
+    if (int(g.textWidth(name)) > w) g.setFont(body(g));
+    if (int(g.textWidth(name)) > w) g.setFont(tiny(g));
+    if (int(g.textWidth(name)) > w && strchr(name, ' ')) wrapped(g, name, x, b.y + b.h / 2 - g.fontHeight(), w, b.y + b.h);
+    else fitString(g, name, x, b.y + (b.h - g.fontHeight()) / 2, w);
+    return;
+  }
   ink(g, label(g), main ? kInk : kText, fill);
   bool two = g.textWidth(name) > b.w - 8 && strchr(name, ' ');
   int th = g.fontHeight() * (two ? 2 : 1), room = b.h - th - 13;
@@ -606,22 +787,27 @@ void menu(Gfx& g, const char* head, const char* note, const char* const* labels,
   bool tiles = count >= 5;
   g.startWrite();
   g.fillScreen(kBg);
-  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"What to clear?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Grown-ups", Icon::Key}, {"Update me", Icon::Download}, {"Hero tools", Icon::Wrench}, {"Settings", Icon::Gear}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"What to clear?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Grown-ups", Icon::Key}, {"Update me", Icon::Download}, {"Tools", Icon::Wrench}, {"Settings", Icon::Gear}, {"Play", Icon::Game}, {"Games", Icon::Game}, {"Sound", Icon::Loud}};
   Icon hi = tiles ? Icon::Shield : Icon::Info;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   header(g, head, hi, "", tiles ? hi == Icon::Shield ? kGreen : kTeal : kGold);
-  if (tiles && (W > 300 || count == kMainMenu)) { ink(g, tiny(g), kDim); g.setTextDatum(middle_right); g.drawString("Still on guard", W - m, headHeight(g) / 2 - 2); g.setTextDatum(top_left); }
+  if (count == kMainMenu || count == kPlayMenu) {
+    int s = headHeight(g) - 14;
+    type::box(g, W - m - s, 4, s, s, 8, kRaise, kBg);
+    type::icon(g, Icon::Close, W - m - s / 2, 4 + s / 2, iconM(g), kText, kRaise);
+  } else if (tiles && W > 300) { ink(g, tiny(g), kDim); g.setTextDatum(middle_right); g.drawString("Still listening", W - m, headHeight(g) / 2 - 2); g.setTextDatum(top_left); }
   if (!tiles) { ink(g, body(g), kDim); wrapped(g, note, m, headHeight(g) + 4, W - 2 * m, menuButton(g, count, 0).y - 2); }
   for (int i = 0; i < count; i++) {
     Button b = menuButton(g, count, i);
     bool sweep = count == kMainMenu && !i, main = !tiles && !i && (count > 2 || !strcmp(labels[0], "Launch portal"));
-    if (tiles && i < (count == kMainMenu ? 7 : count - 1) && !(sweep && b.w > 2 * b.h)) tile(g, b, labels[i], sweep);
+    if (tiles && i < (count == kMainMenu ? 7 : count == kPlayMenu ? 9 : count - 1) && !(sweep && b.w > 2 * b.h)) tile(g, b, labels[i], sweep);
     else pill(g, b.x, b.y, b.w, b.h, labels[i], entry(labels[i]).i, main || sweep ? kGold : kRaise, main || sweep ? kInk : kText, kBg);
   }
   g.endWrite();
 }
 
 int menuHit(Gfx& g, int count, int x, int y) {
+  if ((count == kMainMenu || count == kPlayMenu) && y < headHeight(g) - 4) return x > g.width() - margin(g) - headHeight(g) ? -2 : -1;
   for (int i = 0; i < count; i++) {
     Button b = menuButton(g, count, i);
     if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { press(g, b); return i; }
@@ -635,18 +821,26 @@ int listRows(Gfx& g) { return std::min<int>(8, (listFoot(g) - listTop(g)) / rowH
 // A small button beside the heading.
 static Button actionBox(Gfx& g) { int w = big(g) ? 110 : 78, h = headHeight(g) - (big(g) ? 14 : 10); return {ActAllow, "", g.width() - margin(g) - w, 3, w, h}; }
 
-void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* empty, const char* right, int page, int pages, const char* action) {
+void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* empty, const char* right, int page, int pages, const char* action, bool full) {
   int W = g.width(), H = g.height(), m = margin(g);
-  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Pin}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}, {"Hackers", Icon::ShieldAlert}, {"Flipper Zeros", Icon::Chip}, {"Skimmer parts", Icon::CreditCard}, {"Suspicious gadgets", Icon::Wrench}};
+  // Without full, only the rows that changed are drawn again, so a live list doesn't flicker.
+  static uint32_t was[8], frame = 0;
+  uint32_t f = fnv1a(head, strlen(head)) + uint32_t(count) * 31 + uint32_t(page) * 1009 + uint32_t(pages) * 7919 + (right ? right[0] : 0);
+  if (action) f += fnv1a(action, strlen(action));
+  if (f != frame || !count) full = true;
+  frame = f;
+  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Eye}, {"Hunt", Icon::Hunt}, {"My cat", Icon::Cat}, {"Missions", Icon::Missions}, {"Board", Icon::Chip}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}, {"Hackers", Icon::ShieldAlert}, {"Flipper Zeros", Icon::Chip}, {"Skimmer parts", Icon::CreditCard}, {"Suspicious gadgets", Icon::Wrench}};
   Icon hi = Icon::Pin;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   g.startWrite();
-  g.fillScreen(kBg);
   char at[12] = "";
+  if (full) {
+  g.fillScreen(kBg);
   if (pages > 1) snprintf(at, sizeof(at), "%d/%d", page % 1000, pages % 1000);
   Button top = actionBox(g);
   header(g, head, hi, at, hi == Icon::Shield ? kGreen : kGold, action ? top.w + 8 : 0);
-  if (action) pill(g, top.x, top.y, top.w, top.h, action, Icon::Bin, kRaise, kText, kBg);
+  if (action) pill(g, top.x, top.y, top.w, top.h, action, !strcmp(action, "Clear") ? Icon::Bin : Icon::Next, kRaise, kText, kBg);
+  }
   int rh = rowHeight(g), y = listTop(g), bl = body(g)->line(), tl = tiny(g)->line();
   if (!count) {
     type::icon(g, Icon::Shield, W / 2, H * 38 / 100, iconL(g), kDim, kBg);
@@ -657,10 +851,14 @@ void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* 
   }
   for (int i = 0; i < count; i++, y += rh) {
     const MenuRow& r = rows[i];
+    uint32_t h = fnv1a(&r, sizeof(r));
+    if (!full && i < 8 && was[i] == h) continue;
+    if (i < 8) was[i] = h;
+    if (!full) g.fillRect(0, y, W, rh - 1, kBg);
     if (i) g.drawFastHLine(m + (r.icon != Icon::None ? iconM(g) + 9 : 0), y - 1, W - 2 * m - (r.icon != Icon::None ? iconM(g) + 9 : 0), mix(kBg, kRaise, 80));
     int x = m, ty = y + (rh - bl - tl) / 2 - 1;
     uint32_t tone = r.tone == Tone::Good ? kGreen : r.tone == Tone::Look ? kGold : r.tone == Tone::Bad ? kCoral : kDim;
-    if (r.icon != Icon::None) { type::icon(g, r.icon, x + iconM(g) / 2, y + rh / 2 - 1, iconM(g), r.tone == Tone::Look || r.tone == Tone::Bad ? tone : kTeal, kBg); x += iconM(g) + 9; }
+    if (r.icon != Icon::None) { type::icon(g, r.icon, x + iconM(g) / 2, y + rh / 2 - 1, iconM(g), r.hue ? r.hue : r.tone == Tone::Look || r.tone == Tone::Bad ? tone : kTeal, kBg); x += iconM(g) + 9; }
     int rw = 0;
     if (r.right[0]) {
       g.setFont(tiny(g));
@@ -676,9 +874,10 @@ void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* 
     ink(g, body(g), kText);
     fitString(g, r.left, x, ty, W - m - x - rw);
     ink(g, tiny(g), kDim);
-    fitString(g, r.under, x, ty + bl, W - m - x - rw);
+    fitString(g, r.under, x, ty + bl - (r.bar >= 0 ? 1 : 0), W - m - x - rw);
+    if (r.bar >= 0) bar(g, x, y + rh - 5, W - m - x, 4, r.bar, r.hue ? r.hue : tone == kDim ? kTeal : tone);
   }
-  footer(g, "Back", right);
+  if (full) footer(g, "Back", right);
   g.endWrite();
 }
 
@@ -690,218 +889,7 @@ ListHit listHit(Gfx& g, int x, int y, int& row, const char* action) {
   return row < listRows(g) ? ListHit::Row : ListHit::None;
 }
 
-// ---- heroes ----
-
-void heroCard(Gfx& g, const HeroCard& c) {
-  int W = g.width(), H = g.height(), m = margin(g), foot = listFoot(g);
-  bool wide = W > H, b = big(g);
-  g.startWrite();
-  g.fillScreen(kBg);
-  int r = wide ? std::min(foot * 47 / 100, W * 23 / 100) : H * 17 / 100;
-  int cx = wide ? r + 3 : W / 2, cy = wide ? foot / 2 : r + 3;
-  art::hero(g, cx, cy, r, c.look, kBg);
-  int x = wide ? cx + r + m : m, w = W - x - m, y = wide ? (b ? 14 : 8) : cy + r + 3;
-  g.setTextDatum(top_left);
-  ink(g, title(g), kGold);
-  int hh = g.fontHeight();
-  if (g.textWidth(c.head) > w) { g.setFont(label(g)); if (g.textWidth(c.head) > w) g.setFont(body(g)); }
-  g.drawString(c.head, x, y + (hh - g.fontHeight()) / 2);
-  y += hh + 1;
-  ink(g, body(g), kText);
-  if (g.textWidth(c.remark) > w) g.setFont(tiny(g));
-  y = wrapped(g, c.remark, x, y, w, y + 2 * g.fontHeight()) + (b ? 8 : 5);
-  bar(g, x, y, w, b ? 12 : 8, c.percent, kGreen);
-  y += (b ? 12 : 8) + 4;
-  char s[64];
-  if (c.next) snprintf(s, sizeof(s), "%u of %u points", unsigned(c.points), unsigned(c.next));
-  else snprintf(s, sizeof(s), "Fully grown, %u points", unsigned(c.points));
-  ink(g, tiny(g), kDim);
-  g.drawString(s, x, y);
-  y += g.fontHeight() + 1;
-  g.setTextColor(kTeal, kBg);
-  if (c.unlock[0]) y = wrapped(g, c.unlock, x, y, w, y + 2 * g.fontHeight());
-  // Skills, five steps each.
-  static const Icon icons[] = {Icon::Wifi, Icon::Bluetooth, Icon::Pin};
-  int rh = std::min(b ? 34 : 24, (foot - y - 4) / 3), pip = b ? 16 : 10, px = W - m - 5 * (pip + 3) + 3;
-  y = foot - 3 * rh - 1;
-  for (int i = 0; i < 3 && rh >= 14; i++, y += rh) {
-    bool best = i == c.best;
-    type::icon(g, icons[i], x + iconS(g) / 2, y + rh / 2, iconS(g), best ? kGold : kTeal, kBg);
-    ink(g, tiny(g), best ? kGold : kText);
-    g.drawString(Team::skillName(Skill(i)), x + iconS(g) + 6, y + (rh - g.fontHeight()) / 2);
-    for (int k = 0; k < 5; k++) type::box(g, px + k * (pip + 3), y + rh / 2 - 4, pip, 8, 4, k < c.skill[i] ? (best ? kGold : kTeal) : kRaise, kBg);
-  }
-  int bw = (W - 3 * m) / 2, fy = foot + 4, fh = H - fy - 6;
-  pill(g, m, fy, bw, fh, "Back", Icon::Back, kRaise, kText, kBg);
-  pill(g, W - m - bw, fy, bw, fh, c.foot, Icon::Star, c.star ? kGold : kRaise, c.star ? kInk : kText, kBg);
-  g.endWrite();
-}
-
-void growing(Gfx& g, const art::Look& from, const art::Look& to, int step) {
-  int W = g.width(), H = g.height(), r = std::min(W, H) * 32 / 100, cx = W / 2, cy = H * 44 / 100;
-  static const uint32_t kRings[] = {0x7CF5D0u, 0xFFC93Cu, 0xFF8FB3u};
-  g.startWrite();
-  if (!step) {
-    g.fillScreen(kBg);
-    ink(g, title(g), kGold);
-    g.setTextDatum(middle_center);
-    char s[40];
-    bool same = from.hero == to.hero;
-    if (to.hero == Hero::Eclipse && !same) snprintf(s, sizeof(s), "Three become one!");
-    else snprintf(s, sizeof(s), same ? "%s is evolving!" : "%s is on guard!", Team::heroName(to.hero));
-    if (g.textWidth(s) > W - 8) g.setFont(label(g));
-    g.drawString(s, cx, H * 91 / 100);
-    g.setTextDatum(top_left);
-  }
-  art::Look l = step + 1 == kGrowSteps || step % 2 ? to : from;
-  l.mood = Mood::Happy;
-  l.frame = uint8_t(step);
-  // The hero's picture is square and wipes the middle of the rings, so clear the last rings and draw them all again on top.
-  auto rings = [&](int s, bool clear) {
-    int out = r + 2 + s * 2;
-    for (int k = 0; k < 3 && out - k * 6 > r; k++) {
-      uint32_t c = clear ? kBg : mix(kRings[(s + k) % 3], kBg, k * 35);
-      for (int i = 0; i < 2; i++) g.drawCircle(cx, cy, out - k * 6 + i, c);
-    }
-    for (int i = 0; i < 12; i++) {
-      float a = float(i) * 0.5236f + float(s) * 0.26f;
-      g.fillCircle(cx + int(cosf(a) * float(out + 6)), cy + int(sinf(a) * float(out + 6)), 2, clear ? kBg : kRings[s % 3]);
-    }
-  };
-  if (step) rings(step - 1, true);
-  art::hero(g, cx, cy, r, l, kBg);
-  rings(step, false);
-  g.endWrite();
-}
-
-static Button pickBox(Gfx& g, int count, bool back, int i) {
-  int W = g.width(), H = g.height(), top = headHeight(g), m = margin(g), gap = 6, end = back ? listFoot(g) - 3 : H - m;
-  Button b = {};
-  if (W > H) { b.w = (W - 2 * m - (count - 1) * gap) / count; b.h = end - top; b.x = m + i * (b.w + gap); b.y = top; }
-  else { b.w = W - 2 * m; b.h = (end - top - (count - 1) * gap) / count; b.x = m; b.y = top + i * (b.h + gap); }
-  return b;
-}
-
-void pick(Gfx& g, const char* head, const PickCard* cards, int count, bool back) {
-  int W = g.width(), H = g.height();
-  bool wide = W > H;
-  g.startWrite();
-  g.fillScreen(kBg);
-  header(g, head, Icon::Star);
-  for (int i = 0; i < count; i++) {
-    const PickCard& c = cards[i];
-    Button b = pickBox(g, count, back, i);
-    uint32_t fill = c.on ? kRaise : kPanel;
-    uint32_t edge = c.on ? kGold : mix(kPanel, 0x9FB2FFu, 24);
-    int e = c.on ? 2 : 1;
-    type::panel(g, b.x, b.y, b.w, b.h, corner(g), fill, edge, kBg, e, 0);
-    int text = body(g)->line() + tiny(g)->line(), r = wide ? std::min(b.w / 2 - 3, (b.h - text - 12) / 2) : std::min(b.h / 2 - 4, b.w / 4), up = b.y + (b.h - 2 * r - text - 4) / 2;
-    art::hero(g, wide ? b.x + b.w / 2 : b.x + r + 6, wide ? up + r : b.y + b.h / 2, r, c.look, fill);
-    int tx = wide ? b.x + b.w / 2 : b.x + 2 * r + 16, ty = wide ? up + 2 * r + 4 : b.y + (b.h - text) / 2;
-    g.setTextDatum(wide ? top_center : top_left);
-    ink(g, body(g), c.look.shadow ? kDim : kText, fill);
-    if (g.textWidth(c.name) > b.w - 6) g.setFont(tiny(g));
-    g.drawString(c.name, tx, ty);
-    ink(g, tiny(g), c.look.shadow ? kDim : c.on ? kGold : kTeal, fill);
-    g.drawString(c.tag, tx, ty + body(g)->line());
-    g.setTextDatum(top_left);
-  }
-  if (back) footer(g, "Back", nullptr);
-  g.endWrite();
-}
-int pickHit(Gfx& g, int count, bool back, int x, int y) {
-  if (back && y >= listFoot(g)) return -2;
-  for (int i = 0; i < count; i++) { Button b = pickBox(g, count, back, i); if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return i; }
-  return -1;
-}
-
-// ---- playing ----
-
-
-struct RoomPlan { int cx, cy, r, sx, sy, sw, sh; Button b[3]; };
-static RoomPlan roomPlan(Gfx& g) {
-  int W = g.width(), H = g.height(), m = margin(g), foot = listFoot(g);
-  bool wide = W > H, b = big(g);
-  RoomPlan p = {};
-  int bh = b ? 52 : 38, gap = b ? 10 : 7;
-  p.sh = 2 * body(g)->line() + 16;
-  if (wide) {
-    p.r = std::min((foot - 16) / 2, W * (b ? 18 : 21) / 100); p.cx = m + (b ? 30 : 16) + p.r; p.cy = foot / 2 + 4;
-    p.sx = p.cx + p.r + (b ? 40 : 24); p.sw = W - p.sx - m; p.sy = 8;
-    p.sh += body(g)->line();
-    int top = p.sy + p.sh + gap, h = std::min(bh, (foot - top - 2 * gap) / 3);
-    for (int i = 0; i < 3; i++) p.b[i] = {ActAllow, "", p.sx, top + i * (h + gap), p.sw, h};
-  } else {
-    p.sx = m; p.sy = 8; p.sw = W - 2 * m;
-    int by = foot - bh - 4, top = p.sy + p.sh + 14;
-    p.r = std::min((by - bh - gap - top - 6) / 2, W * 36 / 100); p.cx = W / 2; p.cy = (top + by - bh - gap) / 2;
-    int w = (W - 2 * m - gap) / 2;
-    p.b[0] = {ActAllow, "", m, by - bh - gap, w, bh};
-    p.b[1] = {ActAllow, "", m + w + gap, by - bh - gap, w, bh};
-    p.b[2] = {ActAllow, "", m, by, W - 2 * m, bh};
-  }
-  return p;
-}
-
-void room(Gfx& g, const Room& v, bool full) {
-  static char said[64];
-  RoomPlan p = roomPlan(g);
-  int W = g.width(), H = g.height();
-  bool wide = W > H;
-  g.startWrite();
-  if (full) {
-    g.fillScreen(kBg);
-    pill(g, p.b[0].x, p.b[0].y, p.b[0].w, p.b[0].h, "Treat", Icon::Treat, kRaise, kText, kBg);
-    pill(g, p.b[1].x, p.b[1].y, p.b[1].w, p.b[1].h, "High five", Icon::Hand, kRaise, kText, kBg);
-    pill(g, p.b[2].x, p.b[2].y, p.b[2].w, p.b[2].h, wide ? "Play game" : "Play a game", Icon::Game, kGold, kInk, kBg);
-    footer(g, "Back", nullptr);
-    said[0] = 0;
-  }
-  if (strcmp(said, v.says)) {
-    snprintf(said, sizeof(said), "%s", v.says);
-    // A speech bubble with a small tail towards the hero.
-    uint32_t edge = mix(kPanel, kViolet, 60);
-    card(g, p.sx, p.sy, p.sw, p.sh, corner(g), kPanel, kBg, edge);
-    if (wide) for (int i = 0; i < 9; i++) { int h = i * 2 + 1; g.drawFastVLine(p.sx - 9 + i, p.sy + p.sh / 2 - i, h, kPanel); g.drawPixel(p.sx - 9 + i, p.sy + p.sh / 2 - i, edge); g.drawPixel(p.sx - 9 + i, p.sy + p.sh / 2 + i, edge); }
-    else for (int i = 0; i < 9; i++) { int h = i * 2 + 1; g.drawFastHLine(p.cx - i, p.sy + p.sh + 7 - i, h, kPanel); g.drawPixel(p.cx - i, p.sy + p.sh + 7 - i, edge); g.drawPixel(p.cx + i, p.sy + p.sh + 7 - i, edge); }
-    ink(g, body(g), kText, kPanel);
-    int th = wrapped(g, said, 0, 0, p.sw - 12, 10000, false);
-    if (th > p.sh - 6) { g.setFont(tiny(g)); th = wrapped(g, said, 0, 0, p.sw - 12, 10000, false); }
-    g.setTextDatum(top_center);
-    wrapped(g, said, p.sx + p.sw / 2, p.sy + std::max(3, (p.sh - th) / 2), p.sw - 12, p.sy + p.sh);
-    g.setTextDatum(top_left);
-  }
-  // He hops, while hearts or sparks rise beside him.
-  static const int8_t kHop[kBeats] = {0, -4, -7, -4, 0, -3, -5, -3, 0, 0};
-  static int lastHop = 0;
-  if (full) lastHop = 0;
-  int hop = v.beat >= 0 && v.beat < kBeats ? kHop[v.beat] * p.r / 80 : 0;
-  art::hero(g, p.cx, p.cy + hop, p.r, v.look, kBg);
-  if (hop > lastHop) g.fillRect(p.cx - p.r, p.cy - p.r + lastHop, 2 * p.r, hop - lastHop, kBg);
-  if (hop < lastHop) g.fillRect(p.cx - p.r, p.cy + p.r + hop, 2 * p.r, lastHop - hop, kBg);
-  lastHop = hop;
-  int is = p.cx - p.r >= 24 && W - p.cx - p.r >= 24 ? iconM(g) : iconS(g);
-  static const uint8_t kDelay[] = {0, 1, 3, 4};
-  static const uint32_t kInks[] = {0xFF7BB0u, kViolet, kGold};
-  if (v.beat >= 0) for (int side = 0; side < 2; side++) {
-    int x = side ? p.cx + p.r + 1 + is / 2 : p.cx - p.r - 1 - is / 2;
-    int up = p.r * 6 / 10 + is / 2 + 1;
-    g.fillRect(x - is / 2, p.cy - up, is, 2 * up, kBg);
-    for (int i = side; i < 4 && v.beat < kBeats - 1; i += 2) {
-      int t = v.beat - kDelay[i];
-      if (t < 0 || t > 6) continue;
-      int y = p.cy + p.r * 6 / 10 - t * p.r / 5;
-      type::icon(g, v.with, x, y, is, mix(kInks[i % 3], kBg, t * 13), kBg);
-    }
-  }
-  g.endWrite();
-}
-RoomHit roomHit(Gfx& g, int x, int y) {
-  RoomPlan p = roomPlan(g);
-  if (y >= listFoot(g)) return RoomHit::Back;
-  for (int i = 0; i < 3; i++) if (x >= p.b[i].x && x < p.b[i].x + p.b[i].w && y >= p.b[i].y && y < p.b[i].y + p.b[i].h) { press(g, p.b[i]); return RoomHit(int(RoomHit::Treat) + i); }
-  return x >= p.cx - p.r && x < p.cx + p.r && y >= p.cy - p.r && y < p.cy + p.r ? RoomHit::Hero : RoomHit::None;
-}
+// ---- the bug hunt ----
 
 static Button gameBox(Gfx& g, int i) {
   int W = g.width(), m = margin(g), gap = big(g) ? 8 : 5, top = headHeight(g) + 2, foot = listFoot(g);
@@ -1154,34 +1142,51 @@ int radarHit(Gfx& g, const Blip* b, int count, int x, int y) {
   return best;
 }
 
-static LGFX_Sprite* dial = nullptr;
-void radarDone() { delete dial; dial = nullptr; }
+// The dial is drawn off the screen a strip at a time in its own 256 colours, so the beam can turn without flicker and with little memory.
+static LGFX_Sprite* strip = nullptr;
+static constexpr int kStrip = 16, kSweep = 40;                      // rows in a strip, shades in the beam's tail
+static int stripAt = 0;
+static float beamNow = 0;
+void radarDone() { delete strip; strip = nullptr; }
+enum : uint8_t { PenBg, PenFace, PenLine, PenTick, PenText, PenBeam, PenDot = 8, PenGlow = 16, PenFade = 32 };  // then kSweep shades
 
-// The dial is drawn off the screen in 16 colours, so the beam can turn without flicker.
-static void drawDial(Gfx& d, int cx, int cy, int r, const Blip* b, int count, float beam, const uint32_t* pen, bool sixteen) {
-  // pen: 0 background, 1 face, 2 lines, 3 to 5 the beam's tail, 6 text, 7 and up the groups.
-  auto c = [&](int i) { return sixteen ? uint32_t(i) : pen[i]; };
-  if (sixteen) d.fillRect(0, 0, d.width(), d.height(), 0);
-  auto dot = [&](int x, int y, int q, uint32_t col) { if (sixteen) d.fillCircle(x, y, q, int(col)); else d.fillCircle(x, y, q, col); };
-  auto ring = [&](int q, uint32_t col) { if (sixteen) d.drawCircle(cx, cy, q, int(col)); else d.drawCircle(cx, cy, q, col); };
-  dot(cx, cy, r, c(1));
-  if (sixteen) for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) {
-    float a = beam - 0.75f + float(i * 4 + k) * 0.0625f, e = a + 0.075f;
-    d.fillTriangle(cx, cy, cx + int(cosf(a) * float(r - 1)), cy + int(sinf(a) * float(r - 1)), cx + int(cosf(e) * float(r - 1)), cy + int(sinf(e) * float(r - 1)), 3 + i);
+static void drawDial(Gfx& d, int cx, int cy, int r, const Blip* b, int count, float beam) {
+  auto c = [](int i) { return i; };
+  d.fillRect(0, 0, d.width(), d.height(), c(PenBg));
+  d.fillCircle(cx, cy, r, c(PenFace));
+  int in = r - (r > 90 ? 12 : 9), top = -cy, end = d.height() - cy;  // which rows show, seen from the middle
+  for (int i = 0; i < kSweep; i++) {
+    float a = beam - float(kSweep - i) * 0.032f, e = a + 0.042f;
+    int x1 = int(cosf(a) * float(in)), y1 = int(sinf(a) * float(in)), x2 = int(cosf(e) * float(in)), y2 = int(sinf(e) * float(in));
+    if (std::max({0, y1, y2}) < top || std::min({0, y1, y2}) > end) continue;
+    d.fillTriangle(cx, cy, cx + x1, cy + y1, cx + x2, cy + y2, c(PenFade + i));
   }
-  for (int i = 1; i <= 3; i++) ring(r * i / 3, c(2));
-  if (sixteen) { d.drawFastHLine(cx - r, cy, 2 * r, 2); d.drawFastVLine(cx, cy - r, 2 * r, 2); d.drawLine(cx, cy, cx + int(cosf(beam) * float(r)), cy + int(sinf(beam) * float(r)), 6); }
-  int size = std::max(3, r / 24);
+  for (int i = 1; i <= 3; i++) d.drawCircle(cx, cy, in * i / 3, c(PenLine));
+  d.drawFastHLine(cx - in, cy, 2 * in, c(PenLine)); d.drawFastVLine(cx, cy - in, 2 * in, c(PenLine));
+  d.drawCircle(cx, cy, r, c(PenTick)); d.drawCircle(cx, cy, in, c(PenTick));
+  for (int i = 0; i < 72; i++) {
+    float a = float(i) * 0.0872665f, q = float(r - 1), p = float(i % 6 ? r - 4 : in + 2);
+    int y = int(sinf(a) * q);
+    if (y < top - 12 || y > end + 12) continue;
+    d.drawLine(cx + int(cosf(a) * p), cy + int(sinf(a) * p), cx + int(cosf(a) * q), cy + y, c(i % 6 ? PenLine : PenTick));
+  }
+  for (int k = 0; k < 2; k++) d.drawLine(cx, cy, cx + int(cosf(beam + float(k) * 0.008f) * float(in)), cy + int(sinf(beam + float(k) * 0.008f) * float(in)), c(PenBeam));
+  int size = std::max(5, r / 15);
   for (int pass = 0; pass < 2; pass++) for (int i = 0; i < count; i++) {  // the important ones on top
     bool main = b[i].group < 5;
     if (main != (pass == 1)) continue;
     int x, y;
-    blipAt(b[i], cx, cy, r, x, y);
-    if (!main) { dot(x, y, std::max(1, size - 2), c(7 + b[i].group)); continue; }
-    dot(x, y, size + 3, c(0)); dot(x, y, size + 1, c(7 + b[i].group));
-    if (b[i].calm) dot(x, y, size - 1, c(0));
+    blipAt(b[i], cx, cy, in, x, y);
+    if (y + size + 5 < 0 || y - size - 5 > d.height()) continue;
+    // A blip shines when the beam has just passed it, as on a real radar.
+    float behind = fmodf(beam - b[i].angle + 12.5664f, 6.28318f);
+    int q = main ? size : size * 2 / 3, glow = behind < 1.2f ? 4 : 2;
+    d.fillCircle(x, y, q + glow, c(PenGlow + b[i].group));
+    d.fillCircle(x, y, q, c(PenDot + b[i].group));
+    if (b[i].calm) d.fillCircle(x, y, q - 2, c(PenFace));
+    else if (main || behind < 0.5f) d.fillCircle(x - q / 3, y - q / 3, std::max(1, q / 4), c(PenText));
   }
-  dot(cx, cy, 3, c(6));
+  d.fillCircle(cx, cy, 5, c(PenTick)); d.fillCircle(cx, cy, 3, c(PenText));
 }
 
 void radar(Gfx& g, const Blip* b, int count, const char* const* names, const uint32_t* colours, int groups, float beam, bool full) {
@@ -1189,8 +1194,6 @@ void radar(Gfx& g, const Blip* b, int count, const char* const* names, const uin
   bool wide = W > H;
   DialPlan p = dialPlan(g);
   int r = p.r, cx = p.cx, cy = p.cy;
-  uint32_t pen[16] = {kBg, 0x151B3Au, 0x3A4690u, 0x1F2A5Cu, 0x2C3A80u, 0x3D4FAAu, kText};
-  for (int i = 0; i < 7; i++) pen[7 + i] = colours[i];
   g.startWrite();
   static int last[7];
   int n[7] = {0};
@@ -1211,9 +1214,9 @@ void radar(Gfx& g, const Blip* b, int count, const char* const* names, const uin
       int px = x + (i % cols) * (w + m), py = y + i / cols * lh;
       if (py + lh > foot) break;
       g.fillRect(px, py, w, lh, kBg);
-      type::box(g, px, py + g.fontHeight() / 2 - 4, 8, 8, 4, n[i] ? colours[i] : kRaise, kBg);
+      type::box(g, px, py + g.fontHeight() / 2 - 5, 10, 10, 5, n[i] ? colours[i] : kRaise, kBg);
       g.setTextColor(n[i] ? kText : 0x64727Fu, kBg);
-      fitString(g, names[i], px + 14, py, w - 34);
+      fitString(g, names[i], px + 15, py, w - 35);
       char s[8];
       snprintf(s, sizeof(s), "%d", n[i]);
       g.setTextDatum(top_right);
@@ -1224,22 +1227,30 @@ void radar(Gfx& g, const Blip* b, int count, const char* const* names, const uin
     g.setTextColor(kDim, kBg);
     if (full) wrapped(g, wide ? "Tap a dot to hunt" : "Tap a dot to hunt it. Middle is closest.", x, y, W - x - m, foot);
   }
-  if (!dial) {
-    bool room = true;
-#ifdef ESP_PLATFORM
-    room = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > 55000;
-#endif
-    if (room) {
-      dial = new LGFX_Sprite();
-      dial->setColorDepth(4);
-      if (!dial->createSprite(2 * r + 1, 2 * r + 1)) radarDone();
+  if (!strip) {
+    strip = new LGFX_Sprite();
+    strip->setColorDepth(8);
+    if (!strip->createSprite(2 * r + 1, kStrip) || !strip->createPalette()) radarDone();
+    if (strip) {
+      const uint32_t neon = kTeal, face = mix(kBg, neon, 7);
+      auto pen = [&](int i, uint32_t c) { strip->setPaletteColor(size_t(i), c); };
+      pen(PenBg, kBg); pen(PenFace, face); pen(PenLine, mix(face, neon, 30)); pen(PenTick, mix(face, neon, 75)); pen(PenText, 0xFFFFFFu); pen(PenBeam, mix(neon, 0xFFFFFFu, 45));
+      for (int i = 0; i < 7; i++) { pen(PenDot + i, mix(colours[i], 0xFFFFFFu, 12)); pen(PenGlow + i, mix(face, colours[i], 42)); }
+      for (int i = 0; i < kSweep; i++) pen(PenFade + i, mix(face, neon, i * i * 58 / (kSweep * kSweep)));
     }
-    if (dial) for (int i = 0; i < 16; i++) dial->setPaletteColor(size_t(i), i < 14 ? pen[i] : kBg);
+    stripAt = 0;
   }
-  if (dial) {
-    drawDial(*dial, r, r, r, b, count, beam, pen, true);
-    dial->pushSprite(static_cast<LovyanGFX*>(&g), cx - r, cy - r);
-  } else if (full) drawDial(g, cx, cy, r, b, count, beam, pen, false);  // memory is short: a still picture
+  // One strip each time, so that listening goes on. A whole turn of the picture uses one place of the beam.
+  for (int k = 0; strip && k < (full ? 1000 : 2); k++) {
+    if (!stripAt) beamNow = beam;
+    drawDial(*strip, r, r - stripAt, r, b, count, beamNow);
+    int rows = std::min(kStrip, 2 * r + 1 - stripAt);
+    g.setClipRect(cx - r, cy - r + stripAt, 2 * r + 1, rows);
+    strip->pushSprite(static_cast<LovyanGFX*>(&g), cx - r, cy - r + stripAt);
+    g.clearClipRect();
+    stripAt += kStrip;
+    if (stripAt > 2 * r) { stripAt = 0; if (full) break; }
+  }
   g.endWrite();
 }
 

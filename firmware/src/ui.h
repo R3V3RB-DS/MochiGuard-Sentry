@@ -23,6 +23,9 @@ void connect(Gfx& g, const char* apName, const char* apKey, bool firstRun, const
 // How to install an update over the home WiFi. A phone that scans the picture gets the code filled in.
 void updating(Gfx& g, const char* address, const char* code);
 
+// The colours of the theme for every screen: background, card, raised card, main colour, second colour.
+void paint(const uint16_t colours[5]);
+
 struct Home {
   const char* wifiName;
   const char* status;   // one line under the title
@@ -33,8 +36,8 @@ struct Home {
   int networks;
   int trackers, cameras, hackers;
   art::Look look;
-  const char* remark;   // what the hero says, or empty to show the last alert
-  const char* last;     // last alert, or empty
+  bool guarding;        // false while a neglected cat refuses
+  const char* name;     // the cat's
 };
 // full draws everything. Without it the numbers are refreshed in place, which doesn't flicker.
 void home(Gfx& g, const Home& v, bool full);
@@ -43,7 +46,20 @@ int homeTile(Gfx& g, bool joined, int x, int y);
 void splash(Gfx& g, const art::Look& l, int version);
 // Where Yoru's picture goes, and which of its rows are shown.
 void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows);
-void homeTest(Gfx& g, const char* const text[4], const char* clip);
+// A rounded box on top of the picture, in its own 240 by 252. The animation leaves it alone, see player::hole.
+struct Box { int16_t x = 0, y = 0, w = 0, h = 0, r = 0; };
+Box bubbleBox(Gfx& g, const char* text, bool low);    // what the cat says
+void bubble(Gfx& g, const Box& b, const char* text);
+Box captionBox(bool line, bool low);                  // a heading, with or without a line under it, and a bar when percent is not -1
+void caption(Gfx& g, const Box& b, const char* head, const char* line, uint32_t colour, int percent);
+Box needsBox();
+void needs(Gfx& g, const Box& b, const int of10[4]);
+void score(Gfx& g, const Box& b, const char* left, const char* right, int hearts, int otherHearts, int most, const char* line);
+// The buttons where the home screen has its counters.
+struct Knob { type::Icon icon; const char* label; bool hot = false, off = false, tall = false; };
+void knobs(Gfx& g, const char* head, type::Icon icon, const Knob* k, int count, bool full);
+int knobHit(Gfx& g, int count, int x, int y);
+
 void homeNoCard(Gfx& g, const art::Look& l, const char* what, const char* todo);
 
 void alert(Gfx& g, const mc::Alert& a, const char* name, art::Look look);
@@ -53,48 +69,27 @@ struct Hunt {
   const char* name;
   int rssi;           // smoothed, 0 = not heard yet
   int trend;          // -1 colder, 0 steady, 1 warmer
-  uint32_t silentSec;
-  const int8_t* trail;  // signal once a second, oldest first, 0 = not heard. nullptr without the tracking tool
+  int silentSec;      // -1: nothing heard since the hunt began
+  int before;         // seconds between the last time it was heard and the start of the hunt, 0 = unknown
+  const int8_t* trail;  // signal once a second, oldest first, 0 = not heard
   int trailLen;
   bool onWifi;        // follows a device on your WiFi
+  bool eyes;          // with the cat's eyes, for a grown cat
 };
 void hunt(Gfx& g, const Hunt& v, bool full);
 
 // The menu a double tap opens.
 enum class Tone : uint8_t { Plain, Good, Look, Bad };  // the colour of what is on the right
-struct MenuRow { char left[40]; char right[24]; char under[48]; type::Icon icon = type::Icon::None; Tone tone = Tone::Plain; };
-// Up to ten buttons under a heading. The icons come from the labels. Returns the button at a point, or -1.
+struct MenuRow { char left[40]; char right[24]; char under[48]; type::Icon icon = type::Icon::None; Tone tone = Tone::Plain; uint32_t hue = 0; int8_t bar = -1; };  // hue: colour of the icon, 0 for the usual one. bar: percent, or -1
+// Up to eleven buttons under a heading. The icons come from the labels. Returns the button at a point, -1 for none, or -2 for Close at the top.
 void menu(Gfx& g, const char* head, const char* note, const char* const* labels, int count);
 int menuHit(Gfx& g, int count, int x, int y);
 // A page of rows with Back and More at the bottom.
 int listRows(Gfx& g);  // rows that fit
-void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* empty, const char* right, int page = 1, int pages = 1, const char* action = nullptr);
+void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* empty, const char* right, int page = 1, int pages = 1, const char* action = nullptr, bool full = true);
 enum class ListHit { None, Back, More, Row, Action };
 ListHit listHit(Gfx& g, int x, int y, int& row, const char* action = nullptr);  // action: the small button at the top, if there is one
 
-struct HeroCard {
-  const char* head; const char* remark; art::Look look;
-  int percent; uint32_t points, next;
-  const char* unlock;   // the next thing to unlock, or empty
-  int skill[int(mc::Skill::Count)], best;  // best: the hero's own skill, -1 for none
-  const char* foot;     // the button on the right
-  bool star;            // something is waiting there
-};
-void heroCard(Gfx& g, const HeroCard& c);
-// One moment of an evolution, 0 to kGrowSteps - 1.
-static constexpr int kGrowSteps = 9;
-void growing(Gfx& g, const art::Look& from, const art::Look& to, int step);
-// Three or four heroes or powers to pick from. back adds a Back button.
-struct PickCard { art::Look look; char name[24]; char tag[24]; bool on; };
-void pick(Gfx& g, const char* head, const PickCard* cards, int count, bool back);
-int pickHit(Gfx& g, int count, bool back, int x, int y);  // the card at a point, -1 for none, -2 for Back
-
-// Time with the hero. beat counts the moments of a reaction, -1 when nothing is going on.
-struct Room { art::Look look; const char* says; int beat; type::Icon with; };
-static constexpr int kBeats = 10;
-void room(Gfx& g, const Room& v, bool full);
-enum class RoomHit { None, Hero, Treat, HighFive, Play, Back };
-RoomHit roomHit(Gfx& g, int x, int y);
 bool homeHeroHit(Gfx& g, int x, int y);
 // The mini game. Only what changed is drawn. flash: the box just tapped or -1, and whether that was right.
 void game(Gfx& g, const mc::Game& v, uint32_t now, int flash, bool good, bool full);

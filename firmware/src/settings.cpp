@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 
 namespace store {
 
@@ -17,10 +18,12 @@ static_assert(offsetof(Settings, v4) == kFirstSize, "new settings may only go at
 void load(Settings& s, mc::DeviceLists& lists, mc::MacSet<96>& known, mc::MacSet<12>& trusted, mc::LogBook& log, mc::Journal& journal, mc::Team& team) {
   Preferences p;
   if (!p.begin(kSpace, true)) return;  // first start
-  static uint8_t buf[mc::LogBook::kMax * sizeof(mc::LogEntry)];
+  constexpr size_t kBuf = mc::LogBook::kMax * sizeof(mc::LogEntry);
+  std::unique_ptr<uint8_t[]> hold(new uint8_t[kBuf]);
+  uint8_t* buf = hold.get();
   // Settings from an older or newer version are shorter or longer, and agree on the part they share.
   size_t len = p.getBytesLength("cfg");
-  if (len >= kFirstSize && len <= sizeof(buf) && p.getBytes("cfg", buf, len) == len) {
+  if (len >= kFirstSize && len <= kBuf && p.getBytes("cfg", buf, len) == len) {
     Settings tmp;
     memcpy(static_cast<void*>(&tmp), buf, std::min(len, sizeof(tmp)));
     if (tmp.version == Settings::kVersion) {
@@ -29,26 +32,26 @@ void load(Settings& s, mc::DeviceLists& lists, mc::MacSet<96>& known, mc::MacSet
       s.pass[64] = 0;
     }
   }
-  static_assert(sizeof(buf) >= mc::Journal::kMax * sizeof(mc::JournalEntry), "the journal fits too");
-  static_assert(sizeof(buf) >= mc::DeviceLists::kMax * sizeof(mc::ListEntry), "one buffer fits every list");
+  static_assert(kBuf >= mc::Journal::kMax * sizeof(mc::JournalEntry), "the journal fits too");
+  static_assert(kBuf >= mc::DeviceLists::kMax * sizeof(mc::ListEntry), "one buffer fits every list");
   size_t n = p.getBytesLength("lists");
-  if (n && n <= sizeof(buf) && p.getBytes("lists", buf, n) == n) lists.load(buf, n);
+  if (n && n <= kBuf && p.getBytes("lists", buf, n) == n) lists.load(buf, n);
   n = p.getBytesLength("known");
-  if (n && n <= sizeof(buf) && p.getBytes("known", buf, n) == n) known.load(buf, n);
+  if (n && n <= kBuf && p.getBytes("known", buf, n) == n) known.load(buf, n);
   n = p.getBytesLength("trusted");
-  if (n && n <= sizeof(buf) && p.getBytes("trusted", buf, n) == n) trusted.load(buf, n);
+  if (n && n <= kBuf && p.getBytes("trusted", buf, n) == n) trusted.load(buf, n);
   n = p.getBytesLength("log");
-  if (n && n <= sizeof(buf) && p.getBytes("log", buf, n) == n) log.load(buf, n);
+  if (n && n <= kBuf && p.getBytes("log", buf, n) == n) log.load(buf, n);
   n = p.getBytesLength("journal");
-  if (n && n <= sizeof(buf) && p.getBytes("journal", buf, n) == n) journal.load(buf, n);
+  if (n && n <= kBuf && p.getBytes("journal", buf, n) == n) journal.load(buf, n);
   n = p.getBytesLength("crumb");
-  if (n && n <= sizeof(buf) && p.getBytes("crumb", buf, n) == n) team.load(buf, n);
+  if (n && n <= kBuf && p.getBytes("crumb", buf, n) == n) team.load(buf, n);
   n = p.getBytesLength("guide");
-  if (n && n <= sizeof(buf) && p.getBytes("guide", buf, n) == n) team.loadGuide(buf, n);
+  if (n && n <= kBuf && p.getBytes("guide", buf, n) == n) team.loadGuide(buf, n);
   n = p.getBytesLength("team");
-  if (n && n <= sizeof(buf) && p.getBytes("team", buf, n) == n) team.loadTeam(buf, n);
+  if (n && n <= kBuf && p.getBytes("team", buf, n) == n) team.loadTeam(buf, n);
   n = p.getBytesLength("nets");
-  if (n && n <= sizeof(buf) && p.getBytes("nets", buf, n) == n) team.loadNets(buf, n);
+  if (n && n <= kBuf && p.getBytes("nets", buf, n) == n) team.loadNets(buf, n);
   p.end();
 }
 
@@ -69,6 +72,15 @@ void saveLog(const mc::LogBook& l) { put("log", l.blob(), l.blobSize()); }
 void saveJournal(const mc::Journal& j) { put("journal", j.blob(), j.blobSize()); }
 // Three parts, so versions 6 to 9 can still read the first two.
 void saveTeam(mc::Team& t) { put("crumb", t.blob(), t.blobSize()); put("guide", t.guideBlob(), t.guideSize()); put("team", t.teamBlob(), t.teamSize()); put("nets", t.netsBlob(), t.netsSize()); }
+void savePet(const mc::Pet& p) { put("pet", p.blob(), p.blobSize()); }
+void loadPet(mc::Pet& p) {
+  Preferences f;
+  if (!f.begin(kSpace, true)) return;
+  uint8_t b[256];
+  size_t n = f.getBytesLength("pet");
+  if (n && n <= sizeof(b) && f.getBytes("pet", b, n) == n) p.load(b, n);
+  f.end();
+}
 void saveKnown(const mc::MacSet<96>& k) { put("known", k.blob(), k.blobSize()); }
 void saveTrusted(const mc::MacSet<12>& t) { put("trusted", t.blob(), t.blobSize()); }
 

@@ -4,6 +4,7 @@
 #include "core/journal.h"
 #include "core/lists.h"
 #include "core/logbook.h"
+#include "core/pet.h"
 
 struct Settings {
   static constexpr uint32_t kVersion = 1;
@@ -47,6 +48,11 @@ struct Settings {
     uint8_t icing = 0;
     uint16_t best = 0;        // the best score in the mini game
   } v7;
+  struct alignas(4) V18 {     // Sentry
+    bool cat = true;          // the cat's own sounds. Off is "Alerts only"
+    bool hidden = false;      // not seen by other Sentries
+    uint8_t spare[6] = {0};
+  } v18;
 };
 
 namespace store {
@@ -56,6 +62,8 @@ void saveLists(const mc::DeviceLists& lists);
 void saveLog(const mc::LogBook& log);
 void saveJournal(const mc::Journal& j);
 void saveTeam(mc::Team& t);
+void loadPet(mc::Pet& p);
+void savePet(const mc::Pet& p);
 void saveKnown(const mc::MacSet<96>& known);
 void saveTrusted(const mc::MacSet<12>& trusted);
 bool saveFailed();  // true if anything could not be saved since the last call

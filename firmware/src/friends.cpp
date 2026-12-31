@@ -1,0 +1,360 @@
+#include "friends.h"
+
+#include <Arduino.h>
+#include <esp_random.h>
+
+#include "app.h"
+#include "around.h"
+#include "core/art.h"
+#include "core/ble_detect.h"
+#include "core/names.h"
+#include "core/playdate.h"
+#include "radio.h"
+#include "yoru.h"
+
+namespace friends {
+
+using namespace mc;
+using cast::Act;
+using cast::Fx;
+using type::Icon;
+using Ask = PlayDate::Ask;
+using State = PlayDate::State;
+
+static PlayDate date;
+static uint32_t lastSay = 0;
+enum class Menu : uint8_t { Den, Say, Games, Raise };
+static Menu menu = Menu::Den;
+static int sayPage = 0;
+static uint8_t moodsSeen[PlayDate::kFriends];
+static uint16_t moodsOf[PlayDate::kFriends];
+static struct { uint32_t until = 0; uint16_t who = 0; uint8_t mood = 0; } talk[4];   // the last one is mine
+static bool wantBugs = false, bugsRun = false;
+static uint32_t knobsWere = 0;
+static State before = State::None;
+static uint16_t raceHash = 0;
+static uint32_t probeAt = 0;
+
+struct Line { const char* text; Act act; int8_t fx; Icon icon; const char* label; };
+static constexpr Line kLines[] = {
+  {"Hello!", Act::Wave, -1, Icon::Hand, "Hello"}, {"I love it here!", Act::Happy, int8_t(Fx::Hearts), Icon::Heart, "Love"}, {"Ha ha ha!", Act::Cheer, -1, Icon::Smile, "Haha"}, {"Dance with me!", Act::Dance, int8_t(Fx::Notes), Icon::Music, "Dance"},
+  {"Well played!", Act::Cheer, int8_t(Fx::Stars), Icon::Thumb, "Nice!"}, {"Oh no...", Act::Sad, -1, Icon::Moon, "Oh no"}, {"Grrr!", Act::Angry, -1, Icon::Bug, "Grr"}, {"I'm hungry. Snacks?", Act::Sad, int8_t(Fx::Sweat), Icon::Food, "Snack"},
+  {"So sleepy...", Act::Yawn, -1, Icon::Timer, "Yawn"}, {"Shall we play?", Act::Look, int8_t(Fx::Qmarks), Icon::Game, "Play?"}, {"Again! Again!", Act::Cheer, int8_t(Fx::Confetti), Icon::Rotate, "Again"}, {"Bye bye!", Act::Wave, int8_t(Fx::Hearts), Icon::Paw, "Bye"}};
+static constexpr int kLineCount = int(sizeof(kLines) / sizeof(kLines[0]));
+
+static const char* nameOf(uint8_t n) { return kNames[n < kNameCount ? n : 0]; }
+// Two cats with the same name get a small number.
+static void nameOf(const Buddy& b, char* out, size_t cap) {
+  int same = b.name == uint8_t(yoru::pet.nameIndex());
+  for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* o = date.mate(i); o && o->id != b.id && o->name == b.name && o->id < b.id) same++;
+  if (same) snprintf(out, cap, "%s %d", nameOf(b.name), same + 1); else snprintf(out, cap, "%s", nameOf(b.name));
+}
+static void nameOf(uint16_t id, char* out, size_t cap) {
+  if (id == date.me().id) { snprintf(out, cap, "%s", yoru::pet.name()); return; }
+  const Buddy* b = date.find(id);
+  if (b) nameOf(*b, out, cap); else snprintf(out, cap, "Someone");
+}
+
+void begin() {}
+bool near() { for (int i = 0; i < PlayDate::kBuddies; i++) if (date.buddy(i)) return true; return false; }
+
+bool heard(const bt::Seen& s, uint32_t now) {
+  if (s.classic || s.len != 31 || s.data[1] != 0xFF || s.data[2] != 0xFF || s.data[3] != 0xFF || s.data[4] != 'M' || s.data[5] != 'S') return false;
+  return date.hear(s.data + 4, size_t(s.len) - 4, s.rssi, now);
+}
+
+void enter() {
+  const Pet& c = yoru::pet;
+  date.setMe(c.id(), uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(c.fit()), uint8_t(c.stage()));
+  if (!date.isOpen()) date.open(millis());
+  menu = Menu::Den;
+  bt::focus(true);
+}
+void leave() { date.close(); radio::allowBackgroundScan(true); bt::focus(false); }
+
+// ---- racing to a signal ----
+
+static uint16_t hashOf(const Mac& m) { return uint16_t(fnv1a(m.b, 6) >> 7 | 1); }
+static bool raceTarget(uint16_t hash, around::Item& out) {
+  struct Find { uint16_t h; around::Item* o; bool ok; } f = {hash, &out, false};
+  around::each([](const around::Item& i, void* v) { Find& q = *static_cast<Find*>(v); if (!q.ok && i.rssi && i.source != Source::Lan && hashOf(i.mac) == q.h) { *q.o = i; q.ok = true; } }, &f, true);
+  return f.ok;
+}
+// Something to run to: not right here, not too far, and it has been there for a while.
+static uint16_t pickTarget(bool wifi) {
+  struct Best { bool wifi; int score; uint16_t hash; } b = {wifi, -1000, 0};
+  around::each([](const around::Item& i, void* v) {
+    Best& q = *static_cast<Best*>(v);
+    if (!i.rssi || (i.source == Source::Wifi) != q.wifi || i.source == Source::Lan || i.ago > 30000) return;
+    int score = -abs(i.rssi + 72) + (i.minutes > 5 ? 8 : 0) + int(esp_random() % 6);
+    if (score > q.score) { q.score = score; q.hash = hashOf(i.mac); }
+  }, &b, true);
+  return b.hash;
+}
+static int nearness(int rssi) { return std::max(2, std::min(100, (rssi + 95) * 100 / 55)); }
+
+// ---- time ----
+
+void tick(uint32_t now) {
+  const auto& set = app.settings;
+  bool shows = app.btOk && set.setupDone && !set.v18.hidden && !yoru::pet.fresh();
+  if (!date.me().id || !date.isOpen()) { const Pet& c = yoru::pet; date.setMe(c.id(), uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(c.fit()), uint8_t(c.stage())); }
+  static uint32_t next = 0;
+  if (int32_t(now - next) < 0) return;
+  next = now + 100;
+  date.tick(now, esp_random());
+  if (now - lastSay > (date.isOpen() ? 100u : 2000u)) {
+    lastSay = now;
+    uint8_t b[PlayDate::kBytes];
+    date.say(b);
+    bt::shout(shows ? b : nullptr, date.isOpen());
+  }
+  for (int i = 0; i < PlayDate::kFriends; i++) {
+    const Buddy* m = date.mate(i);
+    if (!m) { moodsOf[i] = 0; continue; }
+    if (moodsOf[i] != m->id) { moodsOf[i] = m->id; moodsSeen[i] = m->moods; yoru::friendMet(m->id, m->name); }
+    if (moodsSeen[i] != m->moods) { moodsSeen[i] = m->moods; talk[i] = {now + 4500, m->id, m->mood}; }
+  }
+  State s = date.state();
+  if (s != before) {
+    if (s == State::On && date.game() == Date::BugHunt) { wantBugs = true; bugsRun = true; }
+    if (s == State::On && date.game() == Date::Race) { raceHash = date.target(); probeAt = 0; }
+    if (s == State::Over) { bool won = date.winner() == date.me().id; yoru::pet.result(won); }
+    before = s;
+  }
+  // The race and hide and seek: how close is it now?
+  if (s == State::On && date.game() == Date::Race && date.since(now) > PlayDate::kTossMs) {
+    static int hits = 0;
+    around::Item it;
+    if (raceTarget(raceHash, it)) {
+      if (it.source == Source::Wifi && int32_t(now - probeAt) >= 0 && !radio::scanning() && it.channel != radio::channel()) { probeAt = now + 700; radio::scanChannel(it.channel, it.mac); }
+      if (it.ago < 1500 && it.rssi > -47) { if (++hits >= 3) date.reached(now); } else hits = 0;
+    }
+  }
+  if (s == State::On && date.game() == Date::Hide && !date.hider() && date.since(now) > PlayDate::kTossMs + PlayDate::kHideMs) {
+    static int hits = 0;
+    const Buddy* h = date.find(date.target());
+    if (h && now - h->heard < 700 && h->rssi > -40) { if (++hits >= 4) date.reached(now); } else hits = 0;
+  }
+}
+
+bool bugHunt(uint32_t& seed) { if (!wantBugs) return false; wantBugs = false; seed = date.seed(); return true; }
+void bugScore(int p) { date.finished(p); bugsRun = false; }
+
+const char* asks() {
+  static char t[84];
+  uint16_t who;
+  char n[24];
+  Ask a = date.ask(who);
+  if (a == Ask::None) return nullptr;
+  nameOf(who, n, sizeof(n));
+  const Buddy* b = date.find(who);
+  static const char* const games[] = {"", "a battle", "a bug hunt", "a signal race", "hide and seek"};
+  switch (a) {
+    case Ask::Play: snprintf(t, sizeof(t), "%s is near! Shall we play together?", n); break;
+    case Ask::Join: snprintf(t, sizeof(t), "%s wants to join us. Is that OK?", n); break;
+    case Ask::Swap: snprintf(t, sizeof(t), "%s would like a turn. Shall we swap?", n); break;
+    default: snprintf(t, sizeof(t), "%s wants to play %s. You too?", n, b && uint8_t(b->game) < 5 ? games[uint8_t(b->game)] : "a game"); break;
+  }
+  return t;
+}
+
+// ---- buttons ----
+
+static const Buddy* fullDen() {
+  if (date.friends()) return nullptr;
+  for (int i = 0; i < PlayDate::kBuddies; i++) if (const Buddy* b = date.buddy(i); b && b->open && b->full) return b;
+  return nullptr;
+}
+
+int knobs(ui::Knob* k) {
+  int n = 0;
+  auto put = [&](Icon i, const char* l, bool hot = false, bool off = false) { k[n].icon = i; k[n].label = l; k[n].hot = hot; k[n].off = off; k[n].tall = false; n++; };
+  if (asks()) { put(Icon::Check, "Yes", true); put(Icon::Close, "No"); return n; }
+  State s = date.state();
+  if (s != State::None) {
+    if (s == State::On && date.game() == Date::Battle && !date.showing()) { bool m = date.moved(); put(Icon::Wall, "Wall", false, m); put(Icon::Bug, "Bug", false, m); put(Icon::Trick, "Trick", false, m); }
+    put(Icon::Close, "Stop");
+    return n;
+  }
+  switch (menu) {
+    case Menu::Say:
+      for (int i = 0; i < 4; i++) put(kLines[sayPage * 4 + i].icon, kLines[sayPage * 4 + i].label);
+      put(Icon::Next, "More"); put(Icon::Back, "Back");
+      return n;
+    case Menu::Games: put(Icon::Swords, "Battle"); put(Icon::Bug, "Bugs"); put(Icon::Bluetooth, "Race"); put(Icon::Wifi, "Race"); put(Icon::Eye, "Hide"); put(Icon::Back, "Back"); return n;
+    default: break;
+  }
+  bool some = date.friends() > 0;
+  if (some) { put(Icon::Message, "Say"); put(Icon::Game, "Games", true); }
+  else if (fullDen()) put(Icon::Friends, "Swap?", true);
+  put(app.settings.v18.hidden ? Icon::Eye : Icon::Mute, app.settings.v18.hidden ? "Show me" : "Hide me");
+  put(Icon::Back, some ? "Leave" : "Back");
+  return n;
+}
+
+static void propose(Date g, uint16_t target = 0) {
+  if ((g == Date::Race) && !target) { yoru::say("I hear nothing good to race to.", 3000); return; }
+  date.propose(g, millis(), esp_random(), target);
+}
+
+void tap(int hit) {
+  if (hit < 0) return;
+  uint32_t now = millis();
+  if (asks()) {
+    uint16_t who;
+    Ask a = date.ask(who);
+    date.answer(hit == 0, now);
+    if (a == Ask::Swap && hit == 0) yoru::enter(yoru::Scr::Home);
+    return;
+  }
+  State s = date.state();
+  if (s != State::None) {
+    bool battle = s == State::On && date.game() == Date::Battle && !date.showing();
+    if (battle && hit < 3) date.move(hit); else date.stopGame();
+    return;
+  }
+  if (menu == Menu::Say) {
+    if (hit == 4) sayPage = (sayPage + 1) % (kLineCount / 4);
+    else if (hit == 5) menu = Menu::Den;
+    else { int m = sayPage * 4 + hit; date.mood(uint8_t(m)); talk[3] = {now + 4500, date.me().id, uint8_t(m)}; }
+    return;
+  }
+  if (menu == Menu::Games) {
+    menu = Menu::Den;
+    switch (hit) {
+      case 0: propose(Date::Battle); break;
+      case 1: propose(Date::BugHunt); break;
+      case 2: propose(Date::Race, pickTarget(false)); break;
+      case 3: propose(Date::Race, pickTarget(true)); break;
+      case 4: propose(Date::Hide); break;
+      default: break;
+    }
+    return;
+  }
+  bool some = date.friends() > 0;
+  const Buddy* full = fullDen();
+  if (!some && !full) hit++;           // that button isn't there
+  if (!some && full && hit == 1) hit = 1;
+  if (some) {
+    if (hit == 0) { menu = Menu::Say; return; }
+    if (hit == 1) { menu = Menu::Games; return; }
+    hit--;
+  } else if (hit == 0) { if (full) { date.wantSwap(full->id); yoru::say("I asked for a turn.", 3000); } return; }
+  if (hit == 1) { app.settings.v18.hidden = !app.settings.v18.hidden; store::saveSettings(app.settings); return; }
+  yoru::enter(yoru::Scr::Home);
+}
+
+// ---- the picture ----
+
+static player::Part catPart(uint8_t coat, uint8_t fit, uint8_t stage, Act a, int dx, int dy, bool flip) {
+  player::Part p;
+  int f = fit;
+  if (cast::bare(a)) f = 0; else if (f < 1 || f >= cast::kFits || !player::hasFit(f)) f = 1;
+  p.id = cast::cat(f, stage & 3, a); p.coat = coat < cast::kCoats ? coat : 0; p.dx = dx; p.dy = dy; p.flip = flip;
+  return p;
+}
+static player::Part thing(uint32_t id, int dx = 0, int dy = 0) { player::Part p; p.id = id; p.dx = dx; p.dy = dy; return p; }
+
+// Everybody in the den. Small cats leave room for four, so all of them are drawn as kittens or young cats there.
+static void den(uint32_t now, Scene& s, Act mine, Act theirs) {
+  static constexpr int kX[4][4] = {{0}, {-52, 52}, {-66, 0, 66}, {-78, -26, 26, 78}};
+  static constexpr int kSlot[4] = {player::Back, player::Cat, player::Front, player::Sign};
+  int n = 1 + date.friends(), at = 0;
+  s.part[player::Place] = thing(cast::set(cast::Set::Den));
+  const uint8_t small = n > 2 ? 0 : 1;
+  auto put = [&](const Buddy& b, Act a, const decltype(talk[0])& t) {
+    int8_t fx = -1;
+    if (t.until && int32_t(now - t.until) < 0 && t.who == b.id && t.mood < kLineCount) {
+      a = kLines[t.mood].act; fx = kLines[t.mood].fx;
+      if (!s.say[0]) { char who[24]; nameOf(b.id, who, sizeof(who)); snprintf(s.say, sizeof(s.say), "%s: %s", who, kLines[t.mood].text); }
+    }
+    int x = kX[n - 1][at], y = at % 2 ? 16 : 4;
+    s.part[kSlot[at]] = catPart(b.coat, b.fit, small, a, x, n == 1 ? 0 : y, x > 0);
+    if (fx >= 0 && !s.part[player::Over].id) s.part[player::Over] = thing(cast::fx(Fx(fx), small), x, y);
+    at++;
+  };
+  put(date.me(), mine, talk[3]);
+  for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* b = date.mate(i)) put(*b, theirs, talk[i]);
+}
+
+static void alone(Scene& s, Act a, int8_t fx, uint32_t place = 0, int8_t sign = -1) {
+  const Buddy& m = date.me();
+  s.part[player::Place] = thing(place ? place : cast::set(cast::Set::Den));
+  s.part[player::Cat] = catPart(m.coat, m.fit, m.stage, a, 0, 0, false);
+  if (fx >= 0) s.part[player::Front] = thing(cast::fx(Fx(fx), Fx(fx) >= Fx::SignFood ? 0 : m.stage));
+  if (sign >= 0) s.part[player::Sign] = thing(cast::fx(Fx(sign), 0));
+}
+
+void scene(uint32_t now, Scene& s) {
+  auto head = [&](const char* h, const char* l, uint32_t hue = 0, int percent = -1) { snprintf(s.head, sizeof(s.head), "%s", h); snprintf(s.line, sizeof(s.line), "%s", l); s.hue = hue; s.percent = percent; };
+  char n[24], t[56];
+  State st = date.state();
+  uint32_t since = date.since(now);
+  if (st == State::On) switch (date.game()) {
+    case Date::Battle: {
+      den(now, s, date.showing() ? Act::Fight : Act::Look, date.showing() ? Act::Fight : Act::Look);
+      static const char* const moves[] = {"wall", "bug", "trick"};
+      snprintf(t, sizeof(t), "Round %d of %d", date.round() + 1, PlayDate::kRounds);
+      if (date.showing()) {
+        snprintf(s.head, sizeof(s.head), "Points: %d", date.score());
+        size_t o = 0;
+        for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* b = date.mate(i); b && date.moveOf(*b) >= 0) { nameOf(b->id, n, sizeof(n)); int w = snprintf(s.line + o, sizeof(s.line) - o, "%s%.10s: %s", o ? ", " : "", n, moves[date.moveOf(*b)]); if (w > 0) o = std::min(sizeof(s.line) - 1, o + size_t(w)); }
+      } else head(date.moved() ? "Waiting for the others" : "Pick your move", t);
+      break;
+    }
+    case Date::BugHunt: den(now, s, Act::Look, Act::Hunt); head("Bug hunt", "Waiting for the others to finish"); break;
+    case Date::Race: {
+      around::Item it;
+      bool there = raceTarget(raceHash, it);
+      if (since < PlayDate::kTossMs) { den(now, s, Act::Alert, Act::Alert); head("Ready to run?", there ? it.name : "I can't hear it yet", 0x5AB4FFu); break; }
+      int pct = there && it.ago < 12000 ? nearness(it.rssi) : 0;
+      alone(s, Act::Hunt, pct > 70 ? int8_t(Fx::Bangs) : int8_t(Fx::Waves));
+      snprintf(t, sizeof(t), "%s", !pct ? "Listening..." : pct > 80 ? "Hold me right against it!" : pct > 55 ? "Hot!" : pct > 30 ? "Warm" : "Cold");
+      head(there ? it.name : "Where is it?", t, pct > 55 ? 0xFF6B5Eu : 0x5AB4FFu, pct);
+      break;
+    }
+    case Date::Hide: {
+      nameOf(date.target(), n, sizeof(n));
+      bool me = date.hider();
+      if (since < PlayDate::kTossMs) { alone(s, Act::Look, int8_t(Fx::Coinflip)); snprintf(s.head, sizeof(s.head), since < 2500 ? "The coin decides..." : me ? "You hide!" : "%s hides!", n); snprintf(s.line, sizeof(s.line), "%s", since < 2500 ? "Who will hide?" : me ? "Take me and find a good spot" : "Close your eyes and wait"); break; }
+      if (since < PlayDate::kTossMs + PlayDate::kHideMs) {
+        int left = int((PlayDate::kTossMs + PlayDate::kHideMs - since) / 1000);
+        alone(s, me ? Act::Hunt : Act::Sleep, me ? int8_t(Fx::Box) : int8_t(Fx::Zzz));
+        snprintf(t, sizeof(t), "%d seconds left", left);
+        head(me ? "Hide!" : "No peeking!", t, 0xF2AE45u, int((since - PlayDate::kTossMs) * 100 / PlayDate::kHideMs));
+        break;
+      }
+      const Buddy* h = date.find(date.target());
+      if (me) { alone(s, Act::Look, int8_t(Fx::Box)); snprintf(t, sizeof(t), "They have %d seconds left", int((PlayDate::kTossMs + PlayDate::kHideMs + PlayDate::kSeekMs - since) / 1000) % 1000); head("Shh... stay still", t, 0x3DD68Cu); break; }
+      int pct = h && now - h->heard < 6000 ? nearness(h->rssi) : 0;
+      alone(s, Act::Hunt, pct > 70 ? int8_t(Fx::Bangs) : int8_t(Fx::Waves));
+      head(!pct ? "Listening..." : pct > 85 ? "Touch the two together!" : pct > 60 ? "Hot!" : pct > 35 ? "Warm" : "Cold", n, pct > 60 ? 0xFF6B5Eu : 0x5AB4FFu, pct);
+      break;
+    }
+    default: den(now, s, Act::Look, Act::Look); break;
+  }
+  else if (st == State::Agreed) { den(now, s, Act::Alert, Act::Look); head("Who's in?", "Waiting for a yes from everyone"); }
+  else if (st == State::Over) {
+    bool won = date.winner() == date.me().id;
+    if (won) alone(s, Act::Cheer, int8_t(Fx::Confetti), cast::set(cast::Set::BurstGold)); else den(now, s, Act::Wave, Act::Cheer);
+    if (!date.winner()) head("Nobody won", "Time is up", 0x5AB4FFu);
+    else { nameOf(date.winner(), n, sizeof(n)); snprintf(s.head, sizeof(s.head), "%s won!", won ? "You" : n); s.hue = won ? 0xF2AE45u : 0x5AB4FFu;
+      snprintf(s.line, sizeof(s.line), "%s", date.game() == Date::Hide ? date.winner() == date.target() ? "Nobody found the hiding place" : "Found!" : date.game() == Date::Race ? "First to get there" : "Most points"); }
+  } else {
+    den(now, s, now / 6000 % 4 == 0 ? Act::Look : now / 6000 % 7 == 3 ? Act::Happy : Act::Idle, now / 5000 % 5 == 2 ? Act::Happy : Act::Idle);
+    if (!app.btOk) head("Friends", "Bluetooth is off, so I can't hear them");
+    else if (app.settings.v18.hidden) head("Hidden", "Other Sentries can't see you");
+    else if (date.waiting()) head("Waiting...", "For a yes from the other side");
+    else if (const Buddy* f = fullDen(); f && !date.friends()) { nameOf(f->id, n, sizeof(n)); snprintf(t, sizeof(t), "%s already plays with three", n); head("That den is full", t); }
+    else if (!date.friends()) head("Looking for friends", "Open Friends on the other Sentry");
+    else { snprintf(t, sizeof(t), "%d of 4 cats in the den", date.friends() + 1); if (!s.say[0]) head("Together!", t); }
+  }
+  if (const char* q = asks()) { snprintf(s.say, sizeof(s.say), "%s", q); }
+  ui::Knob k[7];
+  uint32_t h = uint32_t(knobs(k));
+  for (int i = 0; i < int(h & 7); i++) h = h * 31 + fnv1a(k[i].label, strlen(k[i].label)) + k[i].off;
+  if (h != knobsWere) { knobsWere = h; s.stale = true; }
+}
+
+}  // namespace friends

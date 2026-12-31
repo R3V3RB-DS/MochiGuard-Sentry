@@ -6,7 +6,7 @@
 
 namespace mc {
 
-struct HciCommand { uint8_t bytes[24]; uint8_t len; };
+struct HciCommand { uint8_t bytes[40]; uint8_t len; };
 
 HciCommand hciReset();
 HciCommand hciEventMask();
@@ -15,6 +15,12 @@ HciCommand hciScanParams(bool active, uint16_t interval, uint16_t window);  // i
 HciCommand hciScanEnable(bool on);
 HciCommand hciInquiry(uint8_t length);                  // in 1.28 s steps
 HciCommand hciAskName(const Mac& m);
+
+// For playing with other Sentries: a short message that everybody may hear and nobody can answer or connect to.
+HciCommand hciOwnAddress(const uint8_t random[6]);
+HciCommand hciShoutParams(uint16_t interval);            // in 0.625 ms steps
+HciCommand hciShoutData(const uint8_t* payload, uint8_t len);  // up to 27 bytes
+HciCommand hciShoutEnable(bool on);
 
 struct HciSink {
   virtual ~HciSink() = default;
