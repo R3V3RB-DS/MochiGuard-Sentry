@@ -33,6 +33,7 @@ static bool wantBugs = false, bugsRun = false;
 static uint32_t knobsWere = 0;
 static State before = State::None;
 static uint16_t raceHash = 0;
+static uint16_t agreed = 0;      // the pop-up about this one was answered with yes, so there is no need to ask again
 static uint32_t probeAt = 0;
 
 struct Line { const char* text; Act act; int8_t fx; Icon icon; const char* label; };
@@ -70,7 +71,7 @@ void enter() {
   menu = Menu::Den;
   bt::focus(true);
 }
-void leave() { date.close(); radio::allowBackgroundScan(true); bt::focus(false); }
+void leave() { agreed = 0; date.close(); radio::allowBackgroundScan(true); bt::focus(false); }
 
 // ---- racing to a signal ----
 
@@ -103,6 +104,7 @@ void tick(uint32_t now) {
   if (int32_t(now - next) < 0) return;
   next = now + 100;
   date.tick(now, esp_random());
+  if (uint16_t who; agreed && (date.ask(who) == Ask::Play || date.ask(who) == Ask::Join) && who == agreed) { date.answer(true, now); agreed = 0; }
   if (now - lastSay > (date.isOpen() ? 100u : 2000u)) {
     lastSay = now;
     uint8_t b[PlayDate::kBytes];
@@ -157,6 +159,36 @@ const char* asks() {
     default: snprintf(t, sizeof(t), "%s wants to play %s. You too?", n, b && uint8_t(b->game) < 5 ? games[uint8_t(b->game)] : "a game"); break;
   }
   return t;
+}
+
+static struct { uint16_t id; uint32_t at; } told[6];
+static uint16_t inviting = 0;
+static bool askedAlready(uint16_t id) { for (auto& t : told) if (t.id == id && t.at && millis() - t.at < 10800000u) return true; return false; }
+const char* invite() {
+  static char t[96];
+  char n[24];
+  if (date.isOpen() || app.settings.v18.hidden || !app.settings.setupDone || yoru::pet.asleep()) return nullptr;
+  uint16_t who;
+  if (date.ask(who) != Ask::None) { inviting = 0; return asks(); }
+  for (int i = 0; i < PlayDate::kBuddies; i++) {
+    const Buddy* b = date.buddy(i);
+    if (!b || askedAlready(b->id) || millis() - b->heard > 5000) continue;
+    nameOf(*b, n, sizeof(n));
+    snprintf(t, sizeof(t), "%s, another Sentry, is near! Shall we play together?", n);
+    inviting = b->id;
+    return t;
+  }
+  return nullptr;
+}
+void invited(bool yes) {
+  uint16_t who;
+  Ask a = date.ask(who);
+  if (!inviting && a != Ask::None) { inviting = who; date.answer(yes, millis()); }
+  int old = 0;
+  for (int i = 0; i < 6; i++) { if (told[i].id == inviting) { old = i; break; } if (int32_t(told[i].at - told[old].at) < 0) old = i; }
+  told[old] = {inviting, std::max<uint32_t>(1, millis())};
+  agreed = yes ? inviting : 0;
+  inviting = 0;
 }
 
 // ---- buttons ----
@@ -258,8 +290,9 @@ static player::Part thing(uint32_t id, int dx = 0, int dy = 0) { player::Part p;
 
 // Everybody in the den. Small cats leave room for four, so all of them are drawn as kittens or young cats there.
 static void den(uint32_t now, Scene& s, Act mine, Act theirs) {
-  static constexpr int kX[4][4] = {{0}, {-52, 52}, {-66, 0, 66}, {-78, -26, 26, 78}};
-  static constexpr int kSlot[4] = {player::Back, player::Cat, player::Front, player::Sign};
+  // Those in the middle sit further back.
+  static constexpr int kX[4][4] = {{0}, {-54, 54}, {-70, 70, 0}, {-78, 78, -27, 27}};
+  static constexpr int kSlot[4][4] = {{player::Cat}, {player::Back, player::Cat}, {player::Cat, player::Front, player::Back}, {player::Front, player::Sign, player::Back, player::Cat}};
   int n = 1 + date.friends(), at = 0;
   s.part[player::Place] = thing(cast::set(cast::Set::Den));
   const uint8_t small = n > 2 ? 0 : 1;
@@ -269,8 +302,8 @@ static void den(uint32_t now, Scene& s, Act mine, Act theirs) {
       a = kLines[t.mood].act; fx = kLines[t.mood].fx;
       if (!s.say[0]) { char who[24]; nameOf(b.id, who, sizeof(who)); snprintf(s.say, sizeof(s.say), "%s: %s", who, kLines[t.mood].text); }
     }
-    int x = kX[n - 1][at], y = at % 2 ? 16 : 4;
-    s.part[kSlot[at]] = catPart(b.coat, b.fit, small, a, x, n == 1 ? 0 : y, x > 0);
+    int x = kX[n - 1][at], y = at >= 2 ? -34 : 0;
+    s.part[kSlot[n - 1][at]] = catPart(b.coat, b.fit, small, a, x, y, x > 0);
     if (fx >= 0 && !s.part[player::Over].id) s.part[player::Over] = thing(cast::fx(Fx(fx), small), x, y);
     at++;
   };
@@ -282,7 +315,7 @@ static void alone(Scene& s, Act a, int8_t fx, uint32_t place = 0, int8_t sign = 
   const Buddy& m = date.me();
   s.part[player::Place] = thing(place ? place : cast::set(cast::Set::Den));
   s.part[player::Cat] = catPart(m.coat, m.fit, m.stage, a, 0, 0, false);
-  if (fx >= 0) s.part[player::Front] = thing(cast::fx(Fx(fx), Fx(fx) >= Fx::SignFood ? 0 : m.stage));
+  if (fx >= 0) s.part[player::Front] = thing(cast::fx(Fx(fx), Fx(fx) >= Fx::SignFood ? 0 : m.stage), 0, fx == int8_t(Fx::Coinflip) ? 36 : 0);
   if (sign >= 0) s.part[player::Sign] = thing(cast::fx(Fx(sign), 0));
 }
 
@@ -298,8 +331,8 @@ void scene(uint32_t now, Scene& s) {
       snprintf(t, sizeof(t), "Round %d of %d", date.round() + 1, PlayDate::kRounds);
       if (date.showing()) {
         snprintf(s.head, sizeof(s.head), "Points: %d", date.score());
-        size_t o = 0;
-        for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* b = date.mate(i); b && date.moveOf(*b) >= 0) { nameOf(b->id, n, sizeof(n)); int w = snprintf(s.line + o, sizeof(s.line) - o, "%s%.10s: %s", o ? ", " : "", n, moves[date.moveOf(*b)]); if (w > 0) o = std::min(sizeof(s.line) - 1, o + size_t(w)); }
+        size_t o = size_t(snprintf(s.line, sizeof(s.line), "Theirs: "));
+        for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* b = date.mate(i); b && date.moveOf(*b) >= 0) o += size_t(snprintf(s.line + o, sizeof(s.line) - o, "%s%s", o > 8 ? ", " : "", moves[date.moveOf(*b)]));
       } else head(date.moved() ? "Waiting for the others" : "Pick your move", t);
       break;
     }
@@ -350,10 +383,11 @@ void scene(uint32_t now, Scene& s) {
     else if (!date.friends()) head("Looking for friends", "Open Friends on the other Sentry");
     else { snprintf(t, sizeof(t), "%d of 4 cats in the den", date.friends() + 1); if (!s.say[0]) head("Together!", t); }
   }
-  if (const char* q = asks()) { snprintf(s.say, sizeof(s.say), "%s", q); }
+  if (const char* q = asks()) { snprintf(s.say, sizeof(s.say), "%s", q); s.head[0] = 0; }
   ui::Knob k[7];
-  uint32_t h = uint32_t(knobs(k));
-  for (int i = 0; i < int(h & 7); i++) h = h * 31 + fnv1a(k[i].label, strlen(k[i].label)) + k[i].off;
+  const int count = knobs(k);
+  uint32_t h = uint32_t(count);
+  for (int i = 0; i < count; i++) h = h * 31 + fnv1a(k[i].label, strlen(k[i].label)) + k[i].off;
   if (h != knobsWere) { knobsWere = h; s.stale = true; }
 }
 

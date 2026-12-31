@@ -189,7 +189,7 @@ function wifiPicker(current, noJoin) {
 }
 
 // ---- main pages ----
-const pages = {alerts: ['Alerts', alertsPage, 'a'], scan: ['Scan', scanPage, 'b'], lists: ['Lists', listsPage, 'c'], heroes: ['Heroes', heroPage, 'd'], log: ['Log', logPage, 'e'], settings: ['Settings', settingsPage, 'f']};
+const pages = {alerts: ['Alerts', alertsPage, 'a'], scan: ['Scan', scanPage, 'b'], lists: ['Lists', listsPage, 'c'], cat: ['Cat', catPage, 'd'], log: ['Log', logPage, 'e'], settings: ['Settings', settingsPage, 'f']};
 const openPage = p => go(p);
 function go(p) {
   page = p; clearInterval(timer);
@@ -217,7 +217,7 @@ async function alertsPage() {
       el('p', {}, x.detail), x.mac && el('p', {class: 'dim'}, x.mac + (x.rssi ? `, ${signal(x.rssi)}` : '') + (x.repeats > 1 ? `, ${x.repeats} times` : '')),
       x.open && el('p', {class: 'dim'}, x.advice),
       el('div', {class: 'acts'}, ACTIONS.filter(k => x.actions & k[0]).map(k => btn(k[1], async () => { await post('act', {id: x.id, action: k[0]}); alertsPage(); }, k[2])),
-        !!(x.actions & 64) && btn('What is this?', () => { openTopic = x.topic; go('heroes'); }),
+        !!(x.actions & 64) && btn('What is this?', () => { openTopic = x.topic; go('cat'); }),
         x.open && btn('Dismiss', async () => { await post('act', {id: x.id, action: 0}); alertsPage(); })))) : el('p', {class: 'dim'}, 'Nothing so far. %NAME% keeps watching even with this page closed.'));
   every(5000, alertsPage);
 }
@@ -252,7 +252,7 @@ const scanners = {
     if (!s.done) return [el('p', {}, 'Checks everything in about 40 seconds: every WiFi channel, trackers, cameras, skimmers, suspicious gadgets and your home network. If nothing is unusual, the threat level goes back to low.'), el('div', {class: 'acts'}, go)];
     return [el('div', {class: 'card' + (s.clean ? '' : ' amber')}, el('strong', {}, s.clean ? 'All clear' : 'Sweep finished'), el('p', {}, s.verdict)),
       ...s.items.map(x => el('div', {class: 'card amber'}, el('div', {class: 'row'}, el('strong', {}, x.name), el('span', {class: 'dim'}, signal(x.rssi))), el('p', {class: 'tag'}, x.type), el('p', {class: 'dim'}, x.mac),
-        el('div', {class: 'acts'}, x.hunt && hunt(x, ''), btn('Allow', async () => { await post('lists', {mac: x.mac, list: 'allow', name: x.name.slice(0, 19)}); scanPage(); }), btn('What is this?', () => { openTopic = x.topic; openPage('heroes'); })))),
+        el('div', {class: 'acts'}, x.hunt && hunt(x, ''), btn('Allow', async () => { await post('lists', {mac: x.mac, list: 'allow', name: x.name.slice(0, 19)}); scanPage(); }), btn('What is this?', () => { openTopic = x.topic; openPage('cat'); })))),
       s.tip && el('div', {class: 'card'}, el('strong', {}, 'Router tip'), el('p', {}, s.tip + '. The WiFi check-up explains why.')),
       el('div', {class: 'acts'}, go)];
   },
@@ -308,56 +308,39 @@ async function listsPage() {
 }
 const day = t => t ? new Date(t * 1000).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : 'time not known';
 let openTopic = -1;  // a lesson to open straight away
-const BEST = ['WiFi', 'Tracking', 'Bluetooth'], SKILLS = [['WiFi', 'k'], ['Bluetooth', 'l'], ['Tracking', 'm']];
-async function heroPage() {
-  const c = await get('heroes'), g = await get('guide');
-  if (page !== 'heroes') return;
-  const pic = (q, size) => el('img', {src: '/api/hero.bmp?' + q + '&v=' + c.icing, alt: '', width: size, height: size});
-  const send = async d => { if ((await post('heroes', d)).ok) { scrollTo(0, 0); heroPage(); } };
-  const card = (h, i) => {
-    const t = c.team[i], b = btn(null, () => send({what: 'hero', value: i + 1}), t.joined || c.room ? '' : 'out');
-    b.setAttribute('aria-pressed', c.hero === i + 1);
-    b.append(pic(`small=1&hero=${i + 1}&stage=${t.joined ? t.stage : 3}&power=${t.power}` + (t.joined || c.room ? '' : '&shadow=1'), 128), t.name,
-      el('small', {}, c.hero === i + 1 ? 'On guard' : t.joined ? `${t.points} points` : c.room ? BEST[i] + ' hero' : 'Locked'));
-    return b;
+async function catPage() {
+  const c = await get('cat'), g = await get('guide');
+  if (page !== 'cat') return;
+  const send = async d => { if ((await post('cat', d)).ok) catPage(); };
+  const pick = (label, what, names, now, first, extra) => {
+    const s = el('select', {}, extra && el('option', {value: 255, selected: now === 255}, extra), names.map((n, i) => el('option', {value: i + first, selected: i + first === now}, n)));
+    s.addEventListener('change', () => send({what, value: s.value}));
+    return field(label, s);
   };
-  const icing = el('select', {}, c.icings.map((n, i) => el('option', {value: i, selected: i === c.icing}, n)));
-  icing.addEventListener('change', () => send({what: 'icing', value: icing.value}));
+  const flip = (label, what, on) => { const t = tick(label, on); t.addEventListener('change', () => send({what, value: t.querySelector('input').checked ? 1 : 0})); return t; };
   const heads = ['What is it?', 'How does it work?', 'Why does it matter?', 'Stay safe'];
   const lessonCard = x => {
-    const tag = l => l ? 'Learned' : x.best ? '2x points' : x.met ? 'Spotted' : '';
+    const tag = l => l ? 'Learned' : x.met ? 'Spotted' : '';
     const badge = el('span', {class: 'tag'}, tag(x.learned)), say = el('p', {role: 'status'});
     const d = el('details', {class: 'card guide'}, el('summary', {}, el('strong', {}, x.title), badge),
       x.parts.map((p, i) => [el('h3', {}, heads[i]), el('p', {}, p)]), el('h3', {}, 'Quiz: ' + x.question),
       el('div', {class: 'acts'}, x.answers.map((a, i) => btn(a, async () => {
         const r = await post('quiz', {topic: x.id, answer: i}, true);
         if (r.message) say.textContent = r.message;
-        if (r.ok) { badge.textContent = tag(true); fill(await get('heroes')); }
+        if (r.ok) badge.textContent = tag(true);
       }))), say);
     if (x.id === openTopic) { d.open = true; setTimeout(() => d.scrollIntoView({block: 'start'}), 50); }
     return d;
   };
-  const count = el('p', {class: 'dim'}), bar = el('progress', {max: 100}), points = el('p', {class: 'dim'}), name = el('h1', {});
-  const fill = n => {
-    if (n.stage !== c.stage) { heroPage(); toast(n.name + '! Your hero evolved.'); return; }
-    name.textContent = n.name; bar.value = n.percent;
-    points.textContent = n.next ? `${n.points} of ${n.next} points` : `Fully grown, ${n.points} points`;
-    count.textContent = `${n.learned} of ${n.lessons} questions answered. A new one earns 5 points, and practising an old one earns 2.`;
-  };
-  fill(c);
-  const skills = SKILLS.map(([n, i], k) => el('p', {class: 'skill' + (k === c.best ? ' best' : ''), 'aria-label': `${n}: ${c.skills[k]} of 5`}, icon(i), el('span', {}, n), [1, 2, 3, 4, 5].map(v => el('b', {class: v <= c.skills[k] ? 'on' : ''}))));
-  const call = {1: 'Pick your hero', 3: 'There is room for a new hero!', 4: 'All three are fully grown!'}[c.choice];
-  draw(app, c.hero ? el('div', {class: 'card hero'}, pic(`hero=${c.hero}&stage=${c.stage}&power=${c.power}`, 200), el('div', {}, name, el('p', {}, c.says), bar, points, skills))
-      : [el('h1', {}, 'Pick your hero'), el('p', {}, 'All of them detect every attack and keep every alert. Each one is extra good at something, and they all end up equally strong.' + (c.points ? ` Your ${c.points} points go to the one you pick.` : ''))],
-    c.choice === 4 && el('div', {class: 'card amber'}, el('strong', {}, call), el('p', {}, 'Taro, Mochi and Boba can fuse into Eclipse, the moon god.'), el('div', {class: 'acts'}, btn('Fuse them', () => send({what: 'fuse'}), 'main'))),
-    c.hero > 0 && c.stage >= 5 && [el('h2', {}, c.power ? 'Super power' : 'Pick a super power!'), el('div', {class: 'team'}, c.powers.map((n, i) => { const b = btn(null, () => send({what: 'power', value: i + 1})); b.setAttribute('aria-pressed', c.power === i + 1); b.append(pic('small=1&power=' + (i + 1), 128), n); return b; }))],
-    c.hero > 0 && el('h2', {}, c.choice === 3 ? call : 'My team'), el('div', {class: 'team' + (c.team.length > 3 ? ' four' : '')}, c.team.map(card)),
-    c.hero > 0 && el('p', {class: 'dim'}, 'Each hero keeps their own points. One who reaches 50 makes room for another, and when all three reach 300 they fuse into one.'),
-    c.extras[2].open && field('Hair colour', icing),
-    el('h2', {}, 'Unlocked by growing'), el('div', {class: 'card list'}, c.extras.map(x => el('p', {class: x.open ? '' : 'dim'}, icon(x.open ? 'i' : 'j'), x.name + (x.open ? '' : `, ${x.left} more points`)))),
-    grownUps(c, heroPage),
-    el('p', {class: 'dim'}, 'Heroes grow by meeting new things, by learning, and by one point for every hour on guard. Attacks earn nothing until you answer their question. Alerts and safety advice are never locked and neither is fox hunting.'),
-    el('h2', {}, 'Field guide'), count, el('h3', {}, 'Things around you'), g.items.filter(x => !x.attack).map(lessonCard), el('h3', {}, 'Attacks and tricks'), g.items.filter(x => x.attack).map(lessonCard));
+  const needs = ['Food', 'Clean', 'Fun', 'Energy'].map((n, i) => el('p', {class: 'skill'}, el('span', {}, n), el('progress', {max: 10, value: c.needs[i], 'aria-label': `${n}: ${c.needs[i]} of 10`})));
+  draw(app, el('div', {class: 'card hero'}, el('img', {src: '/api/cat.bmp', alt: '', width: 200, height: 200}), el('div', {}, el('h1', {}, c.name), el('p', {class: 'dim'}, c.stage), el('p', {}, c.says), el('progress', {max: 100, value: c.percent}),
+      el('p', {class: 'dim'}, c.next ? `${c.xp} of ${c.next} experience` : 'Fully grown'))),
+    el('div', {class: 'card'}, needs, el('p', {class: 'dim'}, `WiFi scanning level ${c.wifi}, Bluetooth level ${c.bluetooth}. ${c.days} days together, ${c.friends} friends met.`)),
+    !c.card && el('p', {class: 'dim'}, 'The animations are on the memory card, which is not in or not complete.'),
+    el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('Cat', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'),
+    el('h2', {}, 'For grown-ups'), c.unlockAll && flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden),
+    grownUps(c, catPage),
+    el('h2', {}, 'Field guide'), el('p', {class: 'dim'}, `${c.learned} of ${c.lessons} questions answered.`), el('h3', {}, 'Things around you'), g.items.filter(x => !x.attack).map(lessonCard), el('h3', {}, 'Attacks and tricks'), g.items.filter(x => x.attack).map(lessonCard));
   openTopic = -1;
 }
 async function logPage() {
@@ -411,14 +394,15 @@ async function settingsPage() {
     el('h2', {}, 'WiFi to protect'), net.box, el('div', {class: 'acts'}, btn('Save WiFi choice', () => post('wifi', {ssid: net.ssid(), pass: net.pass(), noJoin: net.noJoin()})), btn('Learn my network again', () => post('relearn'))),
     el('h2', {}, '%NAME% password'), ...field('Current password', old), ...field('New password', n1), el('div', {class: 'acts'}, btn('Change password', async () => { if ((await post('password', {old: old.value, new: n1.value})).ok) old.value = n1.value = ''; })),
     el('h2', {}, 'Screen'), el('p', {class: 'dim'}, `Set to: ${s.board}. Screen chip answers: ${s.chip || 'none'}.`), screenBox, el('div', {class: 'acts'}, btn('Turn the screen', () => post('turn'), 'main'), btn('Change board or colours', async () => { screenBox.replaceChildren(await displayForm()); }), s.resistive && btn('Line up the touch screen', () => post('calibrate'))),
-    grownUps(s, settingsPage), ...updateBox(s.version),
+    ...updateBox(s.version),
     el('h2', {}, 'Power and reset'), el('div', {class: 'acts'}, btn('Power off', () => { if (sure('off')) return post('off'); }), btn('Restart', () => post('reset', {what: 'restart'})), btn('Clear alerts', () => post('reset', {what: 'alerts'})), btn('Empty all lists', () => { if (sure('lists')) return post('reset', {what: 'lists'}); }), btn('Sign out', async () => { await post('logout'); start(); })),
     ...field('To erase everything, type your %NAME% password', fpw), el('div', {class: 'acts'}, btn('Erase everything', () => post('reset', {what: 'factory', password: fpw.value}), 'bad')));
 }
 function grownUps(s, again) {
+  if (s.unlockAll) return el('div', {class: 'acts'}, btn('Lock the grown-ups\' part', async () => { await post('grownups', {off: 1}); again(); }));
   const code = el('input', {autocapitalize: 'characters', autocomplete: 'off'});
-  return el('details', {class: 'card', open: !!s.unlockAll}, el('summary', {}, el('strong', {}, 'Grown-ups: unlock everything')), s.unlockAll ? el('p', {}, 'Every feature is open. Heroes still grow by finding and learning.') : el('p', {class: 'dim'}, 'Opens every feature without waiting for a hero to grow. The code is in %NAME%\'s README on GitHub.'),
-    s.unlockAll ? el('div', {class: 'acts'}, btn('Lock them again', async () => { await post('grownups', {off: 1}); again(); })) : [...field('Grown-ups\' code', code), el('div', {class: 'acts'}, btn('Unlock everything', async () => { if ((await post('grownups', {code: code.value})).ok) again(); }))]);
+  return el('details', {class: 'card'}, el('summary', {}, el('strong', {}, 'Grown-ups\' code')), el('p', {class: 'dim'}, 'Opens the switch that keeps the cat guarding, however badly it is looked after. The code is in %NAME%\'s README on GitHub.'),
+    ...field('Code', code), el('div', {class: 'acts'}, btn('Open', async () => { if ((await post('grownups', {code: code.value})).ok) again(); })));
 }
 function updateBox(version) {
   const file = el('input', {type: 'file', accept: '.bin'}), bar = el('progress', {max: 100, value: 0, hidden: true});

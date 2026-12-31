@@ -123,6 +123,7 @@ static void load(int i) {
   uint32_t at = 0;
   const bool cat = p.id >> 24 == 1;
   for (; from < files && !at; from++) if (cat ? pack[from].fit(int(p.id >> 16 & 255)) : !from) at = pack[from].find(p.id);
+  if (!at && cat && files) { from = 1; at = pack[0].find((p.id & 0xFF00FFFF) | 0x10000); }  // rather no clothes than no cat
   if (!at) return;
   int sectors = i == Place ? 3 : 2;
   slot[i].buffer.reset(new (std::nothrow) uint8_t[size_t(sectors) * Pack::kSector]);
@@ -150,9 +151,8 @@ void tint(const Tint& t) {
 void hole(int i, int x, int y, int w, int h, int r) {
   Hole& o = holes[i];
   if (o.x == x && o.y == y && o.w == w && o.h == h) return;
-  bool less = o.w != 0;
   o.x = int16_t(x); o.y = int16_t(y); o.w = int16_t(w); o.h = int16_t(h); o.r = int16_t(r);
-  if (stage) { stage->hole[i] = o; if (less) { stage->all(); drawing = false; } }
+  if (stage) { stage->hole[i] = o; stage->all(); drawing = false; }
 }
 
 void start() {

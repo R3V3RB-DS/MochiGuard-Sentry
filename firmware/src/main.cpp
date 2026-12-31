@@ -34,9 +34,10 @@ SET_LOOP_TASK_STACK_SIZE(12 * 1024);
 App app;
 
 enum class View { Home, Alert, Portal, Hunt, Message, Menu };
-enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Game, Badges };
+enum class Page { Main, Play, Games, Hunting, Mission, MyCat, Sounds, Board, Devices, Log, PowerOff, Launch, Around, Group, Detail, Remove, ClearLog, Guide, Lesson, Quiz, Tools, Channels, Mix, Radar, Settings, GrownUps, Sweep, Results, Update, Game, Badges, Invite };
 static Page page = Page::Main;
 static int pageStart = 0;
+static char inviteText[96];
 // What the rows on screen stand for, and the one that was tapped.
 struct Pick { Mac mac; char name[33] = {0}; char note[96] = {0}; bool hunt = false; Topic topic = Topic::Count; Event ev; int index = 0; uint32_t kin = 0; };
 static Pick rowPick[8], picked;
@@ -506,7 +507,7 @@ static void feedTeam(uint32_t now) {
   static int had[5];
   static bool counted = false;
   for (int i = 0; i < 5; i++) {
-    int n = app.team.found(Find(i));
+    int n = app.team.found(Find(i + 1));
     if (counted && n > had[i] && app.settings.setupDone) yoru::found(i, n);
     had[i] = n;
   }
@@ -656,13 +657,14 @@ static void since(uint32_t then, char* out, size_t cap) {
 }
 
 static const char* const kMenu[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
-static const char* const kPlay[] = {"Care", "Games", "Friends", "Style", "Training", "Missions", "Hackerdex", "Learn", "My cat", "Guard", "Settings"};
+static const char* const kPlay[] = {"Care", "Games", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
 static const char* const kGames[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
-static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Grown-ups", "Brightness", "Board", "Power off", "Back"};
+static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Adults", "Light", "Board", "Power off", "Back"};
 static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Back"};
 static const char* const kTools[] = {"Channel map", "Bluetooth mix", "Badges", "Saved", "Back"};
 static const char* const kUpdate[] = {"Back"};
 static const char* const kGrownUps[] = {"Launch portal", "Back"}, * const kAlways[] = {"Always guard on", "Always guard off", "Back"};
+static const char* const kInvite[] = {"Yes, let's play", "Not now"};
 static const char* const kLaunch[] = {"Launch portal", "Close"};
 static const char* const kPower[] = {"Yes, power off", "No, stay on guard"};
 
@@ -850,7 +852,7 @@ static void fillRows(ui::MenuRow* rows, int fit) {
         case 0: snprintf(r.left, 40, "%s, %s", c.name(), Pet::stageName(c.stage())); snprintf(r.right, 24, "%u", unsigned(c.xp())); if (c.nextAt()) snprintf(r.under, 48, "Grows up at %u points", unsigned(c.nextAt())); else snprintf(r.under, 48, "Fully grown"); r.icon = type::Icon::Cat; r.bar = int8_t(c.growth()); r.hue = 0xA86BFFu; break;
         case 1: case 2: snprintf(r.left, 40, i == 1 ? "WiFi scan" : "Bluetooth scan"); snprintf(r.right, 24, "Level %d", c.level(i == 2)); snprintf(r.under, 48, "Takes %u seconds", unsigned(c.scanMs(i == 2) / 1000)); r.icon = i == 1 ? type::Icon::Wifi : type::Icon::Bluetooth; r.bar = int8_t(c.levelPercent(i == 2)); break;
         case 3: snprintf(r.left, 40, "Together"); snprintf(r.right, 24, "%u days", unsigned(c.daysTogether())); snprintf(r.under, 48, "Counted while it is switched on"); r.icon = type::Icon::Heart; r.hue = 0xFF7BB0u; break;
-        case 4: { int n = 0; for (int k = 0; k < cast::kFoes; k++) n += c.spotted(k); snprintf(r.left, 40, "Hackerdex"); snprintf(r.right, 24, "%d of %d", n, cast::kFoes); snprintf(r.under, 48, "Fights won: %d", c.fights()); r.icon = type::Icon::Bug; r.hue = 0xFF6B5Eu; r.bar = int8_t(n * 100 / cast::kFoes); break; }
+        case 4: { int n = 0; for (int k = 0; k < cast::kFoes; k++) n += c.spotted(k); snprintf(r.left, 40, "Foes met"); snprintf(r.right, 24, "%d of %d", n, cast::kFoes); snprintf(r.under, 48, "Fights won: %d", c.fights()); r.icon = type::Icon::Bug; r.hue = 0xFF6B5Eu; r.bar = int8_t(n * 100 / cast::kFoes); break; }
         case 5: snprintf(r.left, 40, "Games won"); snprintf(r.right, 24, "%d of %d", c.won(), c.played()); if (c.bestMs()) snprintf(r.under, 48, "Best pounce %d.%02d s, best copy %d", c.bestMs() / 1000, c.bestMs() % 1000 / 10, c.bestCopy()); else snprintf(r.under, 48, "Best copy: %d moves", c.bestCopy()); r.icon = type::Icon::Game; break;
         case 6: snprintf(r.left, 40, "Friends met"); snprintf(r.right, 24, "%d", c.friends()); snprintf(r.under, 48, "Other Sentries"); r.icon = type::Icon::Friends; break;
         default: snprintf(r.left, 40, "Favourite food"); snprintf(r.under, 48, "%s", c.tasted(c.favourite()) ? cast::kFood[c.favourite() % cast::kFoods] : "Not found yet. Try them all"); r.icon = type::Icon::Food; r.hue = 0xFFB454u; break;
@@ -1035,6 +1037,7 @@ static void drawMenu(bool force) {
       return;
     }
     case Page::PowerOff: ui::menu(g, "Power off?", PRODUCT_NAME " cannot protect you while it is off.", kPower, 2); return;
+    case Page::Invite: ui::menu(g, "Play date?", inviteText, kInvite, 2); return;
     case Page::Launch: ui::menu(g, "Open the portal?", "Use it on your phone to change anything.", kLaunch, 2); return;
     case Page::ClearLog: ui::menu(g, "What to clear?", kClearText, kClear, 3); return;
     case Page::Remove: ui::menu(g, "Remove it?", picked.name, kRemove, 2); return;
@@ -1338,6 +1341,13 @@ static void onMenuTap(const Screen::Tap& t) {
       if (hit >= 0) onDetail(d[hit]);
       break;
     }
+    case Page::Invite: {
+      int hit = ui::menuHit(g, 2, t.x, t.y);
+      if (hit == -1) break;
+      friends::invited(hit == 0);
+      if (hit == 0) openYoru(yoru::Scr::Friends); else show(View::Home);
+      break;
+    }
     case Page::Remove: {
       int hit = ui::menuHit(g, 2, t.x, t.y);
       if (hit == 0) app.forget(picked.mac);
@@ -1467,7 +1477,7 @@ static void updateScreen(uint32_t now) {
   const Alert* a = yoru::pet.guarding() ? app.alerts.current() : nullptr;
   // Once an attack has been dealt with, the cat gets its fight. The alert always comes first.
   static Threat dealt = Threat::Count;
-  if (a && threatInfo(a->ev.threat).critical && !onlyPresence(a->ev.threat)) dealt = a->ev.threat;
+  if (a && !onlyPresence(a->ev.threat)) dealt = a->ev.threat;
   else if (!a && dealt != Threat::Count && view == View::Home) { yoru::fought(dealt); dealt = Threat::Count; }
   if (view == View::Message && int32_t(now - messageUntil) >= 0) {
     show(portal::isOpen() ? View::Portal : backToMenu ? View::Menu : View::Home);
@@ -1477,7 +1487,7 @@ static void updateScreen(uint32_t now) {
   static bool updateShown = false;
   if (page == Page::Update && updateShown != portal::updatesOpen()) { updateShown = portal::updatesOpen(); redraw = true; }
   if (view == View::Menu && page == Page::Update && portal::updatesOpen()) menuUntil = now + kMenuMs;  // stays up until it is used or times out
-  if (view == View::Menu && int32_t(now - menuUntil) >= 0) show(View::Home);
+  if (view == View::Menu && int32_t(now - menuUntil) >= 0) { if (page == Page::Invite) friends::invited(false); show(View::Home); }
   if (view != View::Menu) learningAlert = 0;
   // Alerts take over the screen, except while someone is hunting or setting up. Only red ones interrupt the menu.
   bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game);
@@ -1498,6 +1508,11 @@ static void updateScreen(uint32_t now) {
     } else if (view == View::Home && yoru::at() == yoru::Scr::Home) openMenu(Page::Results);
   }
   if (uint32_t seed; view == View::Home && friends::bugHunt(seed)) startGame(seed);
+  if (view == View::Home && !a && yoru::at() == yoru::Scr::Home && !yoru::busy() && !quietNow()) if (const char* q = friends::invite()) {
+    snprintf(inviteText, sizeof(inviteText), "%s", q);
+    openMenu(Page::Invite);
+    if (app.settings.v4.sound && app.settings.v18.cat) sound::play(sound::Tune::Meow, app.settings.v4.loud);
+  }
   // Told once each time the home WiFi goes away, not again and again.
   static uint32_t lostAt = 0;
   static bool told = false;

@@ -1,0 +1,190 @@
+// Runs the whole program, apart from the drivers, on a computer: the real main loop, screens, cat, card files and play dates.
+// It reads commands from a script, one a line, and writes pictures. See tools/host.sh
+//   run MS | tap X Y | hero | knob I N | menu I N | row I | tile I | shot NAME | film NAME PICTURES
+//   gap N: bluetooth gadgets | tracker | flood | deauth N | twin | buddy N | byes | card PATH.. | xp N | days N | wear COAT FIT THEME | hour H
+#include <Arduino.h>
+#include <deque>
+#include <iostream>
+#include <sstream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <lgfx/v1/panel/Panel_FrameBufferBase.hpp>
+#include "../../src/app.h"
+#include "../../src/around.h"
+#include "../../src/bootguard.h"
+#include "../../src/bt.h"
+#include "../../src/card.h"
+#include "../../src/core/playdate.h"
+#include "../../src/friends.h"
+#include "../../src/lan.h"
+#include "../../src/player.h"
+#include "../../src/portal.h"
+#include "../../src/radio.h"
+#include "../../src/sound.h"
+#include "../../src/ui.h"
+#include "../../src/update.h"
+#include "../../src/yoru.h"
+#include <WiFi.h>
+
+using namespace mc;
+uint64_t hostMicros = 1000000;
+time_t hostClock = 1767170000;
+HostSerial Serial; HostEsp ESP; HostWifi WiFi;
+static uint32_t seed = 12345;
+uint32_t esp_random() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
+void setup(); void loop();
+
+// ---- the screen ----
+static int W = 320, H = 240;
+struct Panel : lgfx::Panel_FrameBufferBase {
+  std::vector<uint8_t> mem; std::vector<uint8_t*> rows;
+  bool init(bool r) override {
+    _write_depth = _read_depth = lgfx::rgb565_2Byte;
+    size_t w = size_t(_cfg.panel_width) * 2;
+    mem.assign(w * _cfg.panel_height, 0); rows.resize(_cfg.panel_height);
+    for (size_t i = 0; i < rows.size(); i++) rows[i] = mem.data() + i * w;
+    _lines_buffer = rows.data();
+    return Panel_FrameBufferBase::init(r);
+  }
+};
+static std::deque<Screen::Tap> taps;
+void Screen::begin(const Settings& s, const BoardInfo& b, bool, bool) {
+  board_ = &b;
+  static Panel p;
+  auto c = p.config();
+  c.memory_width = c.panel_width = uint16_t(W); c.memory_height = c.panel_height = uint16_t(H); c.pin_cs = c.pin_rst = c.pin_busy = -1; c.readable = true;
+  p.config(c);
+  gfx_.setPanel(&p);
+  gfx_.init();
+  gfx_.setColorDepth(16);
+}
+void Screen::brightness(uint8_t) {}
+Screen::Tap Screen::poll() { if (taps.empty()) return {}; Tap t = taps.front(); taps.pop_front(); return t; }
+uint32_t Screen::buttonHeldMs() const { return 0; }
+void Screen::led(bool, bool, bool) {}
+void Screen::calibrate(Settings&) {}
+void Screen::off() {}
+bool Screen::buttonDown() const { return false; }
+const BoardInfo kBoards[] = {{"host", "A computer", PanelType::ST7789, TouchType::ResistiveOwnBus, 240, 320, 21, false, 0, 0, false, true}};
+const int kBoardCount = 1;
+int detectBoard() { return 0; }
+void readScreenChip() {}
+int nextBoard(int) { return 0; }
+
+// ---- what the board would hear and keep ----
+static std::deque<bt::Seen> air;
+static std::deque<MgmtFrame> frames;
+static uint8_t words[27]; static bool speaks = false;
+namespace bt { bool begin() { return true; } void end() {} void tick() {} void focus(bool) {} bool next(Seen& o) { if (air.empty()) return false; o = air.front(); air.pop_front(); return true; }
+  void shout(const uint8_t* w, bool) { speaks = w; if (w) memcpy(words, w, 27); } }
+static bool online_ = false;
+namespace radio { void begin(const char*, bool) {} void end() {} void join(const Settings&) {} void leave() {} bool online() { return online_; } bool everFailed() { return false; } uint8_t channel() { return 6; } Mac connectedBssid() { return Mac(); } void tick() {}
+  bool next(MgmtFrame& o) { if (frames.empty()) return false; o = frames.front(); frames.pop_front(); return true; } uint32_t dropped() { return 0; } void openHotspot(const char*, const char*) {} void closeHotspot() {} bool hotspotOpen() { return false; } int hotspotClients() { return 0; }
+  void scan() {} void scanChannel(uint8_t, const Mac&) {} bool scanning() { return false; } void follow(const Mac&) {} int8_t followed() { return 0; } void allowBackgroundScan(bool) {} void favourite(uint8_t) {} void linger() {} }
+namespace lan { void begin() {} void tick(bool) {} bool next(LanRecord&) { return false; } void setBlocked(const DeviceLists&) {} void setGateway(uint32_t, const Mac&) {} uint32_t blockedCount() { return 0; } uint32_t myIp() { return 0; } uint32_t gatewayIp() { return 0; } void sendBait() {} void startSweep() {} bool sweeping() { return false; } void ask(uint32_t) {} void askName(uint32_t) {} void checkCamera(LanHost&) {} }
+namespace portal { void open() {} void close() {} bool isOpen() { return false; } bool openUpdates() { return false; } void closeUpdates() {} bool updatesOpen() { return false; } const char* updateAddress() { return ""; } const char* updateCode() { return ""; } void tick() {} bool finished(uint32_t) { return false; } }
+namespace update { void tick() {} void trust() {} bool wentBack() { return false; } }
+namespace bootguard { void begin() {} void reached(Stage) {} void watch() {} void alive() {} void restart(bool) { puts("RESTART"); exit(3); } void tick() {} bool crashed() { return false; } bool skipBluetooth() { return false; } bool weakPower() { return false; } const char* story() { return ""; } }
+static const char* const kTune[] = {"none", "SIREN", "chirp", "tick", "happy", "win", "lose", "meow", "purr", "hiss", "crunch", "bubbles"};
+namespace sound { void begin(bool) {} bool possible() { return true; } void play(Tune t, bool) { printf("  ~ %s\n", kTune[int(t)]); } void young(bool) {} void stop() {} bool playing() { return false; } void tick(uint32_t) {} }
+static int coat = 0, fit = 255, theme = 255; static uint32_t xp = 0;
+namespace store {
+void load(Settings& s, DeviceLists&, MacSet<96>&, MacSet<12>&, LogBook&, Journal&, Team&) { s.setupDone = true; s.v4.noJoin = true; s.board = 0; }
+void saveSettings(const Settings&) {} void saveLists(const DeviceLists&) {} void saveLog(const LogBook&) {} void saveJournal(const Journal&) {} void saveTeam(Team&) {} void savePet(const Pet&) {} void saveKnown(const MacSet<96>&) {} void saveTrusted(const MacSet<12>&) {} bool saveFailed() { return false; } void wipe() {}
+void loadPet(Pet&) {} }
+
+static std::vector<FILE*> paks;
+namespace card {
+uint32_t bytesRead = 0, microsRead = 0;
+void begin(bool) {} bool hold(uint32_t) { return !paks.empty(); } void release() {} void tick(uint32_t) {} void flush() {}
+bool File::read(uint32_t s, void* to, int n) { uint32_t us = uint32_t(n) * 512 * 1000 / 1600 + 60; hostMicros += us; bytesRead += uint32_t(n) * 512; memset(to, 0, size_t(n) * 512); return !fseek(paks[piece[0].from], long(s) * 512, SEEK_SET) && fread(to, 1, size_t(n) * 512, paks[piece[0].from]) > 0; }
+Found find(int i, File& f) { if (i >= int(paks.size())) return Found::No; fseek(paks[size_t(i)], 0, SEEK_END); f.sectors = uint32_t(ftell(paks[size_t(i)]) / 512); f.piece[0].from = uint32_t(i); f.pieces = 1; return Found::Yes; }
+}
+
+// ---- other Sentries ----
+struct Peer { PlayDate d; Mac mac; int rssi = -55; bool yes = true; uint32_t next = 0; };
+static std::vector<std::unique_ptr<Peer>> peers;
+static Mac made(int kind, int i) { const uint8_t m[6] = {uint8_t(0xC0 | kind), 0x4F, 0x1A, 0x9C, uint8_t(i >> 8), uint8_t(i)}; return Mac(m); }
+static void adv(const Mac& m, std::vector<uint8_t> d, int rssi) { bt::Seen s; s.mac = m; s.rssi = int8_t(rssi); s.len = uint8_t(d.size()); memcpy(s.data, d.data(), d.size()); s.privateAddress = true; air.push_back(s); }
+
+static int gadgets = 0; static bool tracker = false, wifis = false;
+static uint32_t slowest = 0;
+static void world() {
+  static uint32_t next = 0, count = 0;
+  uint32_t now = millis();
+  for (auto& p : peers) if (int32_t(now - p->next) >= 0) {
+    p->next = now + 100;
+    if (speaks) p->d.hear(words, 27, int8_t(p->rssi), now);
+    p->d.tick(now, esp_random());
+    uint16_t who; if (p->d.ask(who) != PlayDate::Ask::None) p->d.answer(p->yes, now);
+    if (p->d.game() == Date::Battle) p->d.move(int(esp_random() % 3));
+    if (p->d.game() == Date::BugHunt && p->d.since(now) > 9000) p->d.finished(7);
+    if (p->d.game() == Date::Hide && !p->d.hider() && p->d.since(now) > 80000) p->d.reached(now);
+    std::vector<uint8_t> v = {30, 0xFF, 0xFF, 0xFF}; uint8_t b[27]; p->d.say(b); v.insert(v.end(), b, b + 27);
+    adv(p->mac, v, p->rssi);
+    for (auto& q : peers) if (q != p) q->d.hear(b, 27, -50, now);
+  }
+  if (int32_t(now - next) < 0) return;
+  next = now + 1000; count++;
+  for (int i = 0; i < gadgets; i++) adv(made(0, i), {2, 1, 6, 9, 9, 'H', 'e', 'a', 'd', 'p', 'h', 'o', uint8_t('a' + i % 26)}, -50 - i % 40 - int(count % 3));
+  if (tracker) { std::vector<uint8_t> v = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; v.resize(31, 0x5A); adv(made(0, 500), v, -58 - int(count % 5)); }
+  if (wifis) for (int i = 0; i < 8; i++) { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = made(1, i); f.rssi = int8_t(-45 - i * 5); f.rxChannel = f.apChannel = uint8_t(1 + i); snprintf(f.ssid, sizeof(f.ssid), "Neighbour %d", i); frames.push_back(f); }
+}
+static void run(uint32_t ms) { uint32_t end = millis() + ms; while (int32_t(end - millis()) > 0) { world(); uint32_t a = millis(); loop(); slowest = std::max(slowest, millis() - a); } }
+static std::string out = ".";
+static void shot(const std::string& name) {
+  LGFX_Sprite s; s.setColorDepth(16); s.createSprite(W, H);
+  auto& g = app.screen.gfx();
+  std::vector<uint16_t> l(static_cast<size_t>(W));
+  for (int y = 0; y < H; y++) { g.readRect(0, y, W, 1, reinterpret_cast<lgfx::rgb565_t*>(l.data())); s.pushImage(0, y, W, 1, reinterpret_cast<lgfx::rgb565_t*>(l.data())); }
+  size_t len = 0; void* png = s.createPng(&len, 0, 0, W, H);
+  FILE* f = fopen((out + "/" + name + ".png").c_str(), "wb"); fwrite(png, 1, len, f); fclose(f); free(png);
+}
+static void tap(int x, int y) { Screen::Tap t; t.tapped = true; t.x = x; t.y = y; taps.push_back(t); run(120); }
+template <class F> static void tapWhere(F f, const char* what) { for (int y = 2; y < H; y += 3) for (int x = 2; x < W; x += 3) if (f(x, y)) { tap(x + 4 < W ? x + 4 : x, y + 4 < H ? y + 4 : y); return; } printf("  ! no place for %s\n", what); }
+
+int main(int argc, char** argv) {
+  if (argc > 1) out = argv[1];
+  if (argc > 3) { W = atoi(argv[2]); H = atoi(argv[3]); }
+  std::string line;
+  bool up = false;
+  while (std::getline(std::cin, line)) {
+    std::istringstream i(line); std::string c; i >> c; if (c.empty() || c[0] == '#') continue;
+    int a = 0, b = 0, d = 0;
+    printf("%7.1f %s\n", hostMicros / 1e6, line.c_str());
+    if (c == "card") { std::string p; while (i >> p) if (FILE* f = fopen(p.c_str(), "rb")) paks.push_back(f); continue; }
+    if (c == "hour") { i >> a; hostClock = 1767139200 + a * 3600; continue; }
+    if (!up) { up = true; setup(); }
+    auto& g = app.screen.gfx();
+    if (c == "run") { i >> a; run(uint32_t(a)); }
+    else if (c == "tap") { i >> a >> b; tap(a, b); }
+    else if (c == "hero") { tap(W / 3, H / 2 - 20); run(700); }
+    else if (c == "double") { tap(W / 3, H / 2 - 20); tap(W / 3, H / 2 - 20); run(300); }
+    else if (c == "knob") { i >> a >> b; tapWhere([&](int x, int y) { return ui::knobHit(g, b, x, y) == a; }, "knob"); }
+    else if (c == "menu") { i >> a >> b; tapWhere([&](int x, int y) { return ui::menuHit(g, b, x, y) == a; }, "menu"); }
+    else if (c == "tile") { i >> a; tapWhere([&](int x, int y) { return ui::homeTile(g, false, x, y) == a; }, "tile"); run(700); }
+    else if (c == "row") { i >> a; tapWhere([&](int x, int y) { int r = -1; return ui::listHit(g, x, y, r) == ui::ListHit::Row && r == a; }, "row"); }
+    else if (c == "back") tapWhere([&](int x, int y) { int r = -1; return ui::listHit(g, x, y, r) == ui::ListHit::Back; }, "back");
+    else if (c == "shot") { std::string n; i >> n; shot(n); }
+    else if (c == "film") { std::string n; i >> n >> a; for (int k = 0; k < a; k++) { run(66); char t[16]; snprintf(t, sizeof(t), "-%04d", k); shot(n + t); } }
+    else if (c == "gap") i >> gadgets;
+    else if (c == "tracker") tracker = !tracker;
+    else if (c == "wifi") wifis = !wifis;
+    else if (c == "deauth") { i >> a; for (int k = 0; k < a; k++) { MgmtFrame f; f.subtype = 12; f.sa = f.bssid = made(1, 0); f.da = made(2, 1); f.reason = 7; f.rssi = -50; f.rxChannel = 6; f.seq = uint16_t(k * 3); frames.push_back(f); if (k % 5 == 4) run(100); } }
+    else if (c == "flood") { i >> a; for (int k = 0; k < a; k++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(k), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (k % 5 == 4) run(50); } }
+    else if (c == "buddy") { i >> a; auto p = std::make_unique<Peer>(); p->d.setMe(uint16_t(1000 + a), uint8_t(a * 7), uint8_t(a * 5 % 24), 1, uint8_t(a & 3)); p->mac = made(3, a); p->d.open(millis()); peers.push_back(std::move(p)); }
+    else if (c == "near") { i >> a; for (auto& p : peers) p->rssi = a; }
+    else if (c == "propose") { i >> a; peers[0]->d.propose(Date(a), millis(), esp_random()); }
+    else if (c == "peermood") { i >> a; peers[0]->d.mood(uint8_t(a)); }
+    else if (c == "byes") peers.clear();
+    else if (c == "xp") { i >> a; yoru::pet.gain(a); }
+    else if (c == "days") { i >> a; yoru::pet.pass(uint32_t(a) * 1440); }
+    else if (c == "wear") { i >> a >> b >> d; yoru::pet.dress(a, b); yoru::pet.decorate(d); yoru::paint(); }
+    else if (c == "named") yoru::pet.rename(0);
+    else if (c == "scr") { i >> a; yoru::enter(yoru::Scr(a)); }
+    else if (c == "stats") printf("  slowest round %u ms, %.1f pictures a second, %u KB/s\n", slowest, double(player::stats().average), player::stats().used), slowest = 0;
+    else printf("  ? %s\n", c.c_str());
+  }
+}

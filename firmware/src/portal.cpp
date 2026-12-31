@@ -10,6 +10,10 @@
 #include <esp_timer.h>
 
 #include "app.h"
+#include "core/art.h"
+#include "core/names.h"
+#include "player.h"
+#include "yoru.h"
 #include "around.h"
 #include "bt.h"
 #include "card.h"
@@ -431,59 +435,50 @@ static void postHunt() {
   app.huntDevice(m);
 }
 
-// ---- heroes and the field guide ----
+// ---- the cat and the field guide ----
 
-static void getHeroes() {
-  const Team& c = app.team;
-  uint32_t now = millis();
-  char name[32];
+static void getCat() {
+  const mc::Pet& c = yoru::pet;
+  static const char* const feelings[] = {"I feel great!", "I'm happy you're here!", "I'm hungry.", "I need a wash.", "I'm bored. Play with me?", "I'm tired.", "Zzz...", "I feel poorly.", "I'm cross, so I'm not guarding. Feed me, wash me and play with me."};
   Json j;
   j.stream();
-  c.stageName(name, sizeof(name));
-  Hero h = c.hero();
-  j.obj().num("hero", int(h)).str("name", name).num("stage", c.stage()).num("points", long(c.points())).num("next", long(c.nextAt())).num("percent", c.progress())
-   .str("says", c.remark(c.mood(app.alerts.level(), false, now), now / 30000, now)).num("choice", int(c.choice()))
-   .yes("room", h == Hero::None || c.roomToJoin() || app.settings.v7.unlockAll).num("best", h == Hero::None || h == Hero::Eclipse ? -1 : int(Team::bestAt(h)))
-   .num("power", int(c.power())).num("icing", app.settings.v7.icing).yes("unlockAll", app.settings.v7.unlockAll)
-   .num("learned", c.learnedCount()).num("lessons", int(Topic::Count)).list("skills");
-  for (int i = 0; i < int(Skill::Count); i++) { j.comma(); j.raw(String(c.skill(Skill(i))).c_str()); }
-  j.close(']').list("team");
-  for (int i = 1; i <= (c.joined(Hero::Eclipse) ? 4 : 3); i++) j.obj().str("name", Team::heroName(Hero(i))).yes("joined", c.joined(Hero(i))).num("stage", c.stageOf(Hero(i))).num("points", long(c.pointsOf(Hero(i)))).num("power", int(c.powerOf(Hero(i)))).close('}');
-  j.close(']').list("extras");
-  for (int i = 0; i < int(Extra::Count); i++) j.obj().str("name", Team::extraName(Extra(i))).yes("open", Extra(i) == Extra::Power ? c.unlocked(Extra(i)) : app.has(Extra(i))).num("left", long(c.pointsFor(Extra(i)))).close('}');
-  j.close(']').list("powers");
-  for (int i = 1; i < int(Power::Count); i++) { j.comma(); j.quoted(Team::powerName(Power(i))); }
-  j.close(']').list("icings");
-  for (int i = 0; i < art::kIcings; i++) { j.comma(); j.quoted(art::icingName(i)); }
+  j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
+   .str("says", feelings[std::min(8, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit()).num("theme", c.theme())
+   .yes("always", c.always()).yes("hidden", app.settings.v18.hidden).yes("unlockAll", app.settings.v7.unlockAll).yes("card", player::ready())
+   .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
+  for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
+  j.close(']').list("names");
+  for (int i = 0; i < kNameCount; i++) { j.comma(); j.quoted(kNames[i]); }
+  j.close(']').list("coats");
+  for (int i = 0; i < cast::kCoats; i++) { j.comma(); j.quoted(cast::kCoat[i].name); }
+  j.close(']').list("fits");
+  for (int i = 1; i < cast::kFits; i++) { j.comma(); j.quoted(cast::kFit[i]); }
+  j.close(']').list("themes");
+  for (int i = 0; i < cast::kThemes; i++) { j.comma(); j.quoted(cast::kTheme[i].name); }
   j.close(']').close('}');
   sendJson(j);
 }
 
-static void postHeroes() {
+static void postCat() {
+  mc::Pet& c = yoru::pet;
   int v = server.arg("value").toInt();
   String what = server.arg("what");
-  if (what == "icing") {
-    if (!app.has(Extra::Icing)) return reply(false, app.lockedText(Extra::Icing));
-    app.settings.v7.icing = uint8_t(constrain(v, 0, art::kIcings - 1));
-    store::saveSettings(app.settings);
-    return reply(true, "Nice hair!");
-  }
-  bool ok = false;
-  const char* text = "Unknown choice";
-  if (what == "hero" && v > 0 && v < int(Hero::Count)) text = app.pickHero(Hero(v), ok);
-  else if (what == "power" && v > 0 && v < int(Power::Count)) text = app.pickPower(Power(v), ok);
-  else if (what == "fuse") text = app.fuseHeroes(ok);
-  reply(ok, text);
+  const char* text = "Saved";
+  if (what == "name" && v >= 0 && v < kNameCount) { c.rename(v); text = "What a lovely name!"; }
+  else if (what == "coat" && v >= 0 && v < cast::kCoats) { c.dress(v, c.fit()); text = "New fur!"; }
+  else if (what == "fit" && ((v > 0 && v < cast::kFits) || v == Pet::kAuto)) { c.dress(c.coat(), v); text = "Looking good!"; }
+  else if (what == "theme" && ((v >= 0 && v < cast::kThemes) || v == Pet::kAuto)) { c.decorate(v); yoru::paint(); text = "Nice place!"; }
+  else if (what == "always") { c.setAlways(v); text = v ? "It guards whatever happens" : "It stops guarding when it is badly neglected"; }
+  else if (what == "hidden") { app.settings.v18.hidden = v; store::saveSettings(app.settings); text = v ? "Other Sentries can't see it" : "Other Sentries can see it"; }
+  else return reply(false, "Unknown choice");
+  yoru::save();
+  reply(true, text);
 }
 
-// A hero's picture as a BMP, drawn on the spot. The arguments show someone other than the hero on guard.
+// The cat's still picture as a BMP, drawn on the spot.
 static void getPicture() {
   art::Look l = app.look();
   l.mood = Mood::Happy;
-  if (server.hasArg("hero")) l.hero = Hero(constrain(server.arg("hero").toInt(), 1, 4));
-  if (server.hasArg("stage")) l.stage = constrain(server.arg("stage").toInt(), 0, 6);
-  if (server.hasArg("power")) l.power = Power(constrain(server.arg("power").toInt(), 0, 3));
-  l.shadow = server.hasArg("shadow");
   int size = server.hasArg("small") ? 128 : 200;
   uint8_t h[70] = {'B', 'M'};
   auto put = [&](int at, uint32_t v) { for (int i = 0; i < 4; i++) h[at + i] = uint8_t(v >> (8 * i)); };
@@ -514,7 +509,7 @@ static void getGuide() {
   j.obj().list("items");
   for (int i = 0; i < int(Topic::Count); i++) {
     const Lesson& l = lesson(Topic(i));
-    j.obj().num("id", i).str("title", l.title).yes("attack", l.attack).yes("met", app.team.met(Topic(i))).yes("learned", app.team.learned(Topic(i))).yes("best", app.team.hero() != Hero::None && app.team.hero() != Hero::Eclipse && Team::skillFor(Topic(i)) == Team::bestAt(app.team.hero())).list("parts");
+    j.obj().num("id", i).str("title", l.title).yes("attack", l.attack).yes("met", app.team.met(Topic(i))).yes("learned", app.team.learned(Topic(i))).list("parts");
     for (auto* p : l.part) { j.comma(); j.quoted(p); }
     j.close(']').str("question", l.question).list("answers");
     for (auto* a : l.answer) { j.comma(); j.quoted(a); }
@@ -531,17 +526,17 @@ static void postQuiz() {
   if (server.arg("answer").toInt() != l.right) return reply(false, "Not quite. Read it again and have another go.");
   char text[200];
   int won = app.team.learn(Topic(i));
-  if (won) { store::saveTeam(app.team); snprintf(text, sizeof(text), "That's right! %s %s earned %d points!", l.because, Team::heroName(app.team.hero()), won); }
+  if (won) { store::saveTeam(app.team); snprintf(text, sizeof(text), "That's right! %s %s learned something new!", l.because, yoru::pet.name()); yoru::did(Mission::Learn); }
   else snprintf(text, sizeof(text), "That's right! %s", l.because);
   reply(true, text);
 }
 
 static void postGrownUps() {
-  if (flag("off")) { app.settings.v7.unlockAll = false; store::saveSettings(app.settings); return reply(true, "Heroes unlock things by growing again"); }
+  if (flag("off")) { app.settings.v7.unlockAll = false; store::saveSettings(app.settings); return reply(true, "Locked"); }
   String code = server.arg("code");
   code.trim();
   if (!app.grownUps(code.c_str())) return reply(false, "That is not the code. It is in " PRODUCT_NAME "'s README on GitHub.");
-  reply(true, "Every feature is open. Heroes still grow as before.");
+  reply(true, "The grown-ups' part is open");
 }
 
 static void getSettings() {
@@ -780,9 +775,9 @@ static void route() {
   on("/api/lists", HTTP_POST, SignedIn, postLists);
   on("/api/warn", HTTP_POST, SignedIn, postWarn);
   on("/api/hunt", HTTP_POST, SignedIn, postHunt);
-  on("/api/heroes", HTTP_GET, SignedIn, getHeroes);
-  on("/api/heroes", HTTP_POST, SignedIn, postHeroes);
-  on("/api/hero.bmp", HTTP_GET, SignedIn, getPicture);
+  on("/api/cat", HTTP_GET, SignedIn, getCat);
+  on("/api/cat", HTTP_POST, SignedIn, postCat);
+  on("/api/cat.bmp", HTTP_GET, SignedIn, getPicture);
   on("/api/guide", HTTP_GET, SignedIn, getGuide);
   on("/api/quiz", HTTP_POST, SignedIn, postQuiz);
   on("/api/grownups", HTTP_POST, SignedIn, postGrownUps);

@@ -44,9 +44,9 @@ struct Look {
   uint32_t place = 0;            // 0: the theme
   Act act = Act::Idle;
   int8_t front = -1, sign = -1, over = -1;  // Fx, or -1
-  int8_t dx = 0, signDx = 0;
+  int8_t dx = 0, signDx = 0, signDy = 0;
   bool once = false;
-  bool operator==(const Look& o) const { return place == o.place && act == o.act && front == o.front && sign == o.sign && over == o.over && dx == o.dx && signDx == o.signDx && once == o.once; }
+  bool operator==(const Look& o) const { return place == o.place && act == o.act && front == o.front && sign == o.sign && over == o.over && dx == o.dx && signDx == o.signDx && signDy == o.signDy && once == o.once; }
 };
 static uint32_t fxId(int f, int stage) { return f < 0 ? 0 : cast::fx(Fx(f), Fx(f) >= Fx::SignFood ? 0 : stage); }
 static int coatNow() { return scr == Scr::Cats && choice < cast::kCoats ? choice : pet.coat() < cast::kCoats ? pet.coat() : 0; }
@@ -65,14 +65,15 @@ static Look looks;
 static void put(const Look& l) {
   looks = l;
   int stage = pet.stage(), fit = cast::bare(l.act) ? 0 : fitNow(), coat = coatNow();
-  auto part = [](uint32_t id, int coatOf = 0, int dx = 0, bool once = false) { player::Part p; p.id = id; p.coat = coatOf; p.dx = dx; p.once = once; return p; };
+  auto part = [](uint32_t id, int coatOf = 0, int dx = 0, bool once = false, int dy = 0) { player::Part p; p.id = id; p.coat = coatOf; p.dx = dx; p.once = once; p.dy = dy; return p; };
+  const bool meal = l.front >= int(Fx::FoodFish) && l.front <= int(Fx::FoodDonut);  // the bottom of the picture is cut off on a sideways screen
   player::set(player::Place, part(l.place ? l.place : cast::place(themeNow)));
   player::set(player::Over, part(l.place ? l.over >= 0 ? fxId(l.over, stage) : 0 : l.over >= 0 ? fxId(l.over, stage) : cast::kTheme[themeNow].over ? cast::over(themeNow) : 0, 0, 0));
   bool still = l.act == Act::Bath || l.act == Act::Jab || l.act == Act::Sleep;
   player::set(player::Back, part(stage == 3 && !still ? cast::fx(Fx::Legend, stage) : 0, 0, l.dx));
   player::set(player::Cat, part(cast::cat(fit, stage, l.act), coat, l.dx, l.once));
-  player::set(player::Front, part(fxId(l.front, stage), 0, l.front >= int(Fx::FoeBug) ? 0 : l.dx));
-  player::set(player::Sign, part(fxId(l.sign, stage), 0, l.signDx));
+  player::set(player::Front, part(fxId(l.front, stage), 0, l.front >= int(Fx::FoeBug) ? 0 : l.dx, false, meal ? stage ? -4 : -14 : 0));
+  player::set(player::Sign, part(fxId(l.sign, stage), 0, l.signDx, false, l.signDy));
 }
 
 static void shade() {
@@ -148,7 +149,6 @@ static void later(uint8_t kind, int a) {
   if (queued < 4) queue_[queued++] = {kind, a};
 }
 
-static uint32_t set(cast::Set s) { return cast::set(s); }
 static void startWaiting() {
   if (!queued || busy()) return;
   Waiting w = queue_[0];
@@ -159,27 +159,27 @@ static void startWaiting() {
     case QGrew: {
       snprintf(headText, sizeof(headText), "%s grew up!", pet.name());
       snprintf(lineText, sizeof(lineText), "Now a %s", w.a == 1 ? "young cat" : w.a == 2 ? "grown cat with cat's eyes" : "legendary cat");
-      Beat& a = add(Act::Look, 1800, set(cast::Set::BurstGold), int(Fx::Sparkle)); a.head = "Something is happening"; a.hue = 0xF2AE45u; a.tune = sound::Tune::Happy;
-      Beat& b = add(Act::Cheer, 4500, set(cast::Set::BurstGold), int(Fx::Confetti)); b.head = headText; b.line = lineText; b.hue = 0xF2AE45u; b.tune = sound::Tune::Win;
+      Beat& a = add(Act::Look, 1800, cast::set(cast::Set::BurstGold), int(Fx::Sparkle)); a.head = "Something is happening"; a.hue = 0xF2AE45u; a.tune = sound::Tune::Happy;
+      Beat& b = add(Act::Cheer, 4500, cast::set(cast::Set::BurstGold), int(Fx::Confetti)); b.head = headText; b.line = lineText; b.hue = 0xF2AE45u; b.tune = sound::Tune::Win;
       break;
     }
     case QLevel: {
       snprintf(headText, sizeof(headText), "%s level %d!", w.a >= 100 ? "Bluetooth" : "WiFi", w.a % 100);
-      Beat& b = add(Act::Cheer, 3500, set(cast::Set::BurstBlue), int(Fx::Stars)); b.head = headText; b.line = w.a % 100 >= Pet::kLevels ? "As fast as it gets" : "The scan is faster now"; b.hue = 0x5AB4FFu; b.tune = sound::Tune::Win;
+      Beat& b = add(Act::Cheer, 3500, cast::set(cast::Set::BurstBlue), int(Fx::Stars)); b.head = headText; b.line = w.a % 100 >= Pet::kLevels ? "As fast as it gets" : "The scan is faster now"; b.hue = 0x5AB4FFu; b.tune = sound::Tune::Win;
       break;
     }
     case QMission: {
       snprintf(lineText, sizeof(lineText), "%s", Pet::missionText(pet.mission(w.a)));
-      Beat& b = add(Act::Dance, 3500, set(cast::Set::BurstGreen), int(Fx::Notes)); b.head = "Mission done!"; b.line = lineText; b.hue = 0x3DD68Cu; b.tune = sound::Tune::Win;
+      Beat& b = add(Act::Dance, 3500, cast::set(cast::Set::BurstGreen), int(Fx::Notes)); b.head = "Mission done!"; b.line = lineText; b.hue = 0x3DD68Cu; b.tune = sound::Tune::Win;
       break;
     }
     case QFoe: {
       snprintf(headText, sizeof(headText), "%s", cast::kFoe[w.a]);
-      Beat& b = add(Act::Hunt, 4000, set(cast::Set::BurstViolet), int(cast::foe(w.a))); b.look.dx = -50; b.head = headText; b.line = "New in your Hackerdex"; b.hue = 0xA86BFFu; b.tune = sound::Tune::Meow;
+      Beat& b = add(Act::Hunt, 4000, cast::set(cast::Set::BurstViolet), int(cast::foe(w.a))); b.look.dx = -50; b.head = headText; b.line = "New in your list of foes"; b.hue = 0xA86BFFu; b.tune = sound::Tune::Meow;
       break;
     }
     case QFight: {
-      uint32_t arena = set(cast::Set::Arena);
+      uint32_t arena = cast::set(cast::Set::Arena);
       Beat& a = add(Act::Alert, 1400, arena, -1, int(Fx::SignBang)); a.head = "An attack!"; a.hue = 0xFF6B5Eu; a.tune = sound::Tune::Hiss;
       Beat& b = add(Act::Fight, 3200, arena, int(cast::foe(w.a))); b.look.dx = -50; b.head = cast::kFoe[w.a]; b.line = "Yoru fights it off"; b.hue = 0xFF6B5Eu;
       snprintf(lineText, sizeof(lineText), "%s fights it off", pet.name()); b.line = lineText;
@@ -194,11 +194,11 @@ static void startWaiting() {
         {"A Flipper Zero", "Owning one isn't an attack", Fx::SignHack, cast::Set::BurstViolet, 0xA86BFFu}, {"A skimmer part", "Look closely at cash machines", Fx::SignBang, cast::Set::BurstRed, 0xFF6B5Eu},
         {"A hacker's gadget", "I'm keeping an eye on it", Fx::SignHack, cast::Set::BurstViolet, 0xA86BFFu}};
       auto& f = kFound[w.a];
-      Beat& b = add(w.a == 0 || w.a == 3 ? Act::Alert : Act::Look, 2600, set(f.set), w.a == 1 ? int(Fx::Magnify) : -1, int(f.sign)); b.head = f.head; b.line = f.line; b.hue = f.hue; b.tune = sound::Tune::Meow;
+      Beat& b = add(w.a == 0 || w.a == 3 ? Act::Alert : Act::Look, 2600, cast::set(f.set), w.a == 1 ? int(Fx::Magnify) : -1, int(f.sign)); b.head = f.head; b.line = f.line; b.hue = f.hue; b.tune = sound::Tune::Meow;
       break;
     }
     case QFriend: {
-      Beat& b = add(Act::Wave, 3500, set(cast::Set::BurstGold), int(Fx::Hearts), int(Fx::SignFriends)); b.head = "A new friend!"; snprintf(lineText, sizeof(lineText), "%s says hello", kNames[size_t(w.a) < size_t(kNameCount) ? w.a : 0]); b.line = lineText; b.hue = 0xFF7BB0u; b.tune = sound::Tune::Happy;
+      Beat& b = add(Act::Wave, 3500, cast::set(cast::Set::BurstGold), int(Fx::Hearts), int(Fx::SignFriends)); b.head = "A new friend!"; snprintf(lineText, sizeof(lineText), "%s says hello", kNames[size_t(w.a) < size_t(kNameCount) ? w.a : 0]); b.line = lineText; b.hue = 0xFF7BB0u; b.tune = sound::Tune::Happy;
       break;
     }
   }
@@ -321,7 +321,7 @@ static void playWith(int toy) {
 static void wash() {
   if (refused(pet.wash())) return;
   clearShow();
-  uint32_t room = set(cast::Set::Bathroom);
+  uint32_t room = cast::set(cast::Set::Bathroom);
   Beat& a = add(Act::Bath, 6500, room); a.look.over = -1; a.say = "Not the ears! ...Okay, the ears."; a.tune = sound::Tune::Bubbles;
   Beat& b = add(Act::Happy, 2600, 0, int(Fx::Sparkle)); b.say = "Fluffy again!"; b.tune = sound::Tune::Purr;
   play();
@@ -329,7 +329,7 @@ static void wash() {
 static void heal() {
   if (pet.medicine() != Care::Done) { bounce("I'm fine! No needles today."); return; }
   clearShow();
-  uint32_t room = set(cast::Set::Clinic);
+  uint32_t room = cast::set(cast::Set::Clinic);
   Beat& a = add(Act::Poorly, 2000, room, -1, int(Fx::SignIll)); a.say = "Will it hurt?";
   Beat& b = add(Act::Jab, 4200, room, -1, int(Fx::SignJab)); b.say = "Eep!"; b.tune = sound::Tune::Meow;
   Beat& c = add(Act::Happy, 3000, 0, int(Fx::Healing)); c.say = "Better already. Now a nap."; c.tune = sound::Tune::Purr;
@@ -366,14 +366,14 @@ static bool waitTap = false;
 static const char* gameLine = "";
 static char gameText[56];
 static const char* const kMoveName[] = {"a wall", "a bug", "a trick"};
-static const char* const kHint[] = {"It's stacking bricks", "It's hatching a bug", "It hides something"};
+static const char* const kHint[] = {"Stacking bricks?", "Hatching a bug?", "Hiding something?"};
 static constexpr Act kDance[] = {Act::Wave, Act::Happy, Act::Dance, Act::Cheer};
 static int foeNow = 0;
 
 static void finish(bool won, const char* text) {
   pet.result(won);
   clearShow();
-  Beat& b = add(won ? Act::Cheer : Act::Sad, 3400, won ? set(cast::Set::BurstGold) : 0, won ? int(Fx::Confetti) : -1);
+  Beat& b = add(won ? Act::Cheer : Act::Sad, 3400, won ? cast::set(cast::Set::BurstGold) : 0, won ? int(Fx::Confetti) : -1);
   b.head = won ? "You won!" : "Good try!"; b.line = text; b.hue = won ? 0xF2AE45u : 0x5AB4FFu; b.tune = won ? sound::Tune::Win : sound::Tune::Lose;
   play();
 }
@@ -390,7 +390,7 @@ static void duelMove(Move m) {
   int r = duel.play(m);
   snprintf(lineText, sizeof(lineText), "%s used %s", cast::kFoe[foeNow], kMoveName[int(other)]);
   clearShow();
-  uint32_t arena = set(cast::Set::Arena);
+  uint32_t arena = cast::set(cast::Set::Arena);
   Beat& b = add(r > 0 ? Act::Fight : r < 0 ? Act::Dizzy : Act::Look, 1900, arena, int(r > 0 ? cast::beaten(foeNow) : cast::foe(foeNow)));
   b.look.dx = -50; b.head = r > 0 ? "Hit!" : r < 0 ? "Ouch!" : "Same move"; b.line = lineText; b.hue = r > 0 ? 0x3DD68Cu : r < 0 ? 0xFF6B5Eu : 0x5AB4FFu;
   b.tune = r > 0 ? sound::Tune::Happy : r < 0 ? sound::Tune::Hiss : sound::Tune::Tick;
@@ -452,10 +452,10 @@ static void knobs(Panel& p) {
     case Scr::Style: p.head = "Style"; p.icon = Icon::Sparkles; put(Icon::Cat, "Cat"); put(Icon::Shirt, "Outfit"); put(Icon::Palette, "Theme"); put(Icon::Name, "Name"); put(Icon::Back, "Back"); break;
     case Scr::Food: case Scr::Toys: case Scr::Cats: case Scr::Fits: case Scr::Themes: case Scr::Names: case Scr::Dex: {
       static const char* const heads[] = {"Food", "Toys", "", "Cats", "Outfits", "Themes", "Names"};
-      p.head = scr == Scr::Dex ? "Dex" : heads[int(scr) - int(Scr::Food)];
+      p.head = scr == Scr::Dex ? "Foes" : heads[int(scr) - int(Scr::Food)];
       p.icon = scr == Scr::Food ? Icon::Food : scr == Scr::Toys ? Icon::Paw : scr == Scr::Cats ? Icon::Cat : scr == Scr::Fits ? Icon::Shirt : scr == Scr::Themes ? Icon::Palette : scr == Scr::Names ? Icon::Name : Icon::Bug;
       if (scr != Scr::Dex) put(Icon::Check, scr == Scr::Food ? "Feed" : scr == Scr::Toys ? "Play" : "Use it", true);
-      put(Icon::Next, "Next"); put(Icon::Back, "Before");
+      put(Icon::Next, "Next"); put(Icon::Back, "Prev");
       if (options() > 12) put(Icon::Dice, "Random");
       put(Icon::Close, "Back");
       break;
@@ -464,7 +464,7 @@ static void knobs(Panel& p) {
     case Scr::Duel: p.head = "Battle"; p.icon = Icon::Swords; put(Icon::Wall, "Wall"); put(Icon::Bug, "Bug"); put(Icon::Trick, "Trick"); put(Icon::Close, "Stop"); break;
     case Scr::Copy: p.head = "Copy me"; p.icon = Icon::Music; put(Icon::Hand, "Wave"); put(Icon::Smile, "Smile"); put(Icon::Music, "Dance"); put(Icon::Star, "Cheer"); put(Icon::Close, "Stop"); break;
     case Scr::Pounce: p.head = "Pounce"; p.icon = Icon::Paw; put(Icon::Close, "Stop"); break;
-    case Scr::Boxes: p.head = "Lucky box"; p.icon = Icon::Gift; put(Icon::Gift, "Left"); put(Icon::Gift, "Middle"); put(Icon::Gift, "Right"); put(Icon::Close, "Stop"); break;
+    case Scr::Boxes: p.head = "Boxes"; p.icon = Icon::Gift; put(Icon::Gift, "Left"); put(Icon::Gift, "Middle"); put(Icon::Gift, "Right"); put(Icon::Close, "Stop"); break;
     case Scr::Friends: p.head = "Friends"; p.icon = Icon::Friends; p.n = friends::knobs(p.k); break;
     default: break;
   }
@@ -565,7 +565,7 @@ bool tap(int x, int y) {
         clearShow();
         Beat& a = add(Act::Look, 1300, 0, int(Fx::Box)); a.head = "What's in it?"; a.tune = sound::Tune::Tick;
         static const char* const where[] = {"It was in the left one", "It was in the middle one", "It was in the right one"};
-        Beat& b = add(won ? Act::Cheer : Act::Sad, 2600, won ? set(cast::Set::BurstGold) : 0, won ? int(cast::toy(int(rnd(cast::kToys)))) : int(Fx::Puffs));
+        Beat& b = add(won ? Act::Cheer : Act::Sad, 2600, won ? cast::set(cast::Set::BurstGold) : 0, won ? int(cast::toy(int(rnd(cast::kToys)))) : int(Fx::Puffs));
         b.head = won ? "You found the toy!" : "Empty!"; b.line = where[boxWith]; b.hue = won ? 0xF2AE45u : 0x5AB4FFu; b.tune = won ? sound::Tune::Win : sound::Tune::Lose;
         play();
         pet.result(won);
@@ -591,9 +591,9 @@ static void compose(uint32_t now) {
   if (busy()) {
     const Beat& b = beat[beatAt];
     l = b.look;
-    if (b.head[0]) { w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", b.head); snprintf(w.line, sizeof(w.line), "%s", b.line); w.hue = b.hue; }
+    if (b.head[0]) { w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", b.head); snprintf(w.line, sizeof(w.line), "%s", b.line); w.hue = b.hue; if (l.sign >= int(Fx::SignFood) && l.sign <= int(Fx::SignRoom) && !l.signDx) { l.signDx = 10; l.signDy = 42; } }  // beside the head, clear of the words
     else if (scr == Scr::Care || scr == Scr::Food || scr == Scr::Toys) w.top = Top::Needs;
-    if (b.say[0]) { snprintf(w.say, sizeof(w.say), "%s", b.say); w.low = w.top != Top::None; }
+    if (b.say[0]) { snprintf(w.say, sizeof(w.say), "%s", b.say); if (w.top == Top::Needs) w.top = Top::None; w.low = w.top != Top::None; }
   } else switch (scr) {
     case Scr::Home:
       l = idleLook(now);
@@ -612,7 +612,7 @@ static void compose(uint32_t now) {
     case Scr::Cats: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", cast::kCoat[choice].name); snprintf(w.line, sizeof(w.line), "%s, %d of %d", cast::kCoat[choice].about, choice + 1, cast::kCoats); break;
     case Scr::Fits: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? cast::kFit[fitAt(choice)] : "Match the theme"); snprintf(w.line, sizeof(w.line), "%d of %d", choice + 1, options()); break;
     case Scr::Themes: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? cast::kTheme[choice - 1].name : "The season's own"); snprintf(w.line, sizeof(w.line), "%d of %d", choice + 1, options()); break;
-    case Scr::Names: l.act = Act::Wave; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", kNames[choice]); snprintf(w.line, sizeof(w.line), pet.named() ? "%d of %d" : "What shall we call me? %d of %d", choice + 1, kNameCount); break;
+    case Scr::Names: l.act = Act::Wave; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", kNames[choice]); snprintf(w.line, sizeof(w.line), pet.named() ? "%d of %d" : "What is my name? %d of %d", choice + 1, kNameCount); break;
     case Scr::Train:
       w.top = Top::Caption;
       if (training >= 0) {
@@ -639,7 +639,7 @@ static void compose(uint32_t now) {
       break;
     case Scr::Dex: {
       bool met = pet.spotted(choice);
-      l.act = met ? Act::Hunt : Act::Look; l.dx = -50; l.front = int8_t(met ? int(cast::foe(choice)) : int(Fx::SignQ)); if (!met) { l.front = -1; l.sign = int8_t(Fx::SignQ); }
+      l.act = met ? Act::Hunt : Act::Look; l.dx = -50; l.front = int8_t(met ? int(cast::foe(choice)) : int(Fx::SignQ)); if (!met) { l.dx = 0; l.front = int8_t(Fx::Qmarks); }
       w.top = Top::Caption;
       snprintf(w.head, sizeof(w.head), "%s", met ? cast::kFoe[choice] : "Not met yet"); snprintf(w.line, sizeof(w.line), "%d of %d", choice + 1, cast::kFoes);
       if (met) { snprintf(w.say, sizeof(w.say), "%s", foeLine(choice)); w.low = true; }
@@ -647,7 +647,7 @@ static void compose(uint32_t now) {
     }
     case Scr::Duel:
       if (duel.over()) { finish(duel.mine() > 0, cast::kFoe[foeNow]); if (duel.mine() > 0) pet.spot(foeNow); startGame(); break; }
-      l.place = set(cast::Set::Arena); l.act = Act::Idle; l.dx = -50; l.front = int8_t(cast::foe(foeNow));
+      l.place = cast::set(cast::Set::Arena); l.act = Act::Idle; l.dx = -50; l.front = int8_t(cast::foe(foeNow));
       w.top = Top::Score; snprintf(w.head, sizeof(w.head), "%s", cast::kFoe[foeNow]); w.a = int8_t(duel.mine()); w.b = int8_t(duel.other()); snprintf(w.line, sizeof(w.line), "%s", kHint[int(duel.hint())]);
       break;
     case Scr::Copy: {
@@ -669,22 +669,22 @@ static void compose(uint32_t now) {
       w.top = Top::Caption;
       if (int32_t(now - gameUntil) >= 0) {
         if (!waitTap) { waitTap = true; gameUntil = now; }
-        l.act = Act::Alert; l.front = int8_t(Fx::ToyMouse); l.sign = int8_t(Fx::SignBang);
+        l.act = Act::Alert; l.front = int8_t(Fx::ToyMouse);
         snprintf(w.head, sizeof(w.head), "NOW!"); w.hue = 0xFF6B5Eu; snprintf(w.line, sizeof(w.line), "Tap the screen!");
         if (now - gameUntil > 2500) { waitTap = false; gameStep++; gameUntil = now + 1500 + rnd(3500); }
       } else { snprintf(w.head, sizeof(w.head), "Wait for it..."); snprintf(w.line, sizeof(w.line), "Mouse %d of 3. Tap when it shows", gameStep + 1); }
       break;
-    case Scr::Boxes: l.act = Act::Look; l.front = int8_t(Fx::Puffs); w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "Pick a box"); snprintf(w.line, sizeof(w.line), "One of them hides a toy"); l.front = -1; l.sign = int8_t(Fx::SignGift); break;
+    case Scr::Boxes: l.act = Act::Look; l.front = int8_t(Fx::Qmarks); w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "Pick a box"); snprintf(w.line, sizeof(w.line), "One of them hides a toy"); break;
     case Scr::Friends: break;
     default: break;
   }
   if (scr == Scr::Friends && !busy()) {
     friends::Scene f;
     friends::scene(now, f);
-    put(Look{});
+    looks = Look{};
     for (int i = 0; i < player::Slots; i++) player::set(i, f.part[i]);
     if (f.head[0]) { w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", f.head); snprintf(w.line, sizeof(w.line), "%s", f.line); w.hue = f.hue; w.percent = int8_t(f.percent); }
-    if (f.say[0]) { snprintf(w.say, sizeof(w.say), "%s", f.say); w.low = true; }
+    if (f.say[0]) { snprintf(w.say, sizeof(w.say), "%s", f.say); w.low = f.head[0]; }
     if (f.stale) knobsStale = true;
   } else put(l);
   shade();
@@ -712,6 +712,7 @@ void tick(uint32_t now) {
   uint32_t p = app.team.points();
   if (counted && p > points) pet.gain(int(std::min<uint32_t>(p - points, 20)));
   points = p; counted = true;
+  sound::young(pet.stage() == 0);
   if (pet.grew()) later(QGrew, pet.stage());
   if (int m = pet.justFinished(); m >= 0) later(QMission, m);
   if (now - savedAt > 120000 && pet.changed()) save();
@@ -766,7 +767,7 @@ void fought(Threat t) {
   if (f < 0) return;
   static uint32_t last = 0;
   bool fresh = pet.spot(f);
-  if (!last || millis() - last > 60000) { last = millis() | 1; later(QFight, f); pet.fought(clockNow()); }
+  if (!last || millis() - last > (threatInfo(t).critical ? 60000u : 900000u)) { last = millis() | 1; later(QFight, f); pet.fought(clockNow()); }
   if (fresh) later(QFoe, f);
 }
 void found(int kind, int) {

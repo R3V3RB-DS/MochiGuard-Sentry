@@ -17,5 +17,8 @@ void tap(int knob);                           // -1 for the picture
 void scene(uint32_t now, Scene& s);
 bool bugHunt(uint32_t& seed);                 // true once when a shared bug hunt begins
 void bugScore(int points);                    // how it went
-const char* asks();                           // what to ask on the home screen, or nullptr
+const char* asks();                           // what is asked in the den now, or nullptr
+// A pop-up for the home screen, when a Sentry turns up. Each one is asked about once in three hours.
+const char* invite();
+void invited(bool yes);
 }

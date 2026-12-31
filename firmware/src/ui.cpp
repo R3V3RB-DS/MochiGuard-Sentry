@@ -266,7 +266,7 @@ void knobs(Gfx& g, const char* head, Icon icon, const Knob* k, int count, bool f
       bool room = b.h >= 36;
       type::icon(g, k[i].icon, b.x + b.w / 2, b.y + (room ? 13 : 9), room && b.w > 30 ? 20 : 14, ic, fill);
       g.setTextDatum(top_center);
-      if (g.textWidth(k[i].label) <= b.w) g.drawString(k[i].label, b.x + b.w / 2, b.y + b.h - 15);
+      if (g.textWidth(k[i].label) <= b.w + 4) g.drawString(k[i].label, b.x + b.w / 2, b.y + b.h - 15);
       g.setTextDatum(top_left);
     }
   }
@@ -708,9 +708,9 @@ static const Entry kEntries[] = {
   {"Hunt", Icon::Hunt, kGold}, {"Trackers", Icon::Pin, kCoral}, {"Nearby", Icon::Eye, kSky}, {"Radar", Icon::Radar, kMint}, {"Full sweep", Icon::Sweep, kGold}, {"Log", Icon::Log, kGold}, {"Tools", Icon::Wrench, kMint},
   {"Play", Icon::Game, 0}, {"Guard", Icon::Shield, 0}, {"Settings", Icon::Gear, 0},
   {"Care", Icon::Paw, kGold}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
-  {"Hackerdex", Icon::Bug, kCoral}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
+  {"Foes", Icon::Bug, kCoral}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
   {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
-  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Grown-ups", Icon::Key, kGold}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Brightness", Icon::Sun, kGold},
+  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Adults", Icon::Key, kGold}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
   {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kLilac}, {"Badges", Icon::Trophy, kGold}, {"All sounds", Icon::Loud, 0}, {"Alerts only", Icon::Warning, 0}, {"Silent", Icon::Silent, 0},
   {"Launch portal", Icon::Phone, 0}, {"Yes, power off", Icon::Power, 0}, {"No, stay on guard", Icon::Shield, 0}, {"Yes, remove", Icon::Bin, 0}, {"No, keep it", Icon::Close, 0},
   {"Hunt it", Icon::Hunt, 0}, {"Allow", Icon::Check, 0}, {"Remove", Icon::Bin, 0}, {"Log and devices", Icon::Bin, 0}, {"Log only", Icon::Log, 0}, {"Keep all", Icon::Close, 0}};
@@ -787,7 +787,7 @@ void menu(Gfx& g, const char* head, const char* note, const char* const* labels,
   bool tiles = count >= 5;
   g.startWrite();
   g.fillScreen(kBg);
-  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"What to clear?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Grown-ups", Icon::Key}, {"Update me", Icon::Download}, {"Tools", Icon::Wrench}, {"Settings", Icon::Gear}, {"Play", Icon::Game}, {"Games", Icon::Game}, {"Sound", Icon::Loud}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"What to clear?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Adults", Icon::Key}, {"Update me", Icon::Download}, {"Tools", Icon::Wrench}, {"Settings", Icon::Gear}, {"Play", Icon::Game}, {"Games", Icon::Game}, {"Sound", Icon::Loud}};
   Icon hi = tiles ? Icon::Shield : Icon::Info;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   header(g, head, hi, "", tiles ? hi == Icon::Shield ? kGreen : kTeal : kGold);
