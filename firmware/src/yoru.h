@@ -13,13 +13,16 @@ void begin();                    // after the settings were read
 void tick(uint32_t now);         // time goes by for it, whatever is on the screen
 void enter(Scr s);
 Scr at();
+bool roomy();                    // the cat's own buttons, which are large, see ui::roomy
 bool busy();                     // a scene is playing, which a tap ends
 void draw(bool full);            // the buttons beside the picture. The home screen has counters there instead, see main.cpp
 void frame(uint32_t now);        // moves the picture on. Call it as often as possible while it is on screen
 void away();                     // something else is on the screen now
 // A tap on one of its own screens, or one that ends a scene. False when it means nothing here, so the home screen may use it.
 bool tap(int x, int y);
+bool onCat(int x, int y);        // whether a tap landed on the cat itself, rather than beside it
 void stroke();
+bool wantsPlay();                // Play was pressed beside the cat, or left its toys: open the Play menu. True once
 void say(const char* text, uint32_t ms = 6000);
 void drive(bool on);             // it sits in the car, whatever place was chosen
 void paint();                    // gives every screen the colours of the theme

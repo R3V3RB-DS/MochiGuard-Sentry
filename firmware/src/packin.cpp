@@ -1,18 +1,17 @@
 #include "packin.h"
 
-#include <ff.h>
-
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include <new>
 
 #include "core/stage.h"
+#include "fat.h"
 
 namespace packin {
 
 static constexpr UINT kBuf = 2048;     // with the portal open there is little memory to spare
-static std::unique_ptr<FIL> f;
+static fat::File f;
 static std::unique_ptr<uint8_t[]> buf;
 static UINT held = 0;
 static uint32_t got = 0, size = 0, piece = 0, crc = 0, art_ = 0;  // piece: bytes of this piece so far
@@ -43,7 +42,7 @@ const char* start(char drive, int number, uint32_t at, uint32_t total, uint32_t 
   disk = drive;
   if (number < 1 || number > 14 || total < 1024) return "That is not a card file. They are called sentry9.pak and so on.";
   if (at && (at != got || number != number_ || total != size)) return "Start again from the beginning.";
-  std::unique_ptr<FIL> file(new (std::nothrow) FIL);
+  fat::File file = fat::file();
   buf.reset(new (std::nothrow) uint8_t[kBuf]);
   if (!file || !buf) { buf.reset(); return "There is too little memory right now."; }
   char name[24];

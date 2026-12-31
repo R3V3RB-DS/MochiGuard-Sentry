@@ -111,6 +111,7 @@ static void adv(const Mac& m, std::vector<uint8_t> d, int rssi) { bt::Seen s; s.
 
 static int gadgets = 0; static bool tracker = false, wifis = false; static int tagNow = 500;
 static uint32_t slowest = 0;
+static int flipper = 0;  // its signal, 0 for none
 static double speed = -1, along = 0;  // metres a second past houses with a router each 15 metres, below 0 for none
 static void world() {
   static uint32_t next = 0, count = 0;
@@ -127,6 +128,8 @@ static void world() {
     adv(p->mac, v, p->rssi);
     for (auto& q : peers) if (q != p) q->d.hear(b, 27, -50, now);
   }
+  static uint32_t flipAt = 0;
+  if (flipper && int32_t(now - flipAt) >= 0) { flipAt = now + 250; adv(made(0, 777), {2, 1, 6, 3, 3, 0x81, 0x30, 14, 9, 'F', 'l', 'i', 'p', 'p', 'e', 'r', ' ', 'N', 'e', 'm', 'o', 'x'}, flipper - int(esp_random() % 9)); }
   static uint32_t hopAt = 0; static int ch = 0;
   if (speed >= 0 && int32_t(now - hopAt) >= 0) {
     hopAt = now + 350; ch = ch % 13 + 1; along += speed * 0.35;
@@ -172,7 +175,8 @@ int main(int argc, char** argv) {
     auto& g = app.screen.gfx();
     if (c == "run") { i >> a; run(uint32_t(a)); }
     else if (c == "tap") { i >> a >> b; tap(a, b); }
-    else if (c == "hero") { tap(W / 3, H / 2 - 20); run(700); }
+    else if (c == "hero") { tapWhere([&](int x, int y) { return yoru::onCat(x, y) && yoru::onCat(x + 40, y + 40); }, "cat"); run(700); }
+    else if (c == "beside") { tapWhere([&](int x, int y) { return ui::homeHeroHit(g, x, y) && !yoru::onCat(x, y) && y > H / 3; }, "place"); run(700); printf("  %s\n", yoru::at() == yoru::Scr::Home ? "still home" : "! opened"); }
     else if (c == "double") { tap(W / 3, H / 2 - 20); tap(W / 3, H / 2 - 20); run(300); }
     else if (c == "knob") { i >> a >> b; tapWhere([&](int x, int y) { return ui::knobHit(g, b, x, y) == a; }, "knob"); }
     else if (c == "menu") { i >> a >> b; tapWhere([&](int x, int y) { return ui::menuHit(g, b, x, y) == a; }, "menu"); }
@@ -184,6 +188,8 @@ int main(int argc, char** argv) {
     else if (c == "gap") i >> gadgets;
     else if (c == "tracker") tracker = !tracker;
     else if (c == "retag") tagNow++;
+    else if (c == "flipper") i >> flipper;
+    else if (c == "follow") { app.huntDevice(made(0, 777)); }
     else if (c == "speed") { i >> speed; }
     else if (c == "axon") adv(made(0, 900), {5, 0xFF, 0x4D, 0x03, 1, 2}, -60);
     else if (c == "flock") { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = Mac((const uint8_t*)"\xB4\x1E\x52\x01\x02\x03"); f.rssi = -60; f.rxChannel = 6; strcpy(f.ssid, "Flock-A1B2C3"); frames.push_back(f); }

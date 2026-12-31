@@ -36,6 +36,7 @@ struct Part {
   bool operator==(const Part& o) const { return id == o.id && coat == o.coat && dx == o.dx && dy == o.dy && flip == o.flip && once == o.once; }
 };
 void set(int slot, const Part& p);
+bool bounds(int slot, int& x, int& y, int& w, int& h);  // where that clip is in the picture. False when nothing plays there
 int rounds(int slot);                // how often it has played to the end since it was set
 void tint(const mc::Tint& t);
 void hole(int i, int x, int y, int w, int h, int r);  // in the picture, for words on top of it. w 0: none

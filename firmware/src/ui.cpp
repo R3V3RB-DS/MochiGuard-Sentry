@@ -154,6 +154,10 @@ static void bar(Gfx& g, int x, int y, int w, int h, int percent, uint32_t colour
 // Yoru's picture gets nearly the whole screen. Upright it is 240 by 252 with a line above and the counters below. Sideways it
 // loses six rows at the top and bottom, and everything else stands beside it.
 struct HomePlan { bool wide; int px, py, crop, rows, x, y, w, foot; };
+static constexpr int kRoomy = 108;  // height of the large buttons
+static bool roomyNow = false;
+static int hidden = 0;              // rows missing at the top of the picture, for what stands there
+void roomy(bool on) { roomyNow = on; }
 static HomePlan homePlan(Gfx& g) {
   int W = g.width(), H = g.height();
   HomePlan p = {};
@@ -166,6 +170,10 @@ static HomePlan homePlan(Gfx& g) {
   } else {
     p.px = (W - 240) / 2; p.py = 24 + (H - 68 - p.rows) / 2; p.x = p.px; p.w = 240; p.y = p.py - 21; p.foot = p.py + p.rows;
   }
+  if (roomyNow && !p.wide) {  // the picture moves up and keeps its lower part, where the cat is
+    p.py = 24; p.y = 3; p.rows = std::min(252, H - 24 - kRoomy); p.crop = 252 - p.rows; p.foot = p.py + p.rows;
+  }
+  hidden = p.wide ? 0 : p.crop;
   return p;
 }
 void homePicture(Gfx& g, int& x, int& y, int& crop, int& rows) { HomePlan p = homePlan(g); x = p.px; y = p.py; crop = p.crop; rows = p.rows; }
@@ -186,7 +194,6 @@ int homeTile(Gfx& g, bool joined, int x, int y) {
 }
 bool homeHeroHit(Gfx& g, int x, int y) { HomePlan p = homePlan(g); return x >= p.px && x < p.px + 240 && y >= p.py && y < p.py + p.rows; }
 
-bool homeCatHit(Gfx& g, int x, int y) { HomePlan p = homePlan(g); return x >= p.px + 45 && x < p.px + 195 && y >= p.py + p.rows * 3 / 10 && y < p.py + p.rows; }
 
 // The cat's name, in the corner that is left over.
 static void nameTag(Gfx& g, const HomePlan& p, const char* name) {
@@ -237,6 +244,13 @@ void screenBox(Gfx& g, const Box& b, int& x, int& y) { HomePlan p = homePlan(g);
 
 static Button knobBox(Gfx& g, int count, int i) {
   HomePlan p = homePlan(g);
+  if (roomyNow) {
+    if (i == --count) return {ActAllow, "", p.x + p.w - 27, p.y - 3, 27, 22};
+    if (p.wide) { int top = p.y + 23, h = std::min(60, (p.rows - 26) / count); return {ActAllow, "", p.x + 3, top + i * h, p.w - 6, h - 4}; }
+    int rows = count > 3 ? 2 : 1, cols = (count + rows - 1) / rows, h = std::min<int>(76, (g.height() - p.foot - 4) / rows), W = std::min<int>(g.width(), 300), x0 = (g.width() - W) / 2;
+    int x = x0 + i % cols * W / cols, e = x0 + (i % cols + 1) * W / cols;
+    return {ActAllow, "", x + 2, p.foot + 4 + i / cols * h, e - x - 4, h - 4};
+  }
   if (p.wide) { int top = p.y + 21, h = std::min(big(g) ? 48 : 44, (p.rows - 24) / count); return {ActAllow, "", p.x + 3, top + i * h, p.w - 6, h - 4}; }
   int x = p.px + i * 240 / count, e = p.px + (i + 1) * 240 / count;
   return {ActAllow, "", x + 1, p.foot + 3, e - x - 2, 39};
@@ -246,19 +260,28 @@ void knobs(Gfx& g, const char* head, Icon icon, const Knob* k, int count, bool f
   g.startWrite();
   if (full) g.fillScreen(kBg);
   else if (p.wide) g.fillRect(p.x, p.py, p.w, p.rows, kBg);
-  else { g.fillRect(p.px, p.y - 2, 240, 22, kBg); g.fillRect(p.px, p.foot, 240, 44, kBg); }
+  else { g.fillRect(p.px, p.y - 2, 240, 22, kBg); if (roomyNow) g.fillRect(0, p.foot, g.width(), g.height() - p.foot, kBg); else g.fillRect(p.px, p.foot, 240, 44, kBg); }
   g.setTextDatum(top_left);
-  type::icon(g, icon, p.x + 10, p.y + 9, 14, kGold, kBg);
+  const bool slim = roomyNow && p.w < 100;  // no room for a picture beside the word
+  if (!slim) type::icon(g, icon, p.x + 10, p.y + 9, 14, kGold, kBg);
   const type::Font* hf = p.wide && p.w < 100 ? &type::Body14 : &type::Head16;
   ink(g, hf, kText);
-  fitString(g, head, p.x + 20, p.y + 9 - g.fontHeight() / 2, p.w - 22);
+  fitString(g, head, p.x + (slim ? 3 : 20), p.y + 9 - g.fontHeight() / 2, p.w - (slim ? 30 : roomyNow ? 50 : 22));
   for (int i = 0; i < count; i++) {
     Button b = knobBox(g, count, i);
     uint32_t fill = k[i].hot ? kGold : k[i].off ? mix(kBg, kPanel, 60) : kPanel, col = k[i].hot ? kInk : k[i].off ? mix(kDim, kBg, 50) : kText;
+    if (roomyNow && i == count - 1) { type::box(g, b.x, b.y, b.w, b.h, 7, kRaise, kBg); type::icon(g, k[i].icon == Icon::Back ? Icon::Back : Icon::Close, b.x + b.w / 2, b.y + b.h / 2, 14, kText, kRaise); continue; }
     card(g, b.x, b.y, b.w, b.h, 8, fill, kBg, k[i].hot ? mix(kGold, 0xFFFFFFu, 40) : mix(fill, kTeal, 30));
     ink(g, &type::Body14, col, fill);
     uint32_t ic = k[i].hot ? kInk : k[i].off ? col : kTeal;
-    if (p.wide && b.h < 100 && !k[i].tall) {
+    if (roomyNow && b.h >= 40) {
+      int is = b.h >= 90 ? 40 : b.h >= 44 ? 28 : 20, lh = g.fontHeight(), y = b.y + (b.h - is - lh) / 2;
+      type::icon(g, k[i].icon, b.x + b.w / 2, y + is / 2, is, ic, fill);
+      if (int(g.textWidth(k[i].label)) > b.w - 4) g.setFont(&type::Body11);
+      g.setTextDatum(top_center);
+      g.drawString(k[i].label, b.x + b.w / 2, y + is);
+      g.setTextDatum(top_left);
+    } else if (p.wide && b.h < 100 && !k[i].tall) {
       int tw = b.w - 25;
       if (g.textWidth(k[i].label) > tw) g.setFont(&type::Body11);
       type::icon(g, k[i].icon, b.x + 12, b.y + b.h / 2, 14, ic, fill);
@@ -292,7 +315,7 @@ Box bubbleBox(Gfx& g, const char* text, bool low) {
   if (int(g.textWidth(text)) < w) w = std::max<int>(90, g.textWidth(text));
   speech(g, text, w, h);
   Box b;
-  b.w = int16_t(w + 22); b.h = int16_t(h + 12); b.x = int16_t((240 - b.w) / 2); b.y = int16_t(low ? 240 - b.h : 12); b.r = 11;
+  b.w = int16_t(w + 22); b.h = int16_t(h + 12); b.x = int16_t((240 - b.w) / 2); b.y = int16_t(low ? 240 - b.h : hidden + 12); b.r = 11;
   return b;
 }
 void bubble(Gfx& g, const Box& b, const char* text) {
@@ -309,7 +332,7 @@ void bubble(Gfx& g, const Box& b, const char* text) {
   g.endWrite();
 }
 
-Box captionBox(bool line, bool low) { Box b; b.x = 10; b.w = 220; b.h = int16_t(line ? 50 : 32); b.y = int16_t(low ? 240 - b.h : 11); b.r = 10; return b; }
+Box captionBox(bool line, bool low) { Box b; b.x = 10; b.w = 220; b.h = int16_t(line ? 50 : 32); b.y = int16_t(low ? 240 - b.h : hidden + (hidden ? 5 : 11)); b.r = 10; return b; }
 void caption(Gfx& g, const Box& b, const char* head, const char* line, uint32_t colour, int percent) {
   int x, y;
   screenBox(g, b, x, y);
@@ -333,7 +356,7 @@ void caption(Gfx& g, const Box& b, const char* head, const char* line, uint32_t 
   g.endWrite();
 }
 
-Box needsBox() { Box b; b.x = 6; b.y = 10; b.w = 228; b.h = 44; b.r = 10; return b; }
+Box needsBox() { Box b; b.x = 6; b.y = int16_t(hidden + (hidden ? 4 : 10)); b.w = 228; b.h = 44; b.r = 10; return b; }
 void needs(Gfx& g, const Box& b, const int v[4]) {
   static const Icon ic[] = {Icon::Food, Icon::Shower, Icon::Heart, Icon::Moon};
   static const uint32_t hue[] = {0xFFB454u, 0x6CB8FFu, 0xFF7BB0u, 0xA98CFFu};
@@ -617,8 +640,10 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
   }
   bool never = v.silentSec < 0;                      // nothing since the hunt began
   bool heard = !never && v.rssi != 0 && v.silentSec < 20;
-  int pct = heard ? std::max(3, std::min(100, (v.rssi + 95) * 100 / 60)) : 0;  // -95 far, -35 touching
-  const char* word = never || (!heard && v.silentSec < 60) ? "Listening\xE2\x80\xA6" : !heard ? "Lost it" : pct > 80 ? "Right here!" : pct > 60 ? "Hot" : pct > 35 ? "Warm" : "Cold";
+  int pct = heard ? v.percent : 0;
+  static const char* const words[] = {"Cold", "Warm", "Very warm", "Hot", "Very hot", "Right here!"};
+  static const char* const away[] = {"far away", "a few metres", "about a metre", "about 2 feet", "about a foot", "within reach"};
+  const char* word = never || (!heard && v.silentSec < 60) ? "Listening\xE2\x80\xA6" : !heard ? "Lost it" : words[v.step];
   uint32_t col = !heard ? kDim : heat(pct);
   char s[56];
   if (heard) snprintf(s, sizeof(s), "%d dBm  \xC2\xB7  %s", v.rssi, v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
@@ -630,10 +655,7 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
   else if (v.onWifi) snprintf(s, sizeof(s), "Asleep, or on 5 GHz WiFi");
   else snprintf(s, sizeof(s), "Out of range, or it changed address");
   if (heard) {  // and a guess of the distance
-    float d = powf(10, float(-59 - v.rssi) / 25);
-    char at[12];
-    if (d < 1) snprintf(at, sizeof(at), "under 1 m"); else snprintf(at, sizeof(at), "~%u m", unsigned(std::min(99, int(d + 0.5f))) % 100u);
-    snprintf(s, sizeof(s), "%d dBm, %s  \xC2\xB7  %s", v.rssi, at, v.moved && v.hunting % 6 < 2 ? "new address, same tag?" : v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
+    snprintf(s, sizeof(s), "%d dBm, %s  \xC2\xB7  %s", v.rssi, away[v.step], v.moved && v.hunting % 6 < 2 ? "new address, same tag?" : v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
   }
   // A ring of lights that fills as it gets closer, with the word in the middle.
   bool wide = W > H, b = big(g);
@@ -690,10 +712,10 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
   }
   // Where the signal has been, like a spectrum: every column glows from cold at its foot to its own heat at the top.
   int n = v.trailLen, peak = 0;
-  for (int i = 0; i < n; i++) if (v.trail[i]) peak = std::max(peak, std::max(4, std::min(100, (v.trail[i] + 95) * 100 / 60)));
+  for (int i = 0; i < n; i++) peak = std::max(peak, int(v.trail[i]));
   uint32_t face = mix(kBg, 0x000000u, 35), lines = mix(face, kTeal, 22);
   for (int i = 0; i < n; i++) {
-    int x = bx + tw * i / n, w = bx + tw * (i + 1) / n - x, q = v.trail[i] ? std::max(4, std::min(100, (v.trail[i] + 95) * 100 / 60)) : 0, h = bh * q / 100;
+    int x = bx + tw * i / n, w = bx + tw * (i + 1) / n - x, q = v.trail[i], h = bh * q / 100;
     g.fillRect(x, by, w, bh - h, face);
     for (int k = 1; k < 4; k++) if (int ly = by + bh * k / 4; ly < by + bh - h) g.drawFastHLine(x, ly, w, lines);
     for (int k = 0; k < h; k += 4) { int part = std::min(4, h - k); g.fillRect(x, by + bh - k - part, w > 2 ? w - 1 : w, part, mix(heat(k * 100 / bh), face, 45 - 45 * k / std::max(1, h))); }
@@ -701,6 +723,18 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
     if (peak) { int py = by + bh - bh * peak / 100; if (py < by + bh - h && i % 2) g.drawFastHLine(x, py, w, mix(face, kPink, 70)); }
   }
   g.drawRect(bx - 1, by - 1, tw + 2, bh + 2, lines);
+  if (v.found) {
+    int h = wide ? 116 : 132, y = (H - h) / 2, w = W - 2 * m;
+    type::panel(g, m, y, w, h, corner(g), kGold, mix(kGold, 0x000000u, 38), kBg, 0, 2);
+    type::icon(g, Icon::Hunt, W / 2, y + 24, iconL(g), kInk, kGold);
+    ink(g, &type::Head30, kInk, kGold);
+    if (int(g.textWidth("You're on it!")) > w - 16) g.setFont(&type::Head21);
+    g.setTextDatum(top_center);
+    g.drawString("You're on it!", W / 2, y + 42);
+    ink(g, label(g), kInk, kGold);
+    wrapped(g, "It's within reach. Look around you.", W / 2, y + 78, w - 20, y + h - 4);
+    g.setTextDatum(top_left);
+  }
   g.endWrite();
 }
 
@@ -712,7 +746,7 @@ static const Entry kEntries[] = {
   {"Hunt", Icon::Hunt, kGold}, {"Trackers", Icon::Pin, kCoral}, {"Nearby", Icon::Eye, kSky}, {"Radar", Icon::Radar, kMint}, {"Full sweep", Icon::Sweep, kGold}, {"Log", Icon::Log, kGold}, {"Tools", Icon::Wrench, kMint},
   {"Play", Icon::Game, 0}, {"Guard", Icon::Shield, 0}, {"Settings", Icon::Gear, 0},
   {"Care", Icon::Paw, kGold}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
-  {"Foes", Icon::Bug, kCoral}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
+  {"Foes", Icon::Bug, kCoral}, {"Toys", Icon::Paw, kSky}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
   {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
   {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Adults", Icon::Key, kGold}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
   {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kLilac}, {"Badges", Icon::Trophy, kGold}, {"All sounds", Icon::Loud, 0}, {"Alerts only", Icon::Warning, 0}, {"Silent", Icon::Silent, 0},
@@ -723,8 +757,8 @@ static Entry entry(const char* s) {
   return {s, Icon::None, kTeal};
 }
 
-// The guard menu has nine entries: one that stands out, six tiles, and two buttons at the bottom. The play menu has nine tiles and two buttons.
-static constexpr int kMainMenu = 9, kPlayMenu = 11;
+// The guard menu has nine entries: one that stands out, six tiles, and two buttons at the bottom. The play menu has ten tiles and two buttons.
+static constexpr int kMainMenu = 9, kPlayMenu = 12;
 static Button menuButton(Gfx& g, int count, int i) {
   int W = g.width(), H = g.height(), m = margin(g), gap = big(g) ? 10 : 7;
   bool wide = W > H, tiles = count >= 5;
@@ -739,8 +773,8 @@ static Button menuButton(Gfx& g, int count, int i) {
   int y = listFoot(g) + 4, fh = H - y - 6, top = headHeight(g) + 1, left = m, foot = y - gap;
   if (count == kPlayMenu) {
     int half = (W - 2 * m - gap) / 2;
-    if (i >= 9) return {ActAllow, "", m + (i - 9) * (half + gap), y, half, fh};
-    count = 9;
+    if (i >= 10) return {ActAllow, "", m + (i - 10) * (half + gap), y, half, fh};
+    count = 10;
   } else if (count == kMainMenu) {
     int half = (W - 2 * m - gap) / 2;
     if (i >= 7) return {ActAllow, "", m + (i - 7) * (half + gap), y, half, fh};
@@ -804,7 +838,7 @@ void menu(Gfx& g, const char* head, const char* note, const char* const* labels,
   for (int i = 0; i < count; i++) {
     Button b = menuButton(g, count, i);
     bool sweep = count == kMainMenu && !i, main = !tiles && !i && (count > 2 || !strcmp(labels[0], "Launch portal"));
-    if (tiles && i < (count == kMainMenu ? 7 : count == kPlayMenu ? 9 : count - 1) && !(sweep && b.w > 2 * b.h)) tile(g, b, labels[i], sweep);
+    if (tiles && i < (count == kMainMenu ? 7 : count == kPlayMenu ? 10 : count - 1) && !(sweep && b.w > 2 * b.h)) tile(g, b, labels[i], sweep);
     else pill(g, b.x, b.y, b.w, b.h, labels[i], entry(labels[i]).i, main || sweep ? kGold : kRaise, main || sweep ? kInk : kText, kBg);
   }
   g.endWrite();

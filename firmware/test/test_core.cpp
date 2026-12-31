@@ -1,6 +1,7 @@
 // Runs on a normal computer: see tools/test.sh
 #include <cmath>
 #include "../src/core/motion.h"
+#include "../src/core/warmth.h"
 #include <cstdlib>
 #include <ctime>
 #include <string>
@@ -831,7 +832,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 21);
+  CHECK(firmwareVersion() == 22);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -1477,7 +1478,27 @@ static void test_motion() {
   d.road(true); d.onAdv(Mac(axon), axon, sizeof(axon), -50, 2000, false); CHECK(sink.count(Threat::Camera) == 1);
 }
 
+// The levels come from a film of a hunt on a real board: -70 to -74 with the Flipper at 2 feet, -46 to -52 right beside it.
+static void test_warmth() {
+  auto play = [](Warmth& w, int level, int secs, uint32_t& t, int& changes, int each = 300) {
+    static uint32_t n = 7;
+    for (uint32_t end = t + uint32_t(secs) * 1000; t < end; t += uint32_t(each)) { n = n * 1103515245u + 12345u; int was = w.step(); w.hear(int8_t(level - int(n >> 20) % 9), t); changes += w.step() != was; }
+  };
+  for (int each : {100, 300, 1000}) {
+    Warmth w; w.start(0); uint32_t t = 5000; int c = 0;
+    CHECK(!w.percent());
+    play(w, -92, 30, t, c, each); CHECK(w.step() == Warmth::Cold);
+    play(w, -69, 20, t, c, each); CHECK(w.step() == Warmth::Hot);
+    c = 0; play(w, -69, 600, t, c, each); CHECK(!c && w.step() == Warmth::Hot);          // two feet, for ten minutes: it holds still
+    play(w, -57, 10, t, c, each); CHECK(w.step() == Warmth::VeryHot);
+    play(w, -46, 10, t, c, each); CHECK(w.step() == Warmth::OnIt && w.percent() > 83);
+    play(w, -84, 15, t, c, each); CHECK(w.step() == Warmth::Warm || w.step() == Warmth::Cold);
+  }
+  Warmth r; r.start(20); r.hear(-50, 1); CHECK(r.step() == Warmth::Hot);
+}
+
 int main() {
+  test_warmth();
   test_motion();
   testStage();
   testPet();

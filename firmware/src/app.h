@@ -64,3 +64,4 @@ struct App {
   void turnScreen();       // a quarter turn, straight away
 };
 extern App app;
+const char* lowestDuring();  // what it was doing when the least memory was free

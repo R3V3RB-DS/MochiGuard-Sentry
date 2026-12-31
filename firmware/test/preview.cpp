@@ -166,9 +166,9 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
     ui::alert(s, make(Threat::EvilTwin, Source::Wifi, "Uses your WiFi name with no password", -48, 1), "HomeNetwork", look(2, 0, 0, 0));
     save(s, p + "eviltwin.png");
     static const int8_t none[60] = {0};
-    ui::hunt(s, {"AirTag", -54, 1, 0, 0, none, 60, false, false, false, 9}, true);
+    ui::hunt(s, {"AirTag", -54, 4, 72, false, 1, 0, 0, none, 60, false, false, false, 9}, true);
     save(s, p + "hunt.png");
-    { int8_t t[60]; for (int i = 0; i < 60; i++) t[i] = int8_t(i < 6 ? 0 : -92 + i * 2 / 3 + (i * 7) % 9); ui::hunt(s, {"AirTag", -54, 1, 0, 0, t, 60, false, true, false, 9}, true); save(s, p + "trail.png"); }
+    { int8_t t[60]; for (int i = 0; i < 60; i++) t[i] = int8_t(i < 6 ? 0 : 5 + i + (i * 7) % 15); ui::hunt(s, {"AirTag", -54, 4, 72, false, 1, 0, 0, t, 60, false, true, false, 9}, true); save(s, p + "trail.png"); }
     ui::message(s, "Blocked", PRODUCT_NAME " now ignores everything this device sends. To take it off your WiFi, block it in your router too.", 0x2FBF71u);
     save(s, p + "message.png");
   }

@@ -545,7 +545,7 @@ static void getSettings() {
   const Settings& s = app.settings;
   static const long spare = long(ESP.getFreeSketchSpace()) - long(ESP.getSketchSize());  // slow, so asked once
   Json j;
-  j.obj().num("version", firmwareVersion()).num("minutes", long(esp_timer_get_time() / 60000000)).num("heap", long(ESP.getFreeHeap())).num("heapLow", long(ESP.getMinFreeHeap())).num("flashFree", spare).num("sensitivity", s.sensitivity).num("trackerMinutes", s.trackerMinutes).yes("alertNew", s.alertNew)
+  j.obj().num("version", firmwareVersion()).num("minutes", long(esp_timer_get_time() / 60000000)).num("heap", long(ESP.getFreeHeap())).str("heapWhen", lowestDuring()).num("heapLow", long(ESP.getMinFreeHeap())).num("flashFree", spare).num("sensitivity", s.sensitivity).num("trackerMinutes", s.trackerMinutes).yes("alertNew", s.alertNew)
    .num("brightness", s.brightness).yes("shield", s.shield).str("ssid", s.ssid).yes("noJoin", s.v4.noJoin || !s.ssid[0])
    .yes("speaker", sound::possible()).num("sound", s.v4.sound).yes("loud", s.v4.loud).yes("huntTicks", s.v4.huntTicks)
    .yes("quiet", s.v4.quiet).num("quietFrom", s.v4.quietFrom).num("quietTo", s.v4.quietTo).yes("pinned", !s.pinned.isZero()).yes("unlockAll", s.v7.unlockAll).str("chip", screenChip()).str("board", kBoards[app.board].label)

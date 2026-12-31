@@ -6,14 +6,8 @@
 #ifdef SENTRY_EMULATOR
 #include <esp_flash.h>
 #endif
-#include <diskio.h>
 #include <esp_timer.h>
-#include <esp_vfs_fat.h>
-#include <fcntl.h>
-#include <ff.h>
 #include <sd_diskio.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include <memory>
 #include <new>
@@ -23,32 +17,42 @@
 #include "core/art.h"
 #include "bootguard.h"
 #include "core/clock.h"
+#include "fat.h"
 #include "packin.h"
 
 namespace card {
 
 static constexpr int kCs = 5, kClk = 18, kMiso = 19, kMosi = 23;
-static constexpr const char* kLog = "/sd/" PRODUCT_FILE "-log.csv";
-static constexpr const char* kOld = "/sd/" PRODUCT_FILE "-log-old.csv";
-static constexpr const char* kFound = "/sd/" PRODUCT_FILE "-found.csv";
-static constexpr const char* kFoundOld = "/sd/" PRODUCT_FILE "-found-old.csv";
+// On the drive that the card got, see on().
+static constexpr const char* kLog = "/" PRODUCT_FILE "-log.csv";
+static constexpr const char* kOld = "/" PRODUCT_FILE "-log-old.csv";
+static constexpr const char* kFound = "/" PRODUCT_FILE "-found.csv";
+static constexpr const char* kFoundOld = "/" PRODUCT_FILE "-found-old.csv";
 static constexpr uint32_t kMaxFound = 20000000;  // about 200,000 finds, and as many again in the older file
 static constexpr uint32_t kMaxBytes = 1000000;  // about 10,000 events, then the older file is replaced
 static constexpr uint32_t kWriteMs = 60000, kRetryMs = 600000;  // looking for a missing card stalls the sentry a little
-static constexpr uint32_t kRoom = 14000;        // the file system needs about 10 KB for a moment
+static constexpr uint32_t kRoom = 9000;         // the file system needs about 1.5 KB for a moment
 
 static SPIClass spi(VSPI);
 static State state = {false, false, false, 0, 0, 0};
 static uint8_t drive = 0xFF;                    // set while the card is powered up and answering
-static bool mounted = false, held = false;
+static bool held = false;
+static fat::Disk disk;                          // while the file system is in use
+static fat::File out, in;
 static uint32_t speed = 8000000, nextAt = 8000;
-static int reading = -1, part = 0;
+static int part = 0;
 uint32_t bytesRead = 0, microsRead = 0;
 
+static void leave() {
+  if (!disk) return;
+  char d[3] = {char('0' + drive), ':', 0};
+  f_mount(nullptr, d, 0);
+  disk.reset();
+}
 static void drop() {
+  leave();
   if (drive != 0xFF) { sdcard_unmount(drive); sdcard_uninit(drive); spi.end(); }
   drive = 0xFF;
-  mounted = false;
 }
 static bool wake() {
   if (!state.possible) return false;
@@ -60,20 +64,19 @@ static bool wake() {
   return true;
 }
 static bool mount() {
-  if (mounted) return true;
-  bool ok = wake() && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > kRoom;
-  if (ok) mounted = sdcard_mount(drive, "/sd", 1, false);  // false: never format someone's card
+  if (disk) return true;
+  bool ok = wake() && fat::mounts(drive) && heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > kRoom;
+  if (ok && (disk = fat::disk())) {
+    char d[3] = {char('0' + drive), ':', 0};
+    if (f_mount(disk.get(), d, 1) != FR_OK) leave();
+  }
+  const bool mounted = bool(disk);
   if (ok && !mounted) drop();
   if (ok || drive == 0xFF) state.present = mounted;
   return mounted;
 }
 static void unmount() {  // the card itself stays awake while it is held
-  if (mounted) {
-    char d[3] = {char('0' + drive), ':', 0};
-    f_mount(nullptr, d, 0);
-    esp_vfs_fat_unregister_path("/sd");
-    mounted = false;
-  }
+  leave();
   if (!held) drop();
 }
 
@@ -122,7 +125,7 @@ Found find(int number, File& out) {
 #endif
   if (!mount()) return Found::No;
   Found r = Found::No;
-  std::unique_ptr<FIL> f(new (std::nothrow) FIL);
+  fat::File f = fat::file();
   char name[24];
   snprintf(name, sizeof(name), number ? "%c:/sentry%d.pak" : "%c:/sentry.pak", '0' + drive, number + 1);
   if (f && f_open(f.get(), name, FA_READ) == FR_OK) {
@@ -147,21 +150,25 @@ Found find(int number, File& out) {
   return r;
 }
 
-static uint32_t sizeOf(const char* path) { struct stat s; return stat(path, &s) ? 0 : uint32_t(s.st_size); }
-static bool there(const char* path) { struct stat s; return !stat(path, &s); }
+struct Path { char s[36]; };
+static Path on(const char* name) { Path p; snprintf(p.s, sizeof(p.s), "%c:%s", '0' + drive, name); return p; }
+static bool there(const char* name) { FILINFO i; return f_stat(on(name).s, &i) == FR_OK; }
+static uint32_t sizeOf(const char* name) { FILINFO i; return f_stat(on(name).s, &i) == FR_OK ? uint32_t(i.fsize) : 0; }
+static void unlink(const char* name) { f_unlink(on(name).s); }
+static bool put(const char* s, size_t n) { UINT did = 0; return out && f_write(out.get(), s, UINT(n), &did) == FR_OK && did == n; }
+static bool shut() { bool ok = out && f_close(out.get()) == FR_OK; out.reset(); return ok; }
 
 void begin(bool fitted) { state.possible = fitted; }
 
-static int appendTo(const char* path, const char* old, uint32_t most, const char* head) {
-  if (sizeOf(path) > most) { unlink(old); rename(path, old); }
-  bool fresh = !there(path);
-  int f = ::open(path, O_WRONLY | O_CREAT | O_APPEND, 0666);
-  if (f >= 0 && fresh && ::write(f, head, strlen(head)) <= 0) { ::close(f); return -1; }
-  return f;
+static bool appendTo(const char* path, const char* old, uint32_t most, const char* head) {
+  if (sizeOf(path) > most) { unlink(old); f_rename(on(path).s, on(old).s); }
+  out = fat::file();
+  if (out && f_open(out.get(), on(path).s, FA_WRITE | FA_OPEN_APPEND) != FR_OK) out.reset();
+  if (out && !f_size(out.get()) && !put(head, strlen(head))) shut();
+  return bool(out);
 }
 
 // Everything that was found, once for each time it turns up. It goes straight from the detectors' memory to the card.
-static int foundFile = -1;
 static bool foundOk = true;
 static bool anyNew() {
   static bool any;
@@ -170,17 +177,16 @@ static bool anyNew() {
   return any;
 }
 static void writeFound() {
-  foundFile = appendTo(kFound, kFoundOld, kMaxFound, mc::kFoundHead);
-  foundOk = foundFile >= 0;
+  foundOk = appendTo(kFound, kFoundOld, kMaxFound, mc::kFoundHead);
   if (foundOk) around::unnoted([](const around::Item& i) {
     static const char* const kinds[] = {"Tracker", "Camera", "Flipper Zero", "Skimmer part", "Suspicious", "Bluetooth", "WiFi network", "On your WiFi"};
     char line[260];
     uint32_t up = uint32_t(esp_timer_get_time() / 1000000), ago = i.ago / 1000, clock = uint32_t(time(nullptr));
     size_t len = mc::foundLine({clock > ago ? clock - ago : 0, up > ago ? up - ago : 0, kinds[i.group & 7], i.named ? i.name : "", i.what, i.mac, i.source, i.rssi}, app.settings.v4.tzMinutes, line, sizeof(line));
-    foundOk = ::write(foundFile, line, len) == int(len);
+    foundOk = put(line, len);
     return foundOk;
   });
-  if (foundFile >= 0) foundOk = !::close(foundFile) && foundOk;
+  if (out) foundOk = shut() && foundOk;
 }
 
 void flush() {
@@ -188,15 +194,14 @@ void flush() {
   if ((!log && !found) || !mount()) return;
   bool ok = true;
   if (log) {
-    int f = appendTo(kLog, kOld, kMaxBytes, mc::kCsvHead);
-    ok = f >= 0;
+    ok = appendTo(kLog, kOld, kMaxBytes, mc::kCsvHead);
     char line[160];
     for (int i = app.journal.size() - 1; i >= 0 && ok; i--) {  // oldest first
       if (!app.journal.pending(i)) continue;
       size_t len = mc::csvLine(app.journal.at(i), app.settings.v4.tzMinutes, line, sizeof(line));
-      ok = ::write(f, line, len) == int(len);
+      ok = put(line, len);
     }
-    if (f >= 0) ok = !::close(f) && ok;
+    if (out) ok = shut() && ok;
     if (ok) app.journal.written();
   }
   if (ok && found) { writeFound(); ok = foundOk; }
@@ -217,9 +222,9 @@ const State& check() {
   if (mount()) {
     state.bytes = sizeOf(kLog) + sizeOf(kOld);
     state.found = sizeOf(kFound) + sizeOf(kFoundOld);
-    uint64_t total = 0, left = 0;
-    esp_vfs_fat_info("/sd", &total, &left);
-    state.freeMb = uint32_t(left >> 20);
+    DWORD left = 0;
+    FATFS* fs = nullptr;
+    state.freeMb = f_getfree(on("").s, &left, &fs) == FR_OK ? uint32_t(uint64_t(left) * fs->csize / 2048) : 0;
     unmount();
     nextAt = millis();  // a card that was just put in gets what is waiting
   } else state.bytes = state.freeMb = state.found = 0;
@@ -237,18 +242,23 @@ bool open(uint32_t& bytes, bool found) {
 }
 
 int read(uint8_t* buf, int cap) {
-  while (part < 2 || reading >= 0) {
-    if (reading < 0) { reading = ::open(part++ ? (ofFound ? kFound : kLog) : ofFound ? kFoundOld : kOld, O_RDONLY); continue; }
-    int n = int(::read(reading, buf, size_t(cap)));
-    if (n > 0) return n;
-    ::close(reading);
-    reading = -1;
+  while (part < 2 || in) {
+    if (!in) {
+      const char* name = part++ ? (ofFound ? kFound : kLog) : ofFound ? kFoundOld : kOld;
+      in = fat::file();
+      if (in && f_open(in.get(), on(name).s, FA_READ) != FR_OK) in.reset();
+      continue;
+    }
+    UINT n = 0;
+    if (f_read(in.get(), buf, UINT(cap), &n) == FR_OK && n) return int(n);
+    f_close(in.get());
+    in.reset();
   }
   return 0;
 }
 
 void close() {
-  if (reading >= 0) { ::close(reading); reading = -1; }
+  if (in) { f_close(in.get()); in.reset(); }
   unmount();
 }
 

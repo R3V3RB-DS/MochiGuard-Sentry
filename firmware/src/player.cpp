@@ -140,6 +140,12 @@ void set(int i, const Part& p) {
   part[i] = p;
   if (stage) load(i);
 }
+bool bounds(int i, int& x, int& y, int& w, int& h) {
+  const Layer* l = slot[i].layer.get();
+  if (!l) return false;
+  x = l->left(); y = l->top(); w = l->width(); h = l->height();
+  return true;
+}
 int rounds(int i) { return slot[i].layer ? slot[i].layer->rounds() : 1; }
 
 void tint(const Tint& t) {

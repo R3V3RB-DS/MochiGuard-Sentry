@@ -479,10 +479,14 @@ static void knobs(Panel& p) {
   }
 }
 
+static bool caring() { return scr >= Scr::Care && scr <= Scr::Names && scr != Scr::Home; }
+static bool away_() { return busy() && beat[beatAt].look.place; }  // in the bath or at the doctor's: the whole picture, and no buttons
+bool roomy() { return caring() && player::ready() && !away_(); }
 void draw(bool full) {
   static Panel p;
   knobs(p);
   if (scr == Scr::Home) return;
+  if (caring() && away_()) p.n = 0;
   ui::knobs(app.screen.gfx(), p.head, p.icon, p.k, p.n, full);
 }
 
@@ -503,6 +507,20 @@ static void use() {
   Beat& b = add(Act::Cheer, 2600, 0, int(Fx::Stars)); static char keep[72]; memcpy(keep, t, sizeof(keep)); b.say = keep; b.tune = sound::Tune::Meow;
   play();
 }
+
+bool onCat(int x, int y) {
+  auto& g = app.screen.gfx();
+  int l, t, w, h, px, py, crop, rows;
+  if (!ui::homeHeroHit(g, x, y)) return false;
+  if (!player::ready() || !player::bounds(player::Cat, l, t, w, h)) return true;  // no picture: a tap anywhere looks for the card
+  ui::homePicture(g, px, py, crop, rows);
+  x -= px; y -= py - crop;
+  const int mid = l + w / 2, half = std::min(w / 2, 62) + 3;  // a clip can be wider than the cat, for a swinging tail
+  return x >= mid - half && x < mid + half && y >= t - 4 && y < t + h + 6;
+}
+
+static bool playMenu = false;
+bool wantsPlay() { bool w = playMenu; playMenu = false; return w; }
 
 bool tap(int x, int y) {
   uint32_t now = millis();
@@ -527,7 +545,7 @@ bool tap(int x, int y) {
   int hit = ui::knobHit(app.screen.gfx(), p.n, x, y);
   if (scr == Scr::Friends) { friends::tap(hit); knobsStale = true; return true; }
   if (hit < 0) {
-    if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y) && !ui::homeCatHit(app.screen.gfx(), x, y)) { enter(Scr::Home); return true; }  // beside the cat
+    if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y) && !onCat(x, y)) { enter(Scr::Home); return true; }  // beside the cat
     if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y)) { stroke(); if (!pet.asleep()) { bounce("Purrrrr.", Act::Happy, int(Fx::SignHeart)); voice(sound::Tune::Purr); } } return true; }
   bool last = hit == p.n - 1;
   voice(sound::Tune::Tick);
@@ -536,7 +554,7 @@ bool tap(int x, int y) {
       switch (hit) {
         case 0: enter(Scr::Food); break;
         case 1: wash(); break;
-        case 2: enter(Scr::Toys); break;
+        case 2: playMenu = true; break;
         case 3: sleepNow(!pet.asleep()); break;
         case 4: heal(); break;
         case 5: enter(Scr::Style); break;
@@ -545,7 +563,7 @@ bool tap(int x, int y) {
       break;
     case Scr::Style: { static constexpr Scr to[] = {Scr::Cats, Scr::Fits, Scr::Themes, Scr::Names, Scr::Care}; enter(to[hit]); break; }
     case Scr::Food: case Scr::Toys: case Scr::Cats: case Scr::Fits: case Scr::Themes: case Scr::Names: case Scr::Dex: {
-      if (last) { bool first = scr == Scr::Names && !pet.named(); if (first) pet.rename(pet.nameIndex()); enter(first || scr == Scr::Dex ? Scr::Home : scr == Scr::Food || scr == Scr::Toys ? Scr::Care : Scr::Style); break; }
+      if (last) { bool first = scr == Scr::Names && !pet.named(); if (first) pet.rename(pet.nameIndex()); playMenu = scr == Scr::Toys; enter(first || scr == Scr::Dex ? Scr::Home : scr == Scr::Food || scr == Scr::Toys ? Scr::Care : Scr::Style); break; }
       if (scr == Scr::Dex) hit++;
       if (!hit) { bool first = scr == Scr::Names && !pet.named(); use(); if (first) scr = Scr::Home, knobsStale = true; break; }
       int n = options();

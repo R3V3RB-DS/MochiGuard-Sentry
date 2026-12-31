@@ -1,6 +1,7 @@
 // MochiGuard: a WiFi and Bluetooth sentry for ESP32 CYD boards.
 #include "core/name.h"
 #include "core/motion.h"
+#include "core/warmth.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <driver/rtc_io.h>
@@ -54,7 +55,6 @@ static int kinStart = 0;      // and the page that row was on
 static bool tapHero = false;                // or whether it landed on the cat
 static int tapTile = -1;                    // the counter on the home screen that the first tap landed on
 static bool backToMenu = false;
-static Page backTo = Page::Main;           // where the page that is open was opened from
 static Page groupBack = Page::Around;
 static bool sweepHere = false;             // the running sweep was started on the board, so its results belong on screen
 static Topic topic = Topic::Networks;      // the lesson on screen
@@ -72,9 +72,11 @@ static uint32_t btAt = 0;
 static uint32_t shownAlert = 0, shownRepeats = 0;
 
 static HuntTarget target;
-static float huntRssi = 0, huntSlow = 0;
+static Warmth warmth;
+static uint32_t onItUntil = 0;  // the sign that it is within reach
+static bool onItTold = false;
 static bool huntMoved = false;  // it changed its address on the way
-static uint32_t huntHeard = 0, huntFrom = 0, huntBefore = 0;  // when it was last heard, when the hunt began, and how long before that it was heard
+static uint32_t huntFrom = 0, huntBefore = 0;  // when the hunt began, and how long before that it was heard
 
 static constexpr uint32_t kLearnMs = 600000;       // first 10 minutes on a network
 static constexpr uint32_t kBluetoothDelayMs = 4000;  // let WiFi settle first
@@ -222,8 +224,9 @@ const char* App::act(uint32_t id, Action action) {
 void App::startHunt(const HuntTarget& t) {
   sweep::cancel();
   target = t;
-  huntRssi = huntSlow = 0;
-  huntHeard = 0;
+  // Routers and phones send much louder than a Flipper Zero, and most other gadgets somewhat.
+  { const BleRecord* r = ble.find(t.mac); warmth.start(t.source == Source::Wifi || t.source == Source::Lan ? 20 : r && r->kind == BleKind::Flipper ? 0 : 6); }
+  onItUntil = 0; onItTold = false;
   huntFrom = millis();
   huntBefore = 0;
   if (around::Item it; around::find(t.mac, it)) huntBefore = it.ago / 1000;
@@ -301,7 +304,7 @@ static void keepTrail(uint32_t now) {
   static uint32_t next = 0;
   if (view != View::Hunt || !target.tag || int32_t(now - next) < 0) return;
   next = now + 1000;
-  uint32_t quietSince = huntHeard ? huntHeard : huntFrom - huntBefore * 1000;
+  uint32_t quietSince = warmth.heard() ? warmth.heard() : huntFrom - huntBefore * 1000;
   if (int32_t(now - quietSince) < 7000) return;
   Mac to;
   if (!app.ble.successor(target.mac, target.kind, quietSince, now, to)) return;
@@ -314,10 +317,12 @@ static void keepTrail(uint32_t now) {
 static void huntSample(int8_t rssi) {
   if (!rssi) return;
   uint32_t now = millis();
-  if (!huntRssi || now - huntHeard > 20000) huntRssi = huntSlow = rssi;
-  huntRssi += (rssi - huntRssi) * 0.35f;
-  huntSlow += (rssi - huntSlow) * 0.08f;
-  huntHeard = now;
+  warmth.hear(rssi, now);
+  if (warmth.step() <= Warmth::Hot) onItTold = false;
+  if (warmth.step() < Warmth::OnIt || onItTold) return;
+  onItTold = true;
+  onItUntil = (now + 4000) | 1;
+  if (app.settings.v4.sound && app.settings.v18.cat) sound::play(sound::Tune::Happy, app.settings.v4.loud);
 }
 
 // ---- sentry ----
@@ -596,6 +601,11 @@ static uint32_t longestGap = 0;  // between two rounds of the main loop, since t
 static size_t freeNow() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
 static size_t freeLow() { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
 
+static size_t lowest = SIZE_MAX;
+static const char* lowestWas = "start";
+const char* lowestDuring() { return lowestWas; }
+static void watchMemory(const char* doing) { if (size_t l = freeLow(); l < lowest) { lowest = l; lowestWas = doing; } }
+
 static void drawNoCard() {
   player::State s = player::state();
   const char* what = s == player::State::NoFile ? "No sentry.pak" : s == player::State::Damaged ? "Card trouble" : s == player::State::Pieces ? "Card too full" : s == player::State::Old ? "Old card files" : "No memory card";
@@ -615,7 +625,7 @@ static int boardRows(ui::MenuRow* r) {  // seven of them
   snprintf(r[n].under, 48, "%u, %u, %u, %u  (failed %u)", unsigned(s.speed[0]), unsigned(s.speed[1]), unsigned(s.speed[2]), unsigned(s.speed[3]), unsigned(s.failures)); n++;
   row(r[n], type::Icon::Chip, "Memory free");
   snprintf(r[n].right, 24, "%u KB", unsigned(freeNow() / 1024));
-  snprintf(r[n].under, 48, "Lowest %u, biggest piece %u", unsigned(freeLow() / 1024), unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024)); n++;
+  snprintf(r[n].under, 48, "Lowest %u (%s), piece %u", unsigned(freeLow() / 1024), lowestWas, unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024)); n++;
   row(r[n], type::Icon::Radar, "Longest pause");
   snprintf(r[n].right, 24, "%u ms", unsigned(longestGap)); snprintf(r[n].under, 48, "WiFi messages missed: %u", unsigned(radio::dropped())); n++;
   row(r[n], type::Icon::Download, "Program space free");
@@ -693,9 +703,8 @@ static uint32_t menuMs(Page p) {
   return p == Page::Launch ? kLaunchMs : p == Page::Around || p == Page::Group || p == Page::Radar || p == Page::Channels || p == Page::Mix || p == Page::Hunting || p == Page::Sweep || p == Page::Results || p == Page::Lesson || p == Page::Quiz || p == Page::Game ? 300000 : kMenuMs;
 }
 
-static Page lastMenu = Page::Main;  // Guard or Play, whichever was used last
+static bool playFromCat = false;  // the Play menu was opened beside the cat, so Close goes back there
 static void openMenu(Page p) {
-  if (p == Page::Main || p == Page::Play) lastMenu = p;
   page = p;
   pageStart = 0;
   menuUntil = millis() + menuMs(p);
@@ -713,7 +722,7 @@ static void since(uint32_t then, char* out, size_t cap) {
 }
 
 static const char* const kMenu[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
-static const char* const kPlay[] = {"Care", "Games", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
+static const char* const kPlay[] = {"Care", "Games", "Toys", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
 static const char* const kGames[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
 static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Adults", "Light", "Board", "Power off", "Back"};
 static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Back"};
@@ -1074,7 +1083,7 @@ static void drawMenu(bool force) {
   auto& g = app.screen.gfx();
   switch (page) {
     case Page::Main: ui::menu(g, "Guard", "", kMenu, 9); return;
-    case Page::Play: ui::menu(g, "Play", "", kPlay, 11); return;
+    case Page::Play: ui::menu(g, "Play", "", kPlay, 12); return;
     case Page::Games: ui::menu(g, "Games", "", kGames, 7); return;
     case Page::Settings: ui::menu(g, "Settings", "", kSettings, 10); return;
     case Page::Sounds: { const auto& v = app.settings; ui::menu(g, "Sound", !v.v4.sound ? "Now: silent. The screen still warns you." : v.v18.cat ? "Now: all sounds. Needs a speaker on the board." : "Now: only alerts make a sound.", kSounds, 4); return; }
@@ -1262,24 +1271,25 @@ static void onMenuTap(const Screen::Tap& t) {
         case 4: startSweep(); break;
         case 5: openMenu(Page::Log); break;
         case 6: openMenu(Page::Tools); break;
-        case 7: openMenu(Page::Play); break;
+        case 7: playFromCat = false; openMenu(Page::Play); break;
         case 8: openMenu(Page::Settings); break;
       }
       break;
     case Page::Play:
-      switch (ui::menuHit(g, 11, t.x, t.y)) {
-        case -2: show(View::Home); break;
+      switch (ui::menuHit(g, 12, t.x, t.y)) {
+        case -2: if (playFromCat) openYoru(yoru::Scr::Care); else show(View::Home); break;  // back to where it was opened
         case 0: openYoru(yoru::Scr::Care); break;
         case 1: openMenu(Page::Games); break;
-        case 2: openYoru(yoru::Scr::Friends); break;
-        case 3: openYoru(yoru::Scr::Style); break;
-        case 4: openYoru(yoru::Scr::Train); break;
-        case 5: openMenu(Page::Mission); break;
-        case 6: openYoru(yoru::Scr::Dex); break;
-        case 7: openMenu(Page::Guide); break;
-        case 8: openMenu(Page::MyCat); break;
-        case 9: openMenu(Page::Main); break;
-        case 10: openMenu(Page::Settings); break;
+        case 2: openYoru(yoru::Scr::Toys); break;
+        case 3: openYoru(yoru::Scr::Friends); break;
+        case 4: openYoru(yoru::Scr::Style); break;
+        case 5: openYoru(yoru::Scr::Train); break;
+        case 6: openMenu(Page::Mission); break;
+        case 7: openYoru(yoru::Scr::Dex); break;
+        case 8: openMenu(Page::Guide); break;
+        case 9: openMenu(Page::MyCat); break;
+        case 10: openMenu(Page::Main); break;
+        case 11: openMenu(Page::Settings); break;
       }
       break;
     case Page::Games: {
@@ -1430,7 +1440,7 @@ static void onMenuTap(const Screen::Tap& t) {
     case Page::Driving: {
       int hit = ui::menuHit(g, 3, t.x, t.y);
       if (hit == 0) ride(Ride::No);
-      if (hit == 1) openMenu(lastMenu); else if (hit >= 0) show(View::Home);
+      if (hit == 1) openMenu(Page::Main); else if (hit >= 0) show(View::Home);
       break;
     }
     case Page::Remove: {
@@ -1478,10 +1488,13 @@ static void onTap(const Screen::Tap& t) {
     case View::Home:
       // Boards without touch have only BOOT, and it opens the portal.
       if (t.button) { openMenu(Page::Launch); break; }
-      if (yoru::tap(t.x, t.y)) break;
+      if (yoru::tap(t.x, t.y)) {
+        if (yoru::wantsPlay()) { playFromCat = true; openMenu(Page::Play); }
+        break;
+      }
       // Wait a moment to see whether a second tap follows.
-      if (firstTapAt) { firstTapAt = 0; openMenu(riding == Ride::On ? Page::Driving : tapTile < 0 && tapHero ? lastMenu : Page::Main); }
-      else { firstTapAt = millis() | 1; tapTile = ui::homeTile(app.screen.gfx(), !(app.settings.v4.noJoin || !app.settings.ssid[0]), t.x, t.y); tapHero = ui::homeHeroHit(app.screen.gfx(), t.x, t.y); }
+      if (firstTapAt) { firstTapAt = 0; openMenu(riding == Ride::On ? Page::Driving : Page::Main); }
+      else { firstTapAt = millis() | 1; tapTile = ui::homeTile(app.screen.gfx(), !(app.settings.v4.noJoin || !app.settings.ssid[0]), t.x, t.y); tapHero = yoru::onCat(t.x, t.y); }
       break;
     case View::Menu:
       onMenuTap(t);
@@ -1497,6 +1510,7 @@ static void onTap(const Screen::Tap& t) {
       }
       break;
     case View::Hunt:
+      if (onItUntil) { onItUntil = millis() | 1; break; }  // only the sign goes
       stopHunt();
       break;
     case View::Message:
@@ -1536,10 +1550,9 @@ static void updateSound(uint32_t now) {
   const auto& s = app.settings.v4;
   sound::tick(now);
   if (view == View::Hunt) {
-    if (!s.sound || !s.huntTicks || !huntHeard || now - huntHeard > 3000 || sound::playing() || (int32_t(now - nextAt) < 0 && nextAt - now < 2000)) return;
+    if (!s.sound || !s.huntTicks || !warmth.heard() || now - warmth.heard() > 3000 || sound::playing() || (int32_t(now - nextAt) < 0 && nextAt - now < 2000)) return;
     sound::play(sound::Tune::Tick, s.loud);
-    // -90 dBm is far, -40 dBm is right here.
-    float near = constrain((huntRssi + 90) / 50, 0.0f, 1.0f);
+    float near = float(warmth.percent()) / 100;
     nextAt = now + uint32_t(1200 - near * 1100);
     return;
   }
@@ -1556,6 +1569,7 @@ static void updateSound(uint32_t now) {
   if (s.sound > (red ? 0 : 1) && !quietNow()) sound::play(red ? sound::Tune::Siren : sound::Tune::Chirp, s.loud);
 }
 
+static bool signShown = false;
 static void updateScreen(uint32_t now) {
   auto& g = app.screen.gfx();
   // A cat that was left alone for well over a week refuses. What happens is still written in the log.
@@ -1630,7 +1644,9 @@ static void updateScreen(uint32_t now) {
   static bool wasOwn = false;
   if (view == View::Home) {
     bool own = yoru::at() != yoru::Scr::Home, stale = yoru::stale(), fresh = redraw || (stale && !player::ready());
-    if (fresh || (stale && !own) || own != wasOwn) fresh = true;
+    static bool wasRoomy = false;
+    if (fresh || (stale && !own) || own != wasOwn || wasRoomy != yoru::roomy()) fresh = true;
+    ui::roomy(wasRoomy = yoru::roomy());
     if (fresh || stale || (!own && int32_t(now - nextHome) >= 0)) {
       if (own) yoru::draw(fresh); else drawHome(fresh);
       redraw = false; wasOwn = own; nextHome = now + 5000;
@@ -1656,13 +1672,14 @@ static void updateScreen(uint32_t now) {
   } else if (view == View::Portal && redraw) {
     ui::connect(g, app.apName, app.apKey, !app.settings.setupDone, app.settings.setupDone ? "Tap to close" : "Picture wrong? Press BOOT");
     redraw = false;
-  } else if (view == View::Hunt && (redraw || int32_t(now - nextHunt) >= 0)) {
-    float diff = huntRssi - huntSlow;
+  } else if (view == View::Hunt && (redraw || (onItUntil && int32_t(now - onItUntil) >= 0) || (int32_t(now - nextHunt) >= 0 && !signShown))) {
+    if (onItUntil && int32_t(now - onItUntil) >= 0) { onItUntil = 0; redraw = true; }
+    signShown = onItUntil;
     static int8_t trail[60];
     static uint32_t nextTrail = 0;
-    if (redraw && int32_t(now - nextTrail) > 3000) memset(trail, 0, sizeof(trail));
-    if (redraw || int32_t(now - nextTrail) >= 0) { memmove(trail, trail + 1, sizeof(trail) - 1); trail[sizeof(trail) - 1] = huntHeard && now - huntHeard < 3000 ? int8_t(huntRssi) : 0; nextTrail = now + 1000; }
-    ui::hunt(g, {target.name, int(huntRssi), diff > 1.5f ? 1 : diff < -1.5f ? -1 : 0, huntHeard ? int((now - huntHeard) / 1000) : -1, int(huntBefore), trail, int(sizeof(trail)), target.source == Source::Lan, yoru::pet.stage() >= 2, huntMoved, int((now - huntFrom) / 1000)}, redraw);
+    if (redraw && int32_t(now - nextTrail) > 6000) memset(trail, 0, sizeof(trail));
+    if (redraw || int32_t(now - nextTrail) >= 0) { memmove(trail, trail + 1, sizeof(trail) - 1); trail[sizeof(trail) - 1] = warmth.heard() && now - warmth.heard() < 3000 ? int8_t(warmth.percent()) : 0; nextTrail = now + 1000; }
+    ui::hunt(g, {target.name, warmth.rssi(), int(warmth.step()), warmth.percent(), onItUntil != 0, warmth.trend(), warmth.heard() ? int((now - warmth.heard()) / 1000) : -1, int(huntBefore), trail, int(sizeof(trail)), target.source == Source::Lan, yoru::pet.stage() >= 2, huntMoved, int((now - huntFrom) / 1000)}, redraw);
     redraw = false;
     nextHunt = now + 250;
   }
@@ -1678,7 +1695,7 @@ static void updateScreen(uint32_t now) {
 
   bool red = view == View::Alert && a && threatInfo(a->ev.threat).critical, amber = view == View::Alert && !red && !quiet;
   bool on = now % 600 < 300;
-  app.screen.led((red || amber) && on, amber && on, view == View::Hunt && huntHeard && now - huntHeard < 150);
+  app.screen.led((red || amber) && on, amber && on, view == View::Hunt && warmth.heard() && now - warmth.heard() < 150);
 }
 
 void setup() {
@@ -1767,10 +1784,13 @@ void loop() {
   else if (now - roomAt > 60000 && now - roomAt < 0x80000000u) { saveEverything(); bootguard::restart(true); }
   readRadio(now);
   followNetwork(now);
+  watchMemory("listening");  // WiFi and Bluetooth take what they need at any time
   portal::tick();
+  watchMemory("portal");
   now = millis();
   update::tick();
   card::tick(now);
+  watchMemory("card log");
   updateSound(now);
   feedTeam(now);
   sweep::tick(now);
@@ -1819,7 +1839,9 @@ void loop() {
   }
   if (view != View::Home) { player::stop(); yoru::away(); }
   if (portal::isOpen() || portal::updatesOpen()) player::release();  // the phone needs the memory more
+  watchMemory("menus");
   updateScreen(millis());  // a tap may be newer than the start of this round
+  watchMemory("pictures");
   static uint32_t lastRound = 0;
   uint32_t round = millis();
 #ifdef SENTRY_EMULATOR

@@ -59,6 +59,9 @@ void score(Gfx& g, const Box& b, const char* left, const char* right, int hearts
 struct Knob { type::Icon icon; const char* label; bool hot = false, off = false, tall = false; };
 void knobs(Gfx& g, const char* head, type::Icon icon, const Knob* k, int count, bool full);
 int knobHit(Gfx& g, int count, int x, int y);
+// Large buttons beside the cat, two rows of them on an upright screen, with the last one as a cross in the corner. The picture
+// gives up its top for that. Draw everything again after a change.
+void roomy(bool on);
 
 void homeNoCard(Gfx& g, const art::Look& l, const char* what, const char* todo);
 
@@ -68,10 +71,12 @@ void message(Gfx& g, const char* title, const char* body, uint32_t colour);
 struct Hunt {
   const char* name;
   int rssi;           // smoothed, 0 = not heard yet
+  int step, percent;  // how close, see core/warmth.h
+  bool found;         // within reach: a sign that says so covers the picture
   int trend;          // -1 colder, 0 steady, 1 warmer
   int silentSec;      // -1: nothing heard since the hunt began
   int before;         // seconds between the last time it was heard and the start of the hunt, 0 = unknown
-  const int8_t* trail;  // signal once a second, oldest first, 0 = not heard
+  const int8_t* trail;  // percent once a second, oldest first, 0 = not heard
   int trailLen;
   bool onWifi;        // follows a device on your WiFi
   bool eyes;          // with the cat's eyes, for a grown cat
@@ -93,7 +98,6 @@ enum class ListHit { None, Back, More, Row, Action };
 ListHit listHit(Gfx& g, int x, int y, int& row, const char* action = nullptr);  // action: the small button at the top, if there is one
 
 bool homeHeroHit(Gfx& g, int x, int y);
-bool homeCatHit(Gfx& g, int x, int y);   // on the cat itself, not beside it
 // The mini game. Only what changed is drawn. flash: the box just tapped or -1, and whether that was right.
 void game(Gfx& g, const mc::Game& v, uint32_t now, int flash, bool good, bool full);
 int gameHit(Gfx& g, int x, int y);  // a box, -1 for none, -2 for Stop
