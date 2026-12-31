@@ -60,7 +60,7 @@ static constexpr Theme kTheme[kThemes] = {
     {"New Year", "Happy New Year!", {0x0865, 0x10A9, 0x212F, 0xFECD, 0xFB78}, true, 58},
     {"Gamer bedroom", "One more round.", {0x0864, 0x18A8, 0x290D, 0xFA7B, 0x5F9F}, true, 59},
     {"Blossom night", "Pretty. Still guarding.", {0x1886, 0x28EA, 0x496E, 0xFC79, 0xFECD}, true, -1},
-    {"On a boat", "Captain Yoru on deck.", {0x0928, 0x11CB, 0x1A8F, 0x5E9F, 0xFECD}, true, 60},
+    {"On a boat", "Your captain is on deck.", {0x0928, 0x11CB, 0x1A8F, 0x5E9F, 0xFECD}, true, 60},
     {"On a plane", "Window seat. Mine.", {0x1128, 0x19AC, 0x2A50, 0x8E9F, 0xFD8B}, true, 61},
     {"Road trip", "Are we there yet?", {0x18A6, 0x3109, 0x518D, 0xFCCB, 0x5F19}, true, 62},
     {"Motorbike", "Vroom. Obviously.", {0x1064, 0x28C6, 0x4129, 0xFAEB, 0xFECD}, true, 63},

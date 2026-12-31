@@ -1025,7 +1025,7 @@ static void drawMenu(bool force) {
     }
     case Page::GrownUps:
       if (app.settings.v7.unlockAll) ui::menu(g, "Grown-ups", yoru::pet.always() ? "Always guard is on: the cat never stops guarding, however cross it is." : "Always guard is off: a cat left alone for over a week stops guarding until it is looked after.", kAlways, 3);
-      else ui::menu(g, "Grown-ups", "Launch the portal, open Yoru and type the code from the README. Then Always guard can be switched here.", kGrownUps, 2);
+      else ui::menu(g, "Grown-ups", "Launch the portal, open Cat and type the code from the README. Then Always guard can be switched here.", kGrownUps, 2);
       return;
     case Page::Sweep: {
       static int drawn = -1;
