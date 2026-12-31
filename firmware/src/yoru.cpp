@@ -54,7 +54,7 @@ struct Look {
   bool once = false;
   bool operator==(const Look& o) const { return place == o.place && act == o.act && front == o.front && sign == o.sign && over == o.over && dx == o.dx && signDx == o.signDx && signDy == o.signDy && once == o.once; }
 };
-static uint32_t fxId(int f, int stage) { return f < 0 ? 0 : cast::fx(Fx(f), Fx(f) >= Fx::SignFood ? 0 : stage); }
+static uint32_t fxId(int f, int stage) { return f < 0 ? 0 : cast::fx(Fx(f), Fx(f) >= Fx::SignFood && Fx(f) < Fx::BrokeGuitar ? 0 : stage); }
 static int coatNow() { return scr == Scr::Cats && choice < cast::kCoats ? choice : pet.coat() < cast::kCoats ? pet.coat() : 0; }
 static int themeFor(int t) {
   if (t < cast::kThemes) return t;
@@ -693,7 +693,7 @@ static void duelMove(Move m) {
 
 // ---- talking: a friend to turn to, see core/talk.h. The diary is written here, and only here ----
 
-static Talk chatting;
+static std::unique_ptr<Talk> talkNow;   // only there while it talks: 800 bytes is a lot here
 static int lineAt = 0;            // which of its lines is up. The answers come with the last one
 static bool written = false, breathing = false, rough = false;  // rough: the last talk was about something hard. Never saved
 static uint32_t breathFrom = 0;
@@ -705,30 +705,30 @@ static bool diaryOn() { return app.settings.v27.diary == 1 && mc::words::open();
 static bool note(bool all) {  // one line in the diary. Not all: someone stopped halfway, so only the feeling goes in
   std::unique_ptr<char[]> l(new (std::nothrow) char[320]);
   if (!l) return false;
-  const size_t n = diaryLine(clockNow(), millis() / 1000, app.settings.v4.tzMinutes, chatting.feeling, all ? chatting.why : "", all ? chatting.more : "", l.get(), 320);
+  const size_t n = diaryLine(clockNow(), millis() / 1000, app.settings.v4.tzMinutes, talkNow->feeling, all ? talkNow->why : "", all ? talkNow->more : "", l.get(), 320);
   written = true;
   return card::diary(l.get(), uint32_t(n));
 }
-static void endTalk() { if (diaryOn() && !written && chatting.worth()) note(false); chatting.fresh(); written = breathing = false; }
+static void endTalk() { if (!talkNow) return; if (diaryOn() && !written && talkNow->worth()) note(false); talkNow->fresh(); written = breathing = false; }
 
 static void own(const char* text, Act act, int prop) {  // a step that isn't on the card
-  chatting.lines = chatting.buttons = lineAt = 0;
-  Talk::Line& l = chatting.line[chatting.lines++];
+  talkNow->lines = talkNow->buttons = lineAt = 0;
+  Talk::Line& l = talkNow->line[talkNow->lines++];
   snprintf(l.text, sizeof(l.text), "%s", text);
   l.act = uint8_t(act); l.prop = int8_t(prop);
   knobsStale = true;
 }
 static void reply(Icon i, const char* label, uint16_t next) {
-  Talk::Button& b = chatting.button[chatting.buttons++];
+  Talk::Button& b = talkNow->button[talkNow->buttons++];
   b.icon = uint8_t(i); b.next = next;
   snprintf(b.label, sizeof(b.label), "%s", label);
 }
 static bool step(uint16_t s) {
   const uint32_t r = esp_random();
   const bool on = diaryOn();
-  if (!chatting.go(s, age(), on, you(), r)) return false;
+  if (!talkNow->go(s, age(), on, you(), r)) return false;
   // Only say that it is in the diary when it is.
-  if (on && chatting.write() && chatting.worth() && !written && !note(true)) chatting.go(s, age(), false, you(), r);
+  if (on && talkNow->write() && talkNow->worth() && !written && !note(true)) talkNow->go(s, age(), false, you(), r);
   lineAt = 0; knobsStale = true;
   return true;
 }
@@ -758,7 +758,7 @@ static void follow(uint16_t next) {
       const int n = mc::words::count(Lines::Joke);
       if (!n || !mc::words::fields(Lines::Joke, int(at++ % uint32_t(n)), b, sizeof(b), f, 2)) { topics(); return; }
       own(f[0], Act::Think, -1);
-      Talk::Line& l = chatting.line[chatting.lines++];
+      Talk::Line& l = talkNow->line[talkNow->lines++];
       snprintf(l.text, sizeof(l.text), "%s", f[1]); l.act = uint8_t(Act::Laugh); l.prop = -1;
       reply(Icon::Smile, "Another", Talk::Joke); reply(Icon::Back, "Back", NextStart);
       return;
@@ -789,9 +789,11 @@ static void follow(uint16_t next) {
 static void beginTalk() {
   const From from = talkFrom;
   talkFrom = From::Start;
+  if (!talkNow) talkNow.reset(new (std::nothrow) Talk);
+  if (!talkNow) { scr = Scr::Home; return; }  // no room for it now
   library::again();
   if (pet.asleep()) pet.sleep(false);
-  chatting.fresh(); written = breathing = false;
+  talkNow->fresh(); written = breathing = false;
   const auto& v = app.settings.v27;
   if (!v.age && step(mc::words::AgeStep)) return;
   if (!v.diary && mc::words::open() && step(mc::words::DiaryStep)) return;
@@ -801,22 +803,22 @@ void about() { talkFrom = From::About; enter(Scr::Talk); }
 
 static void talkTap(int hit) {  // -1: somewhere beside the buttons
   if (breathing) { if (hit == 0) { breathing = false; topics(); } return; }
-  const bool more = lineAt + 1 < chatting.lines;
-  if (hit == (more ? 1 : chatting.buttons)) { follow(Talk::Done); return; }
+  const bool more = lineAt + 1 < talkNow->lines;
+  if (hit == (more ? 1 : talkNow->buttons)) { follow(Talk::Done); return; }
   if (more) { lineAt++; knobsStale = true; return; }  // a tap anywhere turns the page
   if (hit < 0) return;
   voice(sound::Tune::Tick);
   stroke();
-  const uint16_t next = chatting.choose(hit);
+  const uint16_t next = talkNow->choose(hit);
   if (next == Talk::Done || next < NextFeel) {
     static const char* const hard[] = {"Sad", "Angry", "Worried"};
-    if (chatting.feeling[0]) { rough = chatting.secret(); for (const char* h : hard) rough = rough || !strcmp(h, chatting.feeling); }
+    if (talkNow->feeling[0]) { rough = talkNow->secret(); for (const char* h : hard) rough = rough || !strcmp(h, talkNow->feeling); }
   }
   follow(next);
 }
 static void talk(uint32_t now, Look& l, Words& w) {
   if (!breathing) {
-    const Talk::Line& t = chatting.line[lineAt];
+    const Talk::Line& t = talkNow->line[lineAt];
     l.act = Act(t.act); l.front = t.prop;
     snprintf(w.say, sizeof(w.say), "%s", t.text);
     return;
@@ -863,7 +865,7 @@ void enter(Scr s) {
   if (training >= 0 && s != Scr::Train) training = -1;
   if (scr == Scr::Friends && s != Scr::Friends) friends::leave();
   Scr before = scr;
-  if (before == Scr::Talk) endTalk();
+  if (before == Scr::Talk) { endTalk(); if (s != Scr::Talk) talkNow.reset(); }
   scr = s;
   enteredAt = touchedAt = millis();
   knobsStale = true;
@@ -918,7 +920,7 @@ static void knobs(Panel& p) {
     case Scr::Talk:
       p.head = "Talk"; p.icon = Icon::Message;
       if (breathing) { put(Icon::Close, "Stop"); break; }
-      if (lineAt + 1 < chatting.lines) put(Icon::Next, "Next", true); else for (int i = 0; i < chatting.buttons; i++) put(Icon(chatting.button[i].icon), chatting.button[i].label);
+      if (lineAt + 1 < talkNow->lines) put(Icon::Next, "Next", true); else for (int i = 0; i < talkNow->buttons; i++) put(Icon(talkNow->button[i].icon), talkNow->button[i].label);
       put(Icon::Close, "Close");
       break;
     case Scr::Friends: p.head = "Friends"; p.icon = Icon::Friends; p.n = friends::knobs(p.k); break;

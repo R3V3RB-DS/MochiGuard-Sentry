@@ -34,7 +34,7 @@ struct File : mc::Pack::Source {
   int pieces = 0;
   bool read(uint32_t sector, void* to, int count) override;
 };
-static constexpr int kFiles = 14;                 // sentry.pak, sentry2.pak and so on
+static constexpr int kFiles = 24;                 // sentry.pak, sentry2.pak and so on
 static constexpr int kWords = 100;                // words.pak, for find()
 enum class Found : uint8_t { No, Yes, Pieces };   // Pieces: too scattered over the card
 Found find(int number, File& f);                  // the card has to be held

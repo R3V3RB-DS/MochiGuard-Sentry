@@ -73,6 +73,6 @@ module.exports={id,themes,scenes,acts,fx,fits};
 if(require.main===module){names();const [,,dir,out,small]=process.argv;if(dir!='names'){
  let l=fs.readdirSync(dir).filter(f=>f.endsWith('.clip')).map(f=>({n:f.slice(0,-5),p:dir+'/'+f,s:fs.statSync(dir+'/'+f).size}));
  if(small){const re=new RegExp(small=='small'?'^(cat_(plain|bare|runner)_2_(idle|look|eat|fight|sleep|bath)|bg_(cyber|cozy)|sp_(bathroom|den)|so_bathroom|ov_blossom|fx_(hearts|legend|food_ramen)_2|fx_(foe_bug|sign_food)_0)$':small);make(l.filter(f=>re.test(f.n)),out,4096)}
- else{const MAX=+process.env.MAX||95e6;const core=l.filter(f=>!f.n.startsWith('cat_')||/^cat_(bare|plain)_/.test(f.n)),rest=l.filter(f=>!core.includes(f));const g={};for(const f of rest){const k=f.n.split('_').slice(1,-2).join('_');(g[k]=g[k]||[]).push(f)}
+ else{const MAX=+process.env.MAX||400e6;const core=l.filter(f=>!f.n.startsWith('cat_')||/^cat_(bare|plain)_/.test(f.n)),rest=l.filter(f=>!core.includes(f));const g={};for(const f of rest){const k=f.n.split('_').slice(1,-2).join('_');(g[k]=g[k]||[]).push(f)}
   const packs=[[...core]],size=p=>p.reduce((a,f)=>a+f.s+1024,0);for(const k of fits)if(g[k]){let p=packs[packs.length-1];if(size(p)+size(g[k])>MAX){p=[];packs.push(p)}p.push(...g[k])}
   packs.forEach((p,i)=>make(p,`${out}/sentry${i?i+1:''}.pak`))}}}

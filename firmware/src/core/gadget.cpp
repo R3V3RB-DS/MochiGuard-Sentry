@@ -15,7 +15,7 @@ static_assert(countOf(kNames) == size_t(Gadget::Count), "a name for every gadget
 const char* gadgetName(Gadget g) { return g < Gadget::Count ? kNames[int(g)] : ""; }
 
 // Names from the memory card, for makers that are not among the common ones. The oldest makes room.
-static constexpr int kCache = 32;
+static constexpr int kCache = 20;
 static struct { uint16_t id; char name[21]; } cache[kCache];
 static int cached = 0, cacheAt = 0;
 static uint16_t wanted[8];

@@ -41,7 +41,7 @@ uint32_t have() { return got; }
 const char* start(char drive, int number, uint32_t at, uint32_t total, uint32_t art) {
   stop();
   disk = drive;
-  if (number < 1 || number > kWords || total < 1024) return "That is not a card file. They are called words.pak, or sentry9.pak and so on.";
+  if (number < 1 || (number > kMost && number != kWords) || total < 1024) return "That is not a card file. They are called words.pak, or sentry7.pak and so on.";
   if (at && (at != got || number != number_ || total != size)) return "Start again from the beginning.";
   fat::File file = fat::file();
   buf.reset(new (std::nothrow) uint8_t[kBuf]);

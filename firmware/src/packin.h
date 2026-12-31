@@ -5,7 +5,7 @@
 #include <cstdint>
 
 namespace packin {
-static constexpr int kWords = 15;  // the number of words.pak
+static constexpr int kMost = 24, kWords = 99;  // the number of words.pak
 // at: where this piece belongs, total: the size of the whole file. nullptr, or what is wrong.
 const char* start(char drive, int number, uint32_t at, uint32_t total, uint32_t art);
 void feed(const uint8_t* p, size_t n);

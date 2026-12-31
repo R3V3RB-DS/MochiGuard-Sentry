@@ -14,8 +14,9 @@ using namespace mc;
 static constexpr uint32_t kSliceMs = 12;   // longest time away from listening, give or take a row
 static constexpr uint32_t kPictureMs = 66;
 
-static card::File file[card::kFiles];
-static Pack pack[card::kFiles];
+// One for each card file there is. They are found once, at the start, and on the heap because most cards have few.
+struct Held { card::File file; Pack pack; };
+static std::unique_ptr<Held> held[card::kFiles];
 static int files = 0;
 static State now_ = State::NoCard;
 static Stats st = {};
@@ -40,15 +41,15 @@ struct Out : Stage::Canvas {
 };
 
 static uint32_t measure() {  // KB a second, 0 when anything came back wrong
-  Pack& p = pack[0];
-  if (!p.open(file[0]) || !p.testLen) return 0;
+  Pack& p = held[0]->pack;
+  if (!p.open(held[0]->file) || !p.testLen) return 0;
   constexpr int kSectors = 4;
   std::unique_ptr<uint8_t[]> b(new (std::nothrow) uint8_t[kSectors * Pack::kSector]);
   if (!b) return 0;
   uint32_t crc = 0, t = 0;
   for (uint32_t s = 0; s < p.testLen / Pack::kSector; s += kSectors) {
     uint32_t a = micros();
-    if (!file[0].read(p.testAt + s, b.get(), kSectors)) return 0;
+    if (!held[0]->file.read(p.testAt + s, b.get(), kSectors)) return 0;
     t += micros() - a;
     crc = crc32(crc, b.get(), kSectors * Pack::kSector);
   }
@@ -60,12 +61,15 @@ State test() {
   memset(st.speed, 0, sizeof(st.speed));
   st.best = -1;
   st.files = files = 0;
+  for (auto& h : held) h.reset();
   now_ = State::NoCard;
   if (!card::hold(uint32_t(kMHz[0]) * 1000000)) return now_;
   now_ = State::NoFile;
   bool scattered = false;
   for (int i = 0; i < card::kFiles; i++) {
-    card::Found f = card::find(i, file[files]);
+    if (!held[files]) held[files].reset(new (std::nothrow) Held);
+    if (!held[files]) break;
+    card::Found f = card::find(i, held[files]->file);
     if (f == card::Found::Pieces) scattered = true;
     if (f == card::Found::Yes) files++; else if (!i) break;  // the first one holds everything but the outfits
   }
@@ -83,22 +87,23 @@ State test() {
     now_ = State::Ready;
     int good = 0;
     for (int i = 0; i < files; i++) {
-      if (good != i) file[good] = file[i];
-      if (pack[good].open(file[good]) && pack[good].art == cast::kArt && pack[good].sectors <= file[good].sectors) good++;
-      else if (!i) { now_ = pack[good].art == cast::kArt || !pack[good].clips ? State::Damaged : State::Old; break; }
+      Held& h = *held[i];
+      if (h.pack.open(h.file) && h.pack.art == cast::kArt && h.pack.sectors <= h.file.sectors) { if (good != i) held[good] = std::move(held[i]); good++; }
+      else if (!i) { now_ = h.pack.art == cast::kArt || !h.pack.clips ? State::Damaged : State::Old; break; }
     }
 #ifdef SENTRY_EMULATOR
     if (files) { good = 1; now_ = State::Ready; }
 #endif
     st.files = files = good;
   }
+  for (int i = files; i < card::kFiles; i++) held[i].reset();
   card::release();
   return now_;
 }
 
 State state() { return now_; }
 bool ready() { return now_ == State::Ready; }
-bool hasFit(int f) { for (int i = 0; i < files; i++) if (pack[i].fit(f)) return true; return false; }
+bool hasFit(int f) { for (int i = 0; i < files; i++) if (held[i]->pack.fit(f)) return true; return false; }
 void place(int x, int y, int crop, int rows, bool s) { px = x; py = y; cropFrom = crop; cropRows = rows; small = s; }
 const Stats& stats() { return st; }
 
@@ -123,14 +128,14 @@ static void load(int i) {
   int from = 0;
   uint32_t at = 0;
   const bool cat = p.id >> 24 == 1;
-  for (; from < files && !at; from++) if (cat ? pack[from].fit(int(p.id >> 16 & 255)) : !from) at = pack[from].find(p.id);
-  if (!at && cat && files) { from = 1; at = pack[0].find((p.id & 0xFF00FFFF) | 0x10000); }  // rather no clothes than no cat
+  for (; from < files && !at; from++) if (cat ? held[from]->pack.fit(int(p.id >> 16 & 255)) : !from) at = held[from]->pack.find(p.id);
+  if (!at && cat && files) { from = 1; at = held[0]->pack.find((p.id & 0xFF00FFFF) | 0x10000); }  // rather no clothes than no cat
   if (!at) return;
   int sectors = i == Place ? 3 : 2;
   slot[i].buffer.reset(new (std::nothrow) uint8_t[size_t(sectors) * Pack::kSector]);
   if (slot[i].buffer) slot[i].layer.reset(new (std::nothrow) Layer(slot[i].buffer.get(), sectors));
   if (!slot[i].layer) { slot[i].buffer.reset(); Serial.println("[player] no memory for a layer"); return; }
-  if (!slot[i].layer->open(file[from - 1], at, p.coat, shade)) { fail(); return; }
+  if (!slot[i].layer->open(held[from - 1]->file, at, p.coat, shade)) { fail(); return; }
   slot[i].layer->put(p.dx, p.dy, p.flip);
   slot[i].nextAt = millis() + 1000u / uint32_t(slot[i].layer->rate());
   stage->layer[i] = slot[i].layer.get();
