@@ -99,12 +99,13 @@ static void pump() {
   esp_vhci_host_send_packet(c.bytes, c.len);
 }
 
+static bool trailing = false;
 static void applyScan() {
   send(hciScanEnable(false));
   // Bluetooth and WiFi share one radio. Out of every 100 ms, listen for 75 ms or 45 ms: tags speak only every 2 seconds, and
   // other people measured that WiFi attacks stay easy to hear at this share. Now and then devices are also asked for
   // their name, which many give only when asked.
-  send(hciScanParams(focused || asking, 0xA0, focused ? 0x78 : 0x48));
+  send(hciScanParams(focused || asking, 0xA0, trailing ? 0x90 : focused ? 0x78 : 0x48));
   send(hciScanEnable(true));
 }
 
@@ -177,6 +178,12 @@ void focus(bool on) {
   applyScan();
 }
 
+void trail(bool on) {
+  if (trailing == on) return;
+  trailing = on;
+  if (ready) applyScan();
+}
+
 void tick() {
   if (!ready) return;
   pump();
@@ -195,7 +202,7 @@ void tick() {
     inquiring = false; naming = false;
     startListening();
   }
-  if (inquiring || naming || count) return;
+  if (inquiring || naming || count || trailing) return;
   Mac m;
   bool have = false;
   portENTER_CRITICAL(&mux);

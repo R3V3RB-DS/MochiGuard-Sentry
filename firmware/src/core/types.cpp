@@ -79,6 +79,8 @@ static const ThreatInfo kInfo[] = {
    "It could type commands into a computer. Refuse its pairing request. If it is yours, allow it."},
   {"pairing_mode", "Device in pairing mode", false, kDevice | ActSnooze,
    "A device nearby is open for pairing. Usually someone is just connecting a gadget. Say no to any pairing request you did not start."},
+  {"tracker_found", "Tracker found", false, kDevice | ActSnooze,
+   "A tracking tag is near. It may be somebody's keys. Hunt it now, before it changes its address, or press Allow if it is yours."},
 };
 static_assert(sizeof(kInfo) / sizeof(kInfo[0]) == size_t(Threat::Count), "one row per threat");
 
@@ -90,7 +92,7 @@ const ThreatInfo& threatInfo(Threat t) {
 bool onlyPresence(Threat t) {
   return t == Threat::Flipper || t == Threat::NewDevice || t == Threat::Camera || t == Threat::Tracker ||
          t == Threat::Skimmer || t == Threat::Pwnagotchi || t == Threat::HackGadget || t == Threat::Returned || t == Threat::FakeHotspot ||
-         t == Threat::FakeKeyboard || t == Threat::PairingMode;
+         t == Threat::FakeKeyboard || t == Threat::PairingMode || t == Threat::TrackerFound;
 }
 
 uint8_t actionsFor(const Event& e) {

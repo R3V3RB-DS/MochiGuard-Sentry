@@ -41,7 +41,7 @@ void AlertCenter::report(const Event& e) {
       bool serious = threatInfo(e.threat).critical;
       uint32_t gone = now_ - k->heard;
       // These two are about what a device does right now, so tell it again soon.
-      bool acting = e.threat == Threat::FakeKeyboard || e.threat == Threat::PairingMode;
+      bool acting = e.threat == Threat::FakeKeyboard || e.threat == Threat::PairingMode || e.threat == Threat::TrackerFound;
       if (gone < (acting ? kSoonMs : serious ? kAgainMs : kDayMs)) {
         // Still written in the log when it comes back after a while.
         if (gone > 1800000 && !serious) journal_.add(e, stamp()); else journal_.heard(e.threat, e.mac, e.name, stamp());
@@ -71,6 +71,14 @@ void AlertCenter::report(const Event& e) {
     }
   }
   journal_.add(e, stamp());
+  // Found trackers share one alert. All of them are in the log.
+  if (e.threat == Threat::TrackerFound)
+    for (Alert& a : a_) if (a.id && a.open && a.ev.threat == e.threat) {
+      a.ev = e; a.at = now_;
+      if (a.repeats < 0xFFFF) a.repeats++;
+      return;
+    }
+  if (e.threat == Threat::Tracker) for (Alert& a : a_) if (a.open && a.ev.threat == Threat::TrackerFound && a.ev.mac == e.mac) a.open = false;
   // Never push out a red alert that nobody has answered yet for a lesser one.
   if (n_ == kHistory && a_[head_].open && threatInfo(a_[head_].ev.threat).critical && !threatInfo(e.threat).critical) return;
   Alert& a = a_[head_];
@@ -106,7 +114,7 @@ void AlertCenter::remember(uint32_t key) {
 void AlertCenter::recall() {
   for (int i = journal_.size() - 1; i >= 0; i--) {
     const JournalEntry& e = journal_.at(i);
-    if (e.threat < Threat::Count && onlyPresence(e.threat) && e.threat != Threat::Returned && !threatInfo(e.threat).critical)
+    if (e.threat < Threat::Count && onlyPresence(e.threat) && e.threat != Threat::Returned && e.threat != Threat::TrackerFound && !threatInfo(e.threat).critical)
       remember(keyOf(e.threat, e.mac, e.name));
   }
 }
@@ -134,7 +142,7 @@ AlertCenter::Level AlertCenter::level() const {
     const Alert& a = at(i);
     bool red = threatInfo(a.ev.threat).critical;
     if (red && a.open) return Level::Attack;
-    if (now_ - a.at > 1800000) continue;
+    if (now_ - a.at > 1800000 || (a.ev.threat == Threat::TrackerFound && !a.open)) continue;
     if (cleared_ && !a.open && int32_t(a.at - clearAt_) <= 0) continue;
     if (red) worst = Level::High;
     else if (worst == Level::Calm) worst = Level::Raised;

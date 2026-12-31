@@ -20,7 +20,12 @@ class AlertCenter : public EventSink {
   static constexpr int kHistory = 24;
   AlertCenter(const DeviceLists& lists, LogBook& log, Journal& journal) : lists_(lists), log_(log), journal_(journal) {}
   // clock is the time in seconds since 1970, or 0 when unknown.
-  void tick(uint32_t now, uint32_t clock = 0) { now_ = now; clock_ = clock; }
+  void tick(uint32_t now, uint32_t clock = 0) {
+    now_ = now; clock_ = clock;
+    // A tracker that was just found is only news for a moment. It stays in the log and the lists.
+    for (Alert& a : a_) if (a.open && a.ev.threat == Threat::TrackerFound && now - a.at > kNewsMs && now - a.at < 0x80000000u) a.open = false;
+  }
+  static constexpr uint32_t kNewsMs = 40000;
   void setMuted(uint32_t mask) { muted_ = mask; }  // one bit per Threat
   uint32_t muted() const { return muted_; }
   void report(const Event& e) override;

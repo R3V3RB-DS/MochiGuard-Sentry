@@ -70,6 +70,7 @@ static uint32_t shownAlert = 0, shownRepeats = 0;
 
 static HuntTarget target;
 static float huntRssi = 0, huntSlow = 0;
+static bool huntMoved = false;  // it changed its address on the way
 static uint32_t huntHeard = 0, huntFrom = 0, huntBefore = 0;  // when it was last heard, when the hunt began, and how long before that it was heard
 
 static constexpr uint32_t kLearnMs = 600000;       // first 10 minutes on a network
@@ -186,7 +187,9 @@ const char* App::act(uint32_t id, Action action) {
         if (const LanHost* h = lan.find(e.mac)) t.ip = h->ip;
       }
       t.forged = e.threat == Threat::Deauth || e.threat == Threat::DeauthNearby;
+      t.tag = e.threat == Threat::Tracker || e.threat == Threat::TrackerFound;
       snprintf(t.name, sizeof(t.name), "%s", threatInfo(e.threat).title);
+      if (const BleRecord* r = t.tag ? ble.find(e.mac) : nullptr) bleTitle(*r, t.name, sizeof(t.name));
       alerts.close(id);
       startHunt(t);
       return "Fox hunt is on " PRODUCT_NAME "'s screen now.";
@@ -221,12 +224,14 @@ void App::startHunt(const HuntTarget& t) {
   huntFrom = millis();
   huntBefore = 0;
   if (around::Item it; around::find(t.mac, it)) huntBefore = it.ago / 1000;
+  huntMoved = false;
+  if (const BleRecord* r = ble.find(t.mac); r && t.source == Source::Ble && isTracker(r->kind)) { target.tag = true; target.kind = r->kind; }
   yoru::did(Mission::Hunt);
   closeAt = millis() + (portal::isOpen() ? 1200 : 0);  // let the web page get its answer first
   if (!closeAt) closeAt = 1;
   radio::allowBackgroundScan(false);
   if (t.source == Source::Lan) radio::follow(t.mac);
-  else if (t.source != Source::Wifi) { bt::focus(true); focusUntil = 0; }
+  else if (t.source != Source::Wifi) { bt::focus(true); focusUntil = 0; bt::trail(t.source == Source::Ble); }
   show(View::Hunt);
 }
 
@@ -263,6 +268,7 @@ art::Look App::look() const {
 static void stopHunt() {
   radio::follow(Mac());
   radio::allowBackgroundScan(true);
+  bt::trail(false);
   bt::focus(false);
   show(View::Home);
 }
@@ -284,6 +290,23 @@ void App::turnScreen() {
 }
 
 // ---- fox hunt ----
+
+// Tags change address so that strangers can't follow them, which used to leave a hunt listening for something that no longer
+// existed. When the hunted one is quiet and just one other of its kind turned up since, that is most likely the same tag.
+static void huntSample(int8_t rssi);
+static void keepTrail(uint32_t now) {
+  static uint32_t next = 0;
+  if (view != View::Hunt || !target.tag || int32_t(now - next) < 0) return;
+  next = now + 1000;
+  uint32_t quietSince = huntHeard ? huntHeard : huntFrom - huntBefore * 1000;
+  if (int32_t(now - quietSince) < 7000) return;
+  Mac to;
+  if (!app.ble.successor(target.mac, target.kind, quietSince, now, to)) return;
+  app.ble.hide(target.mac);  // or the counter shows two
+  target.mac = to;
+  huntMoved = true;
+  if (const BleRecord* r = app.ble.find(to)) { target.kind = r->kind; huntSample(r->rssi); }
+}
 
 static void huntSample(int8_t rssi) {
   if (!rssi) return;
@@ -318,11 +341,12 @@ static void readRadio(uint32_t now) {
     Mac from, to;
     if (app.ble.moved(from, to)) {  // keep on its trail
       app.journal.moved(from, to);
-      if (view == View::Hunt && target.mac == from) target.mac = to;
+      if (view == View::Hunt && target.mac == from) { target.mac = to; huntMoved = true; }
     }
     app.alerts.sighting(s.mac, s.classic ? Source::Classic : Source::Ble, s.rssi, 0);
     if (view == View::Hunt && target.source != Source::Wifi && s.mac == target.mac) huntSample(s.rssi);
   }
+  keepTrail(now);
   if (view == View::Hunt && target.source == Source::Lan) {
     huntSample(radio::followed());
     // A quiet device is asked if it is there, so that it sends something to follow.
@@ -682,6 +706,8 @@ static std::unique_ptr<Dots> dots;
 struct Heard { Mac mac; int8_t rssi; uint8_t group; };
 struct Hearing { Heard h[64]; int count = 0; uint32_t next = 0, scan = 0; };
 static std::unique_ptr<Hearing> hearing;
+static uint32_t freshAt = 0;  // when the lists were last emptied for a new scan
+static bool scanningNow() { return freshAt && int32_t(millis() - freshAt) < 20000; }
 static int filter = 0;
 static const char* const kFilters[] = {"All", "Bluetooth", "WiFi", "Trackers", "Cameras", "Hackers"};
 static bool wanted(int g) {
@@ -698,6 +724,7 @@ static void listen(uint32_t now) {
   if (!hearing) hearing.reset(new (std::nothrow) Hearing);
   if (!hearing || int32_t(now - hearing->next) < 0) return;
   hearing->next = now + 1500;
+  if (!hearing->scan) hearing->scan = now + 12000;  // the first one began when the list was opened
   if (int32_t(now - hearing->scan) >= 0 && !radio::scanning()) { hearing->scan = now + 12000; radio::scan(); }
   hearing->count = 0;
   around::each([](const around::Item& i, void*) {
@@ -749,7 +776,7 @@ static void aroundRow(int i, ui::MenuRow& r, int total, int far) {
   if (total && g < around::OtherBluetooth) r.tone = ui::Tone::Look;
   snprintf(r.right, sizeof(r.right), "%d", total);
   around::Item it;
-  if (!total) { snprintf(r.under, sizeof(r.under), far ? "None close, %d far" : "None heard", far); return; }
+  if (!total) { snprintf(r.under, sizeof(r.under), far ? "None close, %d far" : scanningNow() ? "Scanning now..." : "None heard", far); return; }
   if (far) { snprintf(r.under, sizeof(r.under), "Close by, plus %d far", far); return; }
   if (g != around::Trackers) { if (around::page(g, 0, &it, 1)) snprintf(r.under, sizeof(r.under), g == around::OnWifi ? "Tap to see who is on it" : "Nearest: %.36s", it.name); return; }
   int longest = -1;
@@ -1093,11 +1120,11 @@ static void drawMenu(bool force) {
   fillRows(rows, ui::listRows(g));
   if (!rowCount && pageStart) { pageStart = 0; fillRows(rows, ui::listRows(g)); }  // the last page emptied
   bool more = pageStart + rowCount < pageTotal();
-  uint32_t h = fnv1a(rows, sizeof(rows[0]) * size_t(rowCount)) ^ uint32_t(more) ^ uint32_t(rowCount) << 8 ^ uint32_t(pageTotal()) << 16;
+  uint32_t h = fnv1a(rows, sizeof(rows[0]) * size_t(rowCount)) ^ uint32_t(more) ^ uint32_t(rowCount) << 8 ^ uint32_t(pageTotal()) << 16 ^ (rowCount ? 0 : uint32_t(scanningNow()) << 30);
   if (!force && h == drawnHash) return;
   drawnHash = h;
   const char* head = page == Page::Hunting ? "Hunt" : page == Page::Mission ? "Missions" : page == Page::MyCat ? "My cat" : page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
-  const char* empty = page == Page::Hunting ? (filter ? "Nothing of this kind at this moment. Still listening." : "Listening to everything around us...") : page == Page::Group && group == around::Trackers ? "No tracking tags near you. If one stays, I will tell you." : page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group && group == around::Hackers ? "No hacking gadgets near, and no attacks in the last half hour." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
+  const char* empty = page == Page::Hunting ? (filter ? "Nothing of this kind at this moment. Still listening." : "Listening to everything around us...") : page == Page::Group && group == around::Trackers ? scanningNow() ? "Scanning now. Tags only speak every few seconds, so give it a moment..." : "No tracker is giving off a signal right now. I tell you as soon as one does. Earlier ones are in the Log." : page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group && group == around::Hackers ? "No hacking gadgets near, and no attacks in the last half hour." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
   int fit = std::max(1, ui::listRows(g));
   ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : page == Page::Hunting ? kFilters[filter] : nullptr, force);
 }
@@ -1106,6 +1133,17 @@ static void launchPortal() { portal::open(); show(View::Portal); }
 
 static void openYoru(yoru::Scr s) { yoru::enter(s); show(View::Home); }
 static void openPage(Page p, int start) { openMenu(p); pageStart = start; }
+
+// Hunt, Trackers and Nearby start from nothing each time: what was found before leaves the lists until it is heard again. The
+// detectors keep what they know, so a tracker that follows you keeps its time, and the log keeps everything.
+static void freshScan() {
+  around::clear();
+  freshAt = millis() | 1;
+  bt::focus(true);
+  focusUntil = (millis() + 30000) | 1;
+  if (!radio::scanning()) radio::scan();
+  if (radio::online()) app.startLanScan();
+}
 
 static void onDetail(Do d) {
   auto tell = [](const char* title, const char* text, bool good) { say(title, text, good ? 0x2FBF71u : 0xE8A33Du, 5000); page = backPage; pageStart = backStart; backToMenu = true; };
@@ -1118,6 +1156,7 @@ static void onDetail(Do d) {
         HuntTarget h;
         h.mac = picked.mac; h.source = picked.ev.source; h.channel = picked.ev.channel;
         if (const LogEntry* l = app.log.find(picked.mac)) h.source = l->source;
+        h.tag = picked.ev.threat == Threat::Tracker || picked.ev.threat == Threat::TrackerFound;
         snprintf(h.name, sizeof(h.name), "%s", picked.name);
         app.startHunt(h);
       }
@@ -1181,9 +1220,9 @@ static void onMenuTap(const Screen::Tap& t) {
     case Page::Main:
       switch (ui::menuHit(g, 9, t.x, t.y)) {
         case -2: show(View::Home); break;
-        case 0: filter = 0; hearing.reset(); bt::focus(true); focusUntil = 0; openMenu(Page::Hunting); break;
-        case 1: groupBack = Page::Main; kin = 0; group = around::Trackers; fromHome = false; openMenu(Page::Group); break;
-        case 2: openMenu(Page::Around); break;
+        case 0: filter = 0; hearing.reset(); freshScan(); focusUntil = 0; openMenu(Page::Hunting); break;
+        case 1: groupBack = Page::Main; kin = 0; group = around::Trackers; fromHome = false; freshScan(); openMenu(Page::Group); break;
+        case 2: freshScan(); openMenu(Page::Around); break;
         case 3: openMenu(Page::Radar); break;
         case 4: startSweep(); break;
         case 5: openMenu(Page::Log); break;
@@ -1491,6 +1530,9 @@ static void updateScreen(uint32_t now) {
   if (view != View::Menu) learningAlert = 0;
   // Alerts take over the screen, except while someone is hunting or setting up. Only red ones interrupt the menu.
   bool urgent = view == View::Menu && a && a->id != learningAlert && (threatInfo(a->ev.threat).critical || page == Page::Game || page == Page::Invite);
+  // A tracker that was just found shows at once, over the menus too, unless someone is in the middle of something.
+  if (view == View::Menu && a && a->ev.threat == Threat::TrackerFound)
+    urgent = page != Page::Hunting && page != Page::Group && page != Page::Detail && page != Page::Remove && page != Page::ClearLog && page != Page::Update && page != Page::PowerOff && page != Page::Sweep && page != Page::Game;
   // An alert puts the game on hold. It carries on once the alert has been dealt with.
   if (gameShown && (view != View::Menu || page != Page::Game || urgent)) game.hold(now);
   if (gameShown && view == View::Home && !a) { openMenu(Page::Game); game.resume(now); }
@@ -1557,7 +1599,7 @@ static void updateScreen(uint32_t now) {
   } else if (view == View::Menu) {
     static uint32_t nextLive = 0;
     if (page == Page::Game && flashBox >= 0 && int32_t(now - flashUntil) >= 0) flashBox = -1;
-    if (!redraw && (page == Page::Around || page == Page::Group || page == Page::Hunting || page == Page::Radar || page == Page::Channels || page == Page::Mix || page == Page::Sweep || page == Page::Game) && int32_t(now - nextLive) >= 0) { drawMenu(false); uint32_t took = millis() - now; nextLive = now + (page == Page::Game ? 60 : page == Page::Sweep ? 500 : page == Page::Radar ? std::max<uint32_t>(10, took) : page == Page::Hunting ? 1500 : 3000); }
+    if (!redraw && (page == Page::Around || page == Page::Group || page == Page::Hunting || page == Page::Radar || page == Page::Channels || page == Page::Mix || page == Page::Sweep || page == Page::Game) && int32_t(now - nextLive) >= 0) { if (scanningNow() && (page == Page::Around || page == Page::Group)) focusUntil = (now + 5000) | 1; drawMenu(false); uint32_t took = millis() - now; nextLive = now + (page == Page::Game ? 60 : page == Page::Sweep ? 500 : page == Page::Radar ? std::max<uint32_t>(10, took) : page == Page::Hunting ? 1500 : scanningNow() ? 1000 : 3000); }
     if (redraw) { drawMenu(true); redraw = false; nextLive = now + (page == Page::Radar || page == Page::Game ? 60 : page == Page::Hunting ? 1000 : 3000); }
   } else if (view == View::Portal && redraw) {
     ui::connect(g, app.apName, app.apKey, !app.settings.setupDone, app.settings.setupDone ? "Tap to close" : "Picture wrong? Press BOOT");
@@ -1568,7 +1610,7 @@ static void updateScreen(uint32_t now) {
     static uint32_t nextTrail = 0;
     if (redraw && int32_t(now - nextTrail) > 3000) memset(trail, 0, sizeof(trail));
     if (redraw || int32_t(now - nextTrail) >= 0) { memmove(trail, trail + 1, sizeof(trail) - 1); trail[sizeof(trail) - 1] = huntHeard && now - huntHeard < 3000 ? int8_t(huntRssi) : 0; nextTrail = now + 1000; }
-    ui::hunt(g, {target.name, int(huntRssi), diff > 1.5f ? 1 : diff < -1.5f ? -1 : 0, huntHeard ? int((now - huntHeard) / 1000) : -1, int(huntBefore), trail, int(sizeof(trail)), target.source == Source::Lan, yoru::pet.stage() >= 2}, redraw);
+    ui::hunt(g, {target.name, int(huntRssi), diff > 1.5f ? 1 : diff < -1.5f ? -1 : 0, huntHeard ? int((now - huntHeard) / 1000) : -1, int(huntBefore), trail, int(sizeof(trail)), target.source == Source::Lan, yoru::pet.stage() >= 2, huntMoved, int((now - huntFrom) / 1000)}, redraw);
     redraw = false;
     nextHunt = now + 250;
   }
@@ -1725,7 +1767,7 @@ void loop() {
   }
   if (view != View::Home) { player::stop(); yoru::away(); }
   if (portal::isOpen() || portal::updatesOpen()) player::release();  // the phone needs the memory more
-  updateScreen(now);
+  updateScreen(millis());  // a tap may be newer than the start of this round
   static uint32_t lastRound = 0;
   uint32_t round = millis();
 #ifdef SENTRY_EMULATOR

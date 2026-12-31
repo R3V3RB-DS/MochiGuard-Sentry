@@ -42,14 +42,17 @@ static void sortOut(uint32_t now) {
 bool repeated(int i) { sortOut(millis()); return bleRepeat[i] && !app.ble.records()[i].notable() && !app.ble.records()[i].typed; }
 
 // Near: in range, each thing once. Repeats: every address in range. All: also what went quiet a few minutes ago or was cleared.
-enum class Walk { Near, Repeats, All };
+enum class Walk { Near, Repeats, All, Unnoted };
+static bool full;  // for Unnoted: no more room
 static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
   uint32_t now = millis();
   bool all = how == Walk::All;
   if (how == Walk::Near) sortOut(now);
   const BleRecord* r = app.ble.records();
   for (int i = 0; i < BleDetector::kMax; i++) {
-    if (all ? !r[i].used || now - r[i].lastSeen > kFreshMs : !r[i].near(now)) continue;
+    // A moment later its name is usually known too.
+    if (how == Walk::Unnoted ? full || !r[i].used || r[i].noted || now - r[i].firstSeen < 4000 || (r[i].hits < 3 && !r[i].notable() && r[i].source != Source::Classic)
+        : all ? !r[i].used || now - r[i].lastSeen > kFreshMs : !r[i].near(now)) continue;
     if (how == Walk::Near && repeated(i)) continue;
     if (how == Walk::Near && (r[i].typed || r[i].kind == BleKind::Flipper)) {  // it was just heard under its other address
       bool other = false;
@@ -81,10 +84,11 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
     if (it.group == OtherBluetooth && !it.pairing && !r[i].name[0] && app.lists.find(it.mac) == ListKind::None) it.kin = fnv1a(it.name, strlen(it.name)) << 1 | it.far | 2;
     it.ago = now - r[i].lastSeen;
     fn(it, ctx);
+    if (how == Walk::Unnoted && !full) r[i].noted = true;
   }
   const ApRecord* a = app.wifi.aps();
   for (int i = 0; i < WifiDetector::kMaxAps; i++) {
-    if (all ? !a[i].used || now - a[i].lastSeen > kFreshMs : !a[i].near(now)) continue;
+    if (how == Walk::Unnoted ? full || !a[i].used || a[i].noted || now - a[i].firstSeen < 3000 : all ? !a[i].used || now - a[i].lastSeen > kFreshMs : !a[i].near(now)) continue;
     Item it;
     it.mac = a[i].bssid; it.source = Source::Wifi; it.rssi = a[i].strength.value(); it.far = a[i].strength.far(); it.channel = a[i].channel;
     const char* maker = cameraMaker(a[i].bssid);
@@ -99,10 +103,11 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
     else if (const char* b = brandOf(a[i].bssid)) snprintf(it.what, sizeof(it.what), "%s", b);
     it.ago = now - a[i].lastSeen;
     fn(it, ctx);
+    if (how == Walk::Unnoted && !full) a[i].noted = true;
   }
   LanHost* h = app.lan.hosts();
   for (int i = 0; i < LanDetector::kMaxHosts; i++) {
-    if (!h[i].used || (h[i].hidden && !all)) continue;
+    if (how == Walk::Unnoted ? full || !h[i].used || h[i].noted : !h[i].used || (h[i].hidden && !all)) continue;
     bool camera = cameraMaker(h[i].mac) || h[i].rtsp;
     Item it;
     char title[40];
@@ -111,6 +116,7 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
     if (const char* b = h[i].name[0] ? brandOf(h[i].mac) : nullptr) snprintf(it.what, sizeof(it.what), "%s", b);
     it.mac = h[i].mac; it.source = Source::Lan; it.ip = h[i].ip; it.ago = now - h[i].lastSeen;
     it.group = Cameras; it.topic = Topic::Cameras;
+    if (how == Walk::Unnoted) { if (!camera) it.group = OnWifi; fn(it, ctx); if (!full) h[i].noted = true; continue; }
     if (camera) fn(it, ctx);  // cameras are in both lists
     it.group = OnWifi;
     if (!camera) it.topic = Topic::NewDevice;
@@ -119,6 +125,8 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
 }
 
 void each(void (*fn)(const Item&, void*), void* ctx, bool repeats) { walk(fn, ctx, repeats ? Walk::Repeats : Walk::Near); }
+
+void unnoted(bool (*fn)(const Item&)) { full = false; walk([](const Item& i, void* f) { if (!full) full = !reinterpret_cast<bool (*)(const Item&)>(f)(i); }, reinterpret_cast<void*>(fn), Walk::Unnoted); }
 
 static bool hacking(const Item& i) {
   if (i.group != Flippers && i.group != Skimmers && i.group != Tools) return false;

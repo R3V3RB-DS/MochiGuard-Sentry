@@ -32,6 +32,7 @@ struct LanHost {
   char name[24] = {0};
   uint8_t asked = 0;  // how often it was asked for its name
   bool rtsp = false;  // answered on the camera streaming port
+  mutable bool noted = false;  // see BleRecord
   bool used = false;
   bool hidden = false;  // cleared by the person, until it is heard again
 };

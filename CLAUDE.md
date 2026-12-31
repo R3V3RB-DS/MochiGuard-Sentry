@@ -32,6 +32,9 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 ## Other
 
 - Memory is the tight spot: with WiFi and Bluetooth on, test 1 had 23 KB free and 4 KB at the lowest. `__wrap_esp_wifi_init` in `src/radio.cpp` holds WiFi to 14 buffers. Put big things on the heap for a moment, not in static memory.
-- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19.
+- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20.
+- A tap or `enter()` can be newer than the `now` of the round. Compare as `int32_t(now - then)`, never as a plain unsigned difference: that closed every cat screen at once in build 19. The simulator's clock runs during a round to catch it.
+- `TrackerFound` shows a tag at its first message, one alert for all, gone after 40 seconds. `successor()` keeps a hunt on a tag that changed address. `freshScan()` empties the lists, never the detectors.
+- Keep the board simple: cat, name, outfit and theme all in Style. The portal is for fine tuning.
 - Known fault in 17, fixed here: the stuck check in `bootguard::watch` could, very rarely, restart a healthy board.
 - Never tried on a real board: play dates, cat sounds, the new layers from the card, a week of neglect, and all that MochiGuard 17's notes list.

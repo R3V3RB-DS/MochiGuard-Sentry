@@ -199,7 +199,7 @@ BleRecord& BleDetector::record(const Mac& m, uint32_t now) {
   *victim = BleRecord();
   victim->used = true;
   victim->mac = m;
-  victim->firstSeen = victim->since = now;
+  victim->firstSeen = victim->since = victim->born = now;
   victim->lastSeen = now;
   return *victim;
 }
@@ -234,9 +234,35 @@ void BleDetector::follow(BleRecord& fresh, uint32_t now) {
   fresh.aloneSince = old->aloneSince;
   fresh.hits = old->hits < 0xFFFF ? uint16_t(old->hits + 1) : old->hits;
   fresh.reported = old->reported;
+  fresh.announced = old->announced;
   from_ = old->mac; to_ = fresh.mac;
   moved_ = true;
   *old = BleRecord();
+}
+
+// The same tag says different things with and without its owner around.
+static int family(BleKind k) {
+  switch (k) {
+    case BleKind::FindMyNear: case BleKind::FindMyAway: case BleKind::NewTag: return 1;
+    case BleKind::DultNear: case BleKind::DultAway: return 2;
+    case BleKind::GoogleTag: case BleKind::GoogleTagAway: return 3;
+    case BleKind::SmartTag: case BleKind::SmartTagNear: return 4;
+    case BleKind::ChipoloNear: case BleKind::Chipolo: return 5;
+    default: return 10 + int(k);
+  }
+}
+bool BleDetector::successor(const Mac& old, BleKind kind, uint32_t quietSince, uint32_t now, Mac& out) const {
+  const BleRecord *any = nullptr, *fresh = nullptr;
+  int all = 0, born = 0;
+  for (const BleRecord& r : rec_) {
+    if (!r.used || r.mac == old || !isTracker(r.kind) || now - r.lastSeen > 10000 || (kind != BleKind::Other && family(r.kind) != family(kind))) continue;
+    all++; any = &r;
+    if (int32_t(r.born - quietSince) >= 0) { born++; fresh = &r; }  // it was not there yet while the old one was
+  }
+  const BleRecord* it = born == 1 ? fresh : !born && all == 1 && kind == BleKind::Other ? any : nullptr;
+  if (!it) return false;
+  out = it->mac;
+  return true;
 }
 
 // The same for ordinary devices, only to show how long one has been here. A name is enough, however long it was quiet.
@@ -293,7 +319,7 @@ void BleDetector::suspect(BleRecord& r, bool keyboard, uint32_t now) {
 void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t rssi, uint32_t now, bool privateAddress) {
   BleInfo info = parseAdv(adv, len);
   BleRecord& r = record(mac, now);
-  if (now - r.lastSeen > 300000) { r.firstSeen = r.aloneSince = r.since = now; r.hits = 0; r.reported = false; }
+  if (now - r.lastSeen > 300000) { if (now - r.lastSeen > 1800000) r.announced = r.noted = false; r.firstSeen = r.aloneSince = r.since = now; r.hits = 0; r.reported = false; }
   char d[72];
   if (!listening_ || now - lastAdv_ > 60000) listeningSince_ = now;
   listening_ = true;
@@ -366,6 +392,19 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
     if (worthWatching(info.kind) && !worthWatching(r.kind)) { r.aloneSince = now; r.reported = false; }
     r.kind = info.kind;
     if (first && isTracker(r.kind) && r.hits == 1) follow(r, now);
+  }
+  // A tracker is told at its first message, so that it can be hunted before it changes address. With its owner around it only
+  // counts close by, because a street is full of those. Five a minute is plenty: made-up tags come in floods.
+  if (isTracker(r.kind) && !r.announced && (!ownerNear(r.kind) || !r.strength.far())) {
+    if (!tagsAt_ || int32_t(now - tagsAt_) > 60000) { tagsAt_ = now | 1; tags_ = 0; }
+    if (tags_ < 5) {
+      tags_++;
+      r.announced = true;
+      char what[40];
+      bleTitle(r, what, sizeof(what));
+      snprintf(d, sizeof(d), "%s, %s", what, rssi > -55 ? "very close" : rssi > -75 ? "close" : "further away");
+      emit(Threat::TrackerFound, r, d);
+    }
   }
   if (r.hits == 3 && r.changing() && !r.notable()) recognise(r, now);
   suspect(r, info.keyboard, now);

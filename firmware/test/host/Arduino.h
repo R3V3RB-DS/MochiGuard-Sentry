@@ -11,7 +11,8 @@
 #include <strings.h>
 extern uint64_t hostMicros;
 extern time_t hostClock;
-inline uint32_t millis() { return uint32_t(hostMicros / 1000); }
+// Time goes on during a round, as on a real board. A clock that stood still once hid that a tap can be newer than the round's own time.
+inline uint32_t millis() { hostMicros += 40; return uint32_t(hostMicros / 1000); }
 inline uint32_t micros() { return uint32_t(hostMicros); }
 inline void delay(uint32_t ms) { hostMicros += uint64_t(ms) * 1000; }
 inline time_t hostTime(time_t*) { return hostClock ? hostClock + time_t(hostMicros / 1000000) : 0; }

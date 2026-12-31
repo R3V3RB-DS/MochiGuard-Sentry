@@ -65,6 +65,7 @@ struct ApRecord {
   uint32_t shoveSince = 0;     // for messages that push devices off a network without saying goodbye
   uint8_t shoves = 0;
   int16_t movingWas = -1;
+  mutable bool noted = false;  // see BleRecord
   bool used = false;
   bool hidden = false;         // cleared by the person, until it is heard again
   bool near(uint32_t now) const { return used && !hidden && now - lastSeen < 120000; }  // for the counters and lists

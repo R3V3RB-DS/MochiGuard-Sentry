@@ -75,6 +75,8 @@ struct Hunt {
   int trailLen;
   bool onWifi;        // follows a device on your WiFi
   bool eyes;          // with the cat's eyes, for a grown cat
+  bool moved;         // it took another address during the hunt
+  int hunting;        // seconds since the hunt began
 };
 void hunt(Gfx& g, const Hunt& v, bool full);
 
@@ -91,6 +93,7 @@ enum class ListHit { None, Back, More, Row, Action };
 ListHit listHit(Gfx& g, int x, int y, int& row, const char* action = nullptr);  // action: the small button at the top, if there is one
 
 bool homeHeroHit(Gfx& g, int x, int y);
+bool homeCatHit(Gfx& g, int x, int y);   // on the cat itself, not beside it
 // The mini game. Only what changed is drawn. flash: the box just tapped or -1, and whether that was right.
 void game(Gfx& g, const mc::Game& v, uint32_t now, int flash, bool good, bool full);
 int gameHit(Gfx& g, int x, int y);  // a box, -1 for none, -2 for Stop

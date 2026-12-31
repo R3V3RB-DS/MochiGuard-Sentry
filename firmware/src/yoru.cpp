@@ -451,7 +451,7 @@ static void knobs(Panel& p) {
       Feeling f = pet.feeling();
       put(Icon::Food, "Food", f == Feeling::Hungry || (f == Feeling::Cross && pet.need(Need::Food) < 5)); put(Icon::Shower, "Wash", f == Feeling::Dirty || (f == Feeling::Cross && pet.need(Need::Clean) < 5));
       put(Icon::Paw, "Play", f == Feeling::Lonely); put(pet.asleep() ? Icon::Sun : Icon::Moon, pet.asleep() ? "Wake" : "Sleep", f == Feeling::Tired);
-      put(Icon::Syringe, "Heal", pet.ill(), !pet.ill()); put(Icon::Shirt, "Style"); put(Icon::Back, "Back");
+      put(Icon::Syringe, "Heal", pet.ill(), !pet.ill()); put(Icon::Shirt, "Style"); put(Icon::Close, "Close");
       break;
     }
     case Scr::Style: p.head = "Style"; p.icon = Icon::Sparkles; put(Icon::Cat, "Cat"); put(Icon::Shirt, "Outfit"); put(Icon::Palette, "Theme"); put(Icon::Name, "Name"); put(Icon::Back, "Back"); break;
@@ -522,7 +522,9 @@ bool tap(int x, int y) {
   knobs(p);
   int hit = ui::knobHit(app.screen.gfx(), p.n, x, y);
   if (scr == Scr::Friends) { friends::tap(hit); knobsStale = true; return true; }
-  if (hit < 0) { if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y)) { stroke(); if (!pet.asleep()) { bounce("Purrrrr.", Act::Happy, int(Fx::SignHeart)); voice(sound::Tune::Purr); } } return true; }
+  if (hit < 0) {
+    if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y) && !ui::homeCatHit(app.screen.gfx(), x, y)) { enter(Scr::Home); return true; }  // beside the cat
+    if (scr == Scr::Care && ui::homeHeroHit(app.screen.gfx(), x, y)) { stroke(); if (!pet.asleep()) { bounce("Purrrrr.", Act::Happy, int(Fx::SignHeart)); voice(sound::Tune::Purr); } } return true; }
   bool last = hit == p.n - 1;
   voice(sound::Tune::Tick);
   switch (scr) {
@@ -537,7 +539,7 @@ bool tap(int x, int y) {
         default: enter(Scr::Home); break;
       }
       break;
-    case Scr::Style: { static constexpr Scr to[] = {Scr::Cats, Scr::Fits, Scr::Themes, Scr::Names, Scr::Home}; enter(to[hit]); break; }
+    case Scr::Style: { static constexpr Scr to[] = {Scr::Cats, Scr::Fits, Scr::Themes, Scr::Names, Scr::Care}; enter(to[hit]); break; }
     case Scr::Food: case Scr::Toys: case Scr::Cats: case Scr::Fits: case Scr::Themes: case Scr::Names: case Scr::Dex: {
       if (last) { bool first = scr == Scr::Names && !pet.named(); if (first) pet.rename(pet.nameIndex()); enter(first || scr == Scr::Dex ? Scr::Home : scr == Scr::Food || scr == Scr::Toys ? Scr::Care : Scr::Style); break; }
       if (scr == Scr::Dex) hit++;
@@ -589,7 +591,8 @@ static void compose(uint32_t now) {
   if (busy()) {
     if (!beatUntil) { beatUntil = (now + beat[0].ms) | 1; voice(beat[0].tune); }
     if (int32_t(now - beatUntil) >= 0) {
-      if (++beatAt >= beats) { clearShow(); if (scr == Scr::Copy && gameStep < 0) startGame(); }
+      if (++beatAt >= beats) { clearShow(); if (scr == Scr::Food || scr == Scr::Toys) scr = Scr::Care, choice = 0, knobsStale = true;  // on to the next thing
+        if (scr == Scr::Copy && gameStep < 0) startGame(); }
       else { beatUntil = (now + beat[beatAt].ms) | 1; voice(beat[beatAt].tune); }
     }
   }
@@ -720,7 +723,7 @@ void tick(uint32_t now) {
   sound::young(pet.stage() == 0);
   if (pet.grew()) later(QGrew, pet.stage());
   if (int m = pet.justFinished(); m >= 0) later(QMission, m);
-  if (now - savedAt > 120000 && pet.changed()) save();
+  if (int32_t(now - savedAt) > 120000 && pet.changed()) save();
   static bool guards = true, warns = false;
   if (guards != pet.guarding()) { guards = !guards; later(guards ? QBack : QCross, 0); }
   if (warns != pet.warned()) { warns = !warns; if (warns) later(QWarn, 0); }
@@ -741,7 +744,7 @@ void frame(uint32_t now) {
     }
     talkAt = std::max(talkAt, now + 6000);
   }
-  if (scr != Scr::Home && scr != Scr::Friends && training < 0 && now - touchedAt > (scr >= Scr::Duel ? 180000u : 90000u)) { if (scr == Scr::Names && !pet.named()) pet.rename(pet.nameIndex()); enter(Scr::Home); }
+  if (scr != Scr::Home && scr != Scr::Friends && training < 0 && int32_t(now - touchedAt) > (scr >= Scr::Duel ? 180000 : 90000)) { if (scr == Scr::Names && !pet.named()) pet.rename(pet.nameIndex()); enter(Scr::Home); }
   if (scr == Scr::Home || scr == Scr::Train) startWaiting();
   if (scr == Scr::Home && !busy() && int32_t(now - talkAt) >= 0) { chat(); talkAt = now + 150000 + rnd(200000); }
   compose(now);

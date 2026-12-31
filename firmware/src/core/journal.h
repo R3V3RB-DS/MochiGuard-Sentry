@@ -32,7 +32,7 @@ class Journal {
   // The device is still around: only its time changes. Not worth a save by itself, as this happens all the time.
   void heard(Threat t, const Mac& m, const char* name, uint32_t clock);
   // A tracker changed its address, so its line has to know the new one.
-  void moved(const Mac& from, const Mac& to) { for (int i = 0; i < n_; i++) if (e_[i].threat == Threat::Tracker && e_[i].mac == from) e_[i].mac = to; }
+  void moved(const Mac& from, const Mac& to) { for (int i = 0; i < n_; i++) if ((e_[i].threat == Threat::Tracker || e_[i].threat == Threat::TrackerFound) && e_[i].mac == from) e_[i].mac = to; }
   // The time has just become known, so events since this start can be dated.
   void clockSet(uint32_t clock, uint32_t uptimeSec);
   int size() const { return n_; }

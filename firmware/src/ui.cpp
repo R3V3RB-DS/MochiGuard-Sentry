@@ -186,6 +186,8 @@ int homeTile(Gfx& g, bool joined, int x, int y) {
 }
 bool homeHeroHit(Gfx& g, int x, int y) { HomePlan p = homePlan(g); return x >= p.px && x < p.px + 240 && y >= p.py && y < p.py + p.rows; }
 
+bool homeCatHit(Gfx& g, int x, int y) { HomePlan p = homePlan(g); return x >= p.px + 45 && x < p.px + 195 && y >= p.py + p.rows * 3 / 10 && y < p.py + p.rows; }
+
 // The cat's name, in the corner that is left over.
 static void nameTag(Gfx& g, const HomePlan& p, const char* name) {
   ink(g, &type::Body14, kTeal);
@@ -473,6 +475,7 @@ int alertButtons(int W, int H, const Event& e, Button out[4]) {
     {ActHunt, "Hunt it"}, {ActSnooze, "Snooze"}, {ActLearn, "Learn"}};
   int n = 0;
   for (auto& o : all) if ((a & o.act) && n < 4) { out[n].action = o.act; out[n].label = o.label; n++; }
+  if (e.threat == Threat::TrackerFound && n > 1 && out[1].action == ActHunt) std::swap(out[0], out[1]);  // it is why it shows at once
   int m = W * 3 / 100, bh = H > W ? H * 11 / 100 : H * 17 / 100;
   int rows = n > 2 && H > W ? 2 : 1, cols = (n + rows - 1) / rows;
   for (int i = 0; i < n; i++) {
@@ -620,6 +623,7 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
   char s[56];
   if (heard) snprintf(s, sizeof(s), "%d dBm  \xC2\xB7  %s", v.rssi, v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
   else if (never && v.onWifi) snprintf(s, sizeof(s), "Asking it to say something");
+  else if (never && v.hunting > 25) snprintf(s, sizeof(s), "No signal. It may have gone, or sleep");
   else if (never && v.before) snprintf(s, sizeof(s), v.before < 120 ? "Last heard %d s before" : "Last heard %d min before", v.before < 120 ? v.before : std::min(9999, v.before / 60));
   else if (never) snprintf(s, sizeof(s), "Walk around slowly");
   else if (v.silentSec < 60) snprintf(s, sizeof(s), "Quiet for %d s, wait a bit", v.silentSec);
@@ -629,7 +633,7 @@ void hunt(Gfx& g, const Hunt& v, bool full) {
     float d = powf(10, float(-59 - v.rssi) / 25);
     char at[12];
     if (d < 1) snprintf(at, sizeof(at), "under 1 m"); else snprintf(at, sizeof(at), "~%u m", unsigned(std::min(99, int(d + 0.5f))) % 100u);
-    snprintf(s, sizeof(s), "%d dBm, %s  \xC2\xB7  %s", v.rssi, at, v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
+    snprintf(s, sizeof(s), "%d dBm, %s  \xC2\xB7  %s", v.rssi, at, v.moved && v.hunting % 6 < 2 ? "new address, same tag?" : v.trend > 0 ? "getting warmer" : v.trend < 0 ? "getting colder" : "steady");
   }
   // A ring of lights that fills as it gets closer, with the word in the middle.
   bool wide = W > H, b = big(g);

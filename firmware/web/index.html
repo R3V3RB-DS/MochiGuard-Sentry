@@ -354,7 +354,8 @@ async function logPage() {
       el('p', {}, !c.present ? 'No card found. Put in a microSD card (FAT32) and %NAME% keeps thousands of events on it.' : c.full ? 'The card is full or locked, so nothing new is being written.' : `Keeping a longer log. ${Math.ceil(c.bytes / 1024)} KB used, ${c.freeMb} MB free.`),
       c.bytes > 0 && el('p', {class: 'dim'}, 'If the download does nothing, open http://4.3.2.1 in your normal browser and try there.'),
       el('div', {class: 'acts'}, c.bytes > 0 && el('a', {href: '/api/log.csv', download: '%FILE%-log.csv', class: 'link'}, 'Download the log'),
-        !c.present && btn('Look again', card), c.bytes > 0 && btn('Delete the card\'s log', async () => { if (sure('card')) { await post('reset', {what: 'card'}); await card(); } }))));
+        c.found > 0 && el('a', {href: '/api/log.csv?found=1', download: '%FILE%-found.csv', class: 'link'}, `Download everything found (${Math.ceil(c.found / 1024)} KB)`),
+        !c.present && btn('Look again', card), (c.bytes > 0 || c.found > 0) && btn('Delete the card\'s logs', async () => { if (sure('card')) { await post('reset', {what: 'card'}); await card(); } }))));
   };
   card().catch(() => {});
   draw(app, el('h1', {}, 'Log'), el('p', {class: 'dim'}, `The newest ${l.keeps} events. Older ones delete themselves.`),

@@ -12,9 +12,9 @@ bool hold(uint32_t hz);       // keeps the card in use for the animations, at th
 void release();
 void tick(uint32_t now);      // writes new events
 void flush();                 // writes them now, before the power goes
-struct State { bool possible, present, full; uint32_t bytes, freeMb; };
+struct State { bool possible, present, full; uint32_t bytes, freeMb, found; };  // found: the size of the list of everything found
 const State& check();         // looks at the card again
-bool open(uint32_t& bytes);   // for downloading: open, read until 0, close
+bool open(uint32_t& bytes, bool found = false);   // for downloading the log or the list of finds: open, read until 0, close
 int read(uint8_t* buf, int cap);
 void close();
 bool erase();                 // MochiGuard's log files only

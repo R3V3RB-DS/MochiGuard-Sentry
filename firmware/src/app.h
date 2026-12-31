@@ -16,6 +16,8 @@ struct HuntTarget {
   uint32_t ip = 0;      // for a device on your WiFi
   bool forged = false;  // follow the forged frames rather than the device named in them
   char name[40] = {0};
+  bool tag = false;     // a tracker, which changes its address now and then
+  mc::BleKind kind = mc::BleKind::Other;
 };
 
 struct App {

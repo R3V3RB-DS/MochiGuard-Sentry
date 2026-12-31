@@ -7,6 +7,7 @@
 #include <esp_flash.h>
 #endif
 #include <diskio.h>
+#include <esp_timer.h>
 #include <esp_vfs_fat.h>
 #include <fcntl.h>
 #include <ff.h>
@@ -18,6 +19,7 @@
 #include <new>
 
 #include "app.h"
+#include "around.h"
 #include "bootguard.h"
 #include "core/clock.h"
 
@@ -26,12 +28,15 @@ namespace card {
 static constexpr int kCs = 5, kClk = 18, kMiso = 19, kMosi = 23;
 static constexpr const char* kLog = "/sd/" PRODUCT_FILE "-log.csv";
 static constexpr const char* kOld = "/sd/" PRODUCT_FILE "-log-old.csv";
+static constexpr const char* kFound = "/sd/" PRODUCT_FILE "-found.csv";
+static constexpr const char* kFoundOld = "/sd/" PRODUCT_FILE "-found-old.csv";
+static constexpr uint32_t kMaxFound = 20000000;  // about 200,000 finds, and as many again in the older file
 static constexpr uint32_t kMaxBytes = 1000000;  // about 10,000 events, then the older file is replaced
 static constexpr uint32_t kWriteMs = 60000, kRetryMs = 600000;  // looking for a missing card stalls the sentry a little
 static constexpr uint32_t kRoom = 14000;        // the file system needs about 10 KB for a moment
 
 static SPIClass spi(VSPI);
-static State state = {false, false, false, 0, 0};
+static State state = {false, false, false, 0, 0, 0};
 static uint8_t drive = 0xFF;                    // set while the card is powered up and answering
 static bool mounted = false, held = false;
 static uint32_t speed = 8000000, nextAt = 8000;
@@ -145,24 +150,56 @@ static bool there(const char* path) { struct stat s; return !stat(path, &s); }
 
 void begin(bool fitted) { state.possible = fitted; }
 
+static int appendTo(const char* path, const char* old, uint32_t most, const char* head) {
+  if (sizeOf(path) > most) { unlink(old); rename(path, old); }
+  bool fresh = !there(path);
+  int f = ::open(path, O_WRONLY | O_CREAT | O_APPEND, 0666);
+  if (f >= 0 && fresh && ::write(f, head, strlen(head)) <= 0) { ::close(f); return -1; }
+  return f;
+}
+
+// Everything that was found, once for each time it turns up. It goes straight from the detectors' memory to the card.
+static int foundFile = -1;
+static bool foundOk = true;
+static bool anyNew() {
+  static bool any;
+  any = false;
+  around::unnoted([](const around::Item&) { any = true; return false; });
+  return any;
+}
+static void writeFound() {
+  foundFile = appendTo(kFound, kFoundOld, kMaxFound, mc::kFoundHead);
+  foundOk = foundFile >= 0;
+  if (foundOk) around::unnoted([](const around::Item& i) {
+    static const char* const kinds[] = {"Tracker", "Camera", "Flipper Zero", "Skimmer part", "Suspicious", "Bluetooth", "WiFi network", "On your WiFi"};
+    char line[260];
+    uint32_t up = uint32_t(esp_timer_get_time() / 1000000), ago = i.ago / 1000, clock = uint32_t(time(nullptr));
+    size_t len = mc::foundLine({clock > ago ? clock - ago : 0, up > ago ? up - ago : 0, kinds[i.group & 7], i.named ? i.name : "", i.what, i.mac, i.source, i.rssi}, app.settings.v4.tzMinutes, line, sizeof(line));
+    foundOk = ::write(foundFile, line, len) == int(len);
+    return foundOk;
+  });
+  if (foundFile >= 0) foundOk = !::close(foundFile) && foundOk;
+}
+
 void flush() {
-  if (!app.journal.pending() || !mount()) return;
-  if (sizeOf(kLog) > kMaxBytes) { unlink(kOld); rename(kLog, kOld); }
-  bool fresh = !there(kLog), ok = false;
-  int f = ::open(kLog, O_WRONLY | O_CREAT | O_APPEND, 0666);
-  if (f >= 0) {
-    ok = !fresh || ::write(f, mc::kCsvHead, strlen(mc::kCsvHead)) > 0;
+  bool log = app.journal.pending(), found = anyNew();
+  if ((!log && !found) || !mount()) return;
+  bool ok = true;
+  if (log) {
+    int f = appendTo(kLog, kOld, kMaxBytes, mc::kCsvHead);
+    ok = f >= 0;
     char line[160];
     for (int i = app.journal.size() - 1; i >= 0 && ok; i--) {  // oldest first
       if (!app.journal.pending(i)) continue;
       size_t len = mc::csvLine(app.journal.at(i), app.settings.v4.tzMinutes, line, sizeof(line));
       ok = ::write(f, line, len) == int(len);
     }
-    ok = !::close(f) && ok;
+    if (f >= 0) ok = !::close(f) && ok;
+    if (ok) app.journal.written();
   }
+  if (ok && found) { writeFound(); ok = foundOk; }
   state.full = !ok;
-  if (ok) app.journal.written();
-  else Serial.println("[card] could not write the log");
+  if (!ok) Serial.println("[card] could not write the log");
   unmount();
 }
 
@@ -170,25 +207,28 @@ void tick(uint32_t now) {
   if (!state.possible || int32_t(now - nextAt) < 0) return;
   // Give a phone or the internet a chance to tell the time first, so the card gets real dates.
   bool dated = time(nullptr) > time_t(mc::JournalEntry::kRealTime);
-  if (app.journal.pending() && (dated || now > 120000)) flush();
+  if (dated || now > 120000) flush();
   nextAt = now + (state.present && !state.full ? kWriteMs : kRetryMs);
 }
 
 const State& check() {
   if (mount()) {
     state.bytes = sizeOf(kLog) + sizeOf(kOld);
+    state.found = sizeOf(kFound) + sizeOf(kFoundOld);
     uint64_t total = 0, left = 0;
     esp_vfs_fat_info("/sd", &total, &left);
     state.freeMb = uint32_t(left >> 20);
     unmount();
     nextAt = millis();  // a card that was just put in gets what is waiting
-  } else state.bytes = state.freeMb = 0;
+  } else state.bytes = state.freeMb = state.found = 0;
   return state;
 }
 
-bool open(uint32_t& bytes) {
+static bool ofFound = false;
+bool open(uint32_t& bytes, bool found) {
   if (!mount()) return false;
-  bytes = sizeOf(kLog) + sizeOf(kOld);
+  ofFound = found;
+  bytes = found ? sizeOf(kFound) + sizeOf(kFoundOld) : sizeOf(kLog) + sizeOf(kOld);
   part = 0;
   if (!bytes) unmount();
   return bytes > 0;
@@ -196,7 +236,7 @@ bool open(uint32_t& bytes) {
 
 int read(uint8_t* buf, int cap) {
   while (part < 2 || reading >= 0) {
-    if (reading < 0) { reading = ::open(part++ ? kLog : kOld, O_RDONLY); continue; }
+    if (reading < 0) { reading = ::open(part++ ? (ofFound ? kFound : kLog) : ofFound ? kFoundOld : kOld, O_RDONLY); continue; }
     int n = int(::read(reading, buf, size_t(cap)));
     if (n > 0) return n;
     ::close(reading);
@@ -214,9 +254,11 @@ bool erase() {
   if (!mount()) return false;
   unlink(kOld);
   unlink(kLog);
-  bool ok = !there(kLog) && !there(kOld);
+  unlink(kFound);
+  unlink(kFoundOld);
+  bool ok = !there(kLog) && !there(kOld) && !there(kFound) && !there(kFoundOld);
   unmount();
-  state.bytes = 0;
+  state.bytes = state.found = 0;
   return ok;
 }
 

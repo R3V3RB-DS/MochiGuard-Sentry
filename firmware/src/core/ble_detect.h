@@ -59,6 +59,9 @@ struct BleRecord {
   bool pairTold = false;    // told as in pairing mode, or it already was when MochiGuard started
   uint32_t pairingAt = 0;   // when it was last heard in pairing mode, or 0
   bool reported = false;
+  mutable bool noted = false;  // written on the card's list of everything found
+  bool announced = false;   // a tracker the person was shown when it was found
+  uint32_t born = 0;        // when this address was first heard
   bool used = false;
   bool pairing(uint32_t now) const { return pairingAt && now - pairingAt < (source == Source::Classic ? 100000u : 15000u); }
   bool hidden = false;      // cleared by the person, until it is heard again
@@ -84,8 +87,12 @@ class BleDetector {
   void onClassic(const Mac& mac, const char* name, int8_t rssi, uint32_t now, uint32_t deviceClass = 0);
   // A tracker changed its address a moment ago. Says so once for each time.
   bool moved(Mac& from, Mac& to) { if (!moved_) return false; moved_ = false; from = from_; to = to_; return true; }
+  // For a hunt whose tracker went quiet: the one it most likely is now, as they change address. False when nobody can tell.
+  // kind Other: any tracker will do. quietSince: when the old one was last heard.
+  bool successor(const Mac& old, BleKind kind, uint32_t quietSince, uint32_t now, Mac& out) const;
   const BleRecord* records() const { return rec_; }
   const BleRecord* find(const Mac& m) const;
+  void hide(const Mac& m) { for (BleRecord& r : rec_) if (r.used && r.mac == m) r.hidden = true; }
   void hideAll() { for (BleRecord& r : rec_) r.hidden = true; }
  private:
   BleRecord& record(const Mac& m, uint32_t now);
@@ -94,6 +101,8 @@ class BleDetector {
   void suspect(BleRecord& r, bool keyboard, uint32_t now);
   Mac from_, to_;
   bool moved_ = false;
+  uint32_t tagsAt_ = 0;
+  int tags_ = 0;            // trackers announced in the minute since then
   void emit(Threat t, const BleRecord& r, const char* detail);
   EventSink& sink_;
   Sensitivity sens_ = Sensitivity::Medium;

@@ -16,4 +16,10 @@ extern const char kCsvHead[];
 // spreadsheet would run as a formula is defused.
 size_t csvLine(const JournalEntry& e, int tzMinutes, char* out, size_t cap);
 
+
+// The same for the card's list of everything found, attack or not. since: seconds since the start, for when the time is unknown.
+extern const char kFoundHead[];
+struct FoundLine { uint32_t clock, since; const char *kind, *name, *what; Mac mac; Source source; int8_t rssi; };
+size_t foundLine(const FoundLine& f, int tzMinutes, char* out, size_t cap);
+
 }  // namespace mc

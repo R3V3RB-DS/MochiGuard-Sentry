@@ -65,6 +65,7 @@ enum class Threat : uint8_t {
   FakeHotspot,    // an open hotspot posing as someone else's network or as public WiFi
   FakeKeyboard,   // an unknown Bluetooth keyboard, which could type commands into a computer
   PairingMode,    // a device nearby opened itself up for pairing
+  TrackerFound,   // a tracking tag was just heard for the first time
                   // Saved logs hold these numbers, so add new threats just above Count.
   Count
 };

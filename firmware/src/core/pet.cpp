@@ -93,7 +93,7 @@ void Pet::tick(uint32_t now, uint32_t clock, bool night) {
     pass(1);
     if (clock) s_.clock = clock;
     // At night it goes to sleep by itself, unless someone was just playing with it.
-    if (night && !s_.asleep && s_.need[3] < 9000 && now - strokeAt_ > 600000) s_.asleep = true;
+    if (night && !s_.asleep && s_.need[3] < 9000 && int32_t(now - strokeAt_) > 600000) s_.asleep = true;
   }
   // Without a clock a day is 24 hours of running.
   uint32_t day = clock ? clock / 86400 : s_.minutes / 1440 + 1;

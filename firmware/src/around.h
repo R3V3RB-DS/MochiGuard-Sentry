@@ -45,6 +45,8 @@ void steady(int& bluetooth, int& networks);
 bool repeated(int record);
 // Empties the counters and lists. They fill up again as devices are heard. Detection, lists and points don't notice.
 void clear();
+// Everything that was found and is not on the card's list yet, whatever it is. fn returns false when it has no more room.
+void unnoted(bool (*fn)(const Item& i));
 // Rows of a group from number start on: close by first, then those that say what they are, then the strongest. Returns how many there were.
 // Devices nobody can tell apart share a row. kin: list just those of one such row.
 int page(Group g, int start, Item* out, int want, uint32_t kin = 0);

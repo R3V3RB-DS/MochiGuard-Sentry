@@ -213,7 +213,7 @@ Topic topicOf(Threat t) {
     Topic::Deauth, Topic::DeauthNearby, Topic::EvilTwin, Topic::ClonedAp, Topic::Karma, Topic::BeaconFlood, Topic::AuthFlood,
     Topic::Pwnagotchi, Topic::PortScan, Topic::NetSweep, Topic::ArpSpoof, Topic::RogueDhcp, Topic::NewDevice, Topic::Cameras,
     Topic::Trackers, Topic::Skimmer, Topic::BleSpam, Topic::Flipper, Topic::Count, Topic::Tools, Topic::DhcpStarve,
-    Topic::NamePoison, Topic::WifiTheft, Topic::EvilTwin, Topic::Keyboard, Topic::Pairing};
+    Topic::NamePoison, Topic::WifiTheft, Topic::EvilTwin, Topic::Keyboard, Topic::Pairing, Topic::Trackers};
   static_assert(sizeof(of) / sizeof(of[0]) == size_t(Threat::Count), "every threat is listed");
   return t < Threat::Count ? of[size_t(t)] : Topic::Count;
 }

@@ -638,15 +638,16 @@ static void postBeep() { app.testSound(); reply(true, "Listen for the alarm"); }
 static void getCard() {
   const card::State& c = card::check();
   Json j;
-  j.obj().yes("possible", c.possible).yes("present", c.present).yes("full", c.full).num("bytes", long(c.bytes)).num("freeMb", long(c.freeMb)).close('}');
+  j.obj().yes("possible", c.possible).yes("present", c.present).yes("full", c.full).num("bytes", long(c.bytes)).num("freeMb", long(c.freeMb)).num("found", long(c.found)).close('}');
   sendJson(j);
 }
 
 static void getCardLog() {
   card::flush();
   uint32_t left = 0;
-  if (!card::open(left)) return reply(false, "There is no log on the card yet", 404);
-  server.sendHeader("Content-Disposition", "attachment; filename=" PRODUCT_FILE "-log.csv");
+  bool found = server.hasArg("found");
+  if (!card::open(left, found)) return reply(false, "There is no log on the card yet", 404);
+  server.sendHeader("Content-Disposition", found ? "attachment; filename=" PRODUCT_FILE "-found.csv" : "attachment; filename=" PRODUCT_FILE "-log.csv");
   server.sendHeader("Cache-Control", "no-store");
   server.setContentLength(left);
   server.send(200, "text/csv", "");

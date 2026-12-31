@@ -329,7 +329,7 @@ static void test_naming() {
   Capture c; BleDetector b(c); Bytes fresh = {0x4C, 0, 0x07, 0x19, 5, 0, 0x55}; fresh.resize(29); Bytes f = adv(0xFF, fresh);
   b.onAdv(mac(1), f.data(), f.size(), -50, 0); CHECK(b.find(mac(1))->kind == BleKind::PopUp);
   for (uint32_t t = 2000; t < 30000; t += 2000) b.onAdv(mac(1), f.data(), f.size(), -50, t);
-  CHECK(b.find(mac(1))->kind == BleKind::NewTag && isTracker(BleKind::NewTag) && c.ev.empty());
+  CHECK(b.find(mac(1))->kind == BleKind::NewTag && isTracker(BleKind::NewTag) && c.count(Threat::Tracker) == 0 && c.count(Threat::TrackerFound) == 1);
 }
 
 static void test_tag_changes_address() {
@@ -346,7 +346,7 @@ static void test_tag_changes_address() {
   Capture c2; BleDetector b2(c2); Bytes n = adv(0xFF, {0x4C, 0, 0x12, 0x02, 0x10, 0});
   for (uint32_t t = 0; t < 3600000; t += 10000) b2.onAdv(mac(1), n.data(), n.size(), -60, t);
   for (uint32_t t = 3600000; t < 4190000; t += 10000) b2.onAdv(mac(1), a.data(), a.size(), -60, t);
-  CHECK(c2.ev.empty()); b2.onAdv(mac(1), a.data(), a.size(), -60, 4200000); CHECK(c2.count(Threat::Tracker) == 1);
+  CHECK(c2.count(Threat::Tracker) == 0); b2.onAdv(mac(1), a.data(), a.size(), -60, 4200000); CHECK(c2.count(Threat::Tracker) == 1);
 }
 
 static Bytes udp(const Mac& m, uint32_t from, uint32_t to, uint16_t sp, uint16_t dp, const Bytes& body) { Bytes f = ip4(m, from, to, 17, sp, dp); f.resize(42); f.insert(f.end(), body.begin(), body.end()); return f; }
@@ -376,12 +376,48 @@ static void test_lan_names() {
   CHECK(l.find(mac(61)) && !strcmp(l.find(mac(61))->name, "Pixel"));
 }
 
+static void test_tracker_found() {
+  Bytes tag = {0x4C, 0, 0x12, 0x19, 0x10}; tag.resize(29); Bytes away = adv(0xFF, tag), near = adv(0xFF, {0x4C, 0, 0x12, 0x02, 0x10, 0});
+  Capture c; BleDetector b(c);
+  b.onAdv(mac(1), away.data(), away.size(), -80, 1000);
+  CHECK(c.count(Threat::TrackerFound) == 1 && c.ev[0].mac == mac(1));  // at its very first message, also far away
+  for (uint32_t t = 3000; t < 300000; t += 2000) b.onAdv(mac(1), away.data(), away.size(), -80, t);
+  CHECK(c.count(Threat::TrackerFound) == 1);
+  b.onAdv(mac(2), near.data(), near.size(), -90, 301000); CHECK(c.count(Threat::TrackerFound) == 1);  // somebody's keys, further on
+  b.onAdv(mac(3), near.data(), near.size(), -60, 302000); CHECK(c.count(Threat::TrackerFound) == 2);
+  // A new address of the same tag is not news. A hunt can go on with it.
+  Capture c2; BleDetector b2(c2); Mac to;
+  for (uint32_t t = 0; t < 60000; t += 2000) b2.onAdv(mac(1), away.data(), away.size(), -60, t);
+  CHECK(!b2.successor(mac(1), BleKind::FindMyAway, 58000, 66000, to));
+  b2.onAdv(mac(2), near.data(), near.size(), -45, 66000);  // much closer, and with its owner by now, so the detector itself is not sure
+  CHECK(b2.successor(mac(1), BleKind::FindMyAway, 58000, 67000, to) && to == mac(2));
+  b2.onAdv(mac(3), away.data(), away.size(), -50, 67000);
+  CHECK(!b2.successor(mac(1), BleKind::FindMyAway, 58000, 68000, to));  // two of them, so nobody can tell
+  CHECK(!b2.successor(mac(1), BleKind::Tile, 58000, 68000, to));
+  // A flood of made-up tags doesn't fill the log.
+  Capture c3; BleDetector b3(c3);
+  for (int i = 0; i < 80; i++) b3.onAdv(mac(5, uint8_t(i)), away.data(), away.size(), -50, uint32_t(i) * 500);
+  CHECK(c3.count(Threat::TrackerFound) == 5);
+  // On the screen: one alert for all of them, which goes away by itself, and is back after a restart.
+  DeviceLists l; LogBook log; Journal j; AlertCenter a(l, log, j);
+  Event e; e.threat = Threat::TrackerFound; e.source = Source::Ble; e.mac = mac(1);
+  a.tick(1000); a.report(e); e.mac = mac(2); a.tick(3000); a.report(e);
+  CHECK(a.openCount() == 1 && a.current()->ev.mac == mac(2) && j.size() == 2);
+  a.tick(3000 + AlertCenter::kNewsMs + 1000); CHECK(a.openCount() == 0 && a.level() == AlertCenter::Level::Calm);
+  AlertCenter again(l, log, j); again.recall(); again.tick(5000); again.report(e); CHECK(again.openCount() == 1);
+  e.threat = Threat::Tracker; again.report(e); CHECK(again.openCount() == 1 && again.current()->ev.threat == Threat::Tracker);
+  CHECK(l.set(mac(9), ListKind::Allow, "mine", 0)); e.threat = Threat::TrackerFound; e.mac = mac(9); again.report(e); CHECK(again.openCount() == 1);
+  // The card's list of everything.
+  char line[260]; FoundLine f{0, 125, "Bluetooth", "=cmd\"x", "Phone", mac(1), Source::Ble, -60};
+  foundLine(f, 0, line, sizeof(line)); CHECK(strstr(line, "2 min after starting,Bluetooth,\"'=cmd\"\"x\",\"Phone\",") == line && strstr(line, ",Bluetooth,-60\r\n"));
+}
+
 static void test_tracker_following() {
   Capture c; BleDetector b(c);
   Bytes tag = {0x4C, 0, 0x12, 0x19, 0x10}; tag.resize(29);
   Bytes a = adv(0xFF, tag);
   for (uint32_t t = 0; t < 590000; t += 10000) b.onAdv(mac(1), a.data(), a.size(), -60, t);
-  CHECK(c.ev.empty());
+  CHECK(c.count(Threat::Tracker) == 0);
   b.onAdv(mac(1), a.data(), a.size(), -60, 600000);
   b.onAdv(mac(1), a.data(), a.size(), -60, 610000);
   CHECK(c.count(Threat::Tracker) == 1);
@@ -793,7 +829,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 19);
+  CHECK(firmwareVersion() == 20);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -1406,7 +1442,7 @@ int main() {
   test_wifi_tools(); test_fake_hotspots(); test_forged_moves(); test_keyboards(); test_pairing_mode(); test_name_floods();
   test_parse_security(); test_parse_survives_garbage(); test_deauth(); test_evil_twin(); test_mesh_learned();
   test_clone_and_channel_move(); test_karma_flood_auth_pwn(); test_port_scan(); test_sweep_spoof_dhcp_new();
-  test_ble_kinds(); test_naming(); test_tag_changes_address(); test_lan_names(); test_tracker_following(); test_ble_spam_and_skimmer(); test_game(); test_lists_and_alerts(); test_one_attack_one_alert(); test_near_and_clear(); test_crowd(); test_log_bundles(); test_weeks_of_running(); test_text_and_time_wrap(); test_flipper_stays_quiet(); test_cameras(); test_journal(); test_starve_and_poison(); test_hci();
+  test_ble_kinds(); test_naming(); test_tag_changes_address(); test_lan_names(); test_tracker_found(); test_tracker_following(); test_ble_spam_and_skimmer(); test_game(); test_lists_and_alerts(); test_one_attack_one_alert(); test_near_and_clear(); test_crowd(); test_log_bundles(); test_weeks_of_running(); test_text_and_time_wrap(); test_flipper_stays_quiet(); test_cameras(); test_journal(); test_starve_and_poison(); test_hci();
   test_firmware_file(); test_clock_and_csv(); test_late_clock(); test_team(); test_network_badge(); test_no_nagging(); test_all_clear(); test_huntable(); test_level_and_theft(); test_roaming();
   printf("%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;

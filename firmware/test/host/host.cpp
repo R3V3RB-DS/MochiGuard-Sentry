@@ -77,7 +77,7 @@ int nextBoard(int) { return 0; }
 static std::deque<bt::Seen> air;
 static std::deque<MgmtFrame> frames;
 static uint8_t words[27]; static bool speaks = false;
-namespace bt { bool begin() { return true; } void end() {} void tick() {} void focus(bool) {} bool next(Seen& o) { if (air.empty()) return false; o = air.front(); air.pop_front(); return true; }
+namespace bt { bool begin() { return true; } void end() {} void tick() {} void focus(bool) {} void trail(bool) {} bool next(Seen& o) { if (air.empty()) return false; o = air.front(); air.pop_front(); return true; }
   void shout(const uint8_t* w, bool) { speaks = w; if (w) memcpy(words, w, 27); } }
 static bool online_ = false;
 namespace radio { void begin(const char*, bool) {} void end() {} void join(const Settings&) {} void leave() {} bool online() { return online_; } bool everFailed() { return false; } uint8_t channel() { return 6; } Mac connectedBssid() { return Mac(); } void tick() {}
@@ -109,7 +109,7 @@ static std::vector<std::unique_ptr<Peer>> peers;
 static Mac made(int kind, int i) { const uint8_t m[6] = {uint8_t(0xC0 | kind), 0x4F, 0x1A, 0x9C, uint8_t(i >> 8), uint8_t(i)}; return Mac(m); }
 static void adv(const Mac& m, std::vector<uint8_t> d, int rssi) { bt::Seen s; s.mac = m; s.rssi = int8_t(rssi); s.len = uint8_t(d.size()); memcpy(s.data, d.data(), d.size()); s.privateAddress = true; air.push_back(s); }
 
-static int gadgets = 0; static bool tracker = false, wifis = false;
+static int gadgets = 0; static bool tracker = false, wifis = false; static int tagNow = 500;
 static uint32_t slowest = 0;
 static void world() {
   static uint32_t next = 0, count = 0;
@@ -129,7 +129,7 @@ static void world() {
   if (int32_t(now - next) < 0) return;
   next = now + 1000; count++;
   for (int i = 0; i < gadgets; i++) adv(made(0, i), {2, 1, 6, 9, 9, 'H', 'e', 'a', 'd', 'p', 'h', 'o', uint8_t('a' + i % 26)}, -50 - i % 40 - int(count % 3));
-  if (tracker) { std::vector<uint8_t> v = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; v.resize(31, 0x5A); adv(made(0, 500), v, -58 - int(count % 5)); }
+  if (tracker) { std::vector<uint8_t> v = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; v.resize(31, 0x5A); adv(made(0, tagNow), v, -58 - int(count % 5)); }
   if (wifis) for (int i = 0; i < 8; i++) { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = made(1, i); f.rssi = int8_t(-45 - i * 5); f.rxChannel = f.apChannel = uint8_t(1 + i); snprintf(f.ssid, sizeof(f.ssid), "Neighbour %d", i); frames.push_back(f); }
 }
 static void run(uint32_t ms) { uint32_t end = millis() + ms; while (int32_t(end - millis()) > 0) { world(); uint32_t a = millis(); loop(); slowest = std::max(slowest, millis() - a); } }
@@ -171,6 +171,7 @@ int main(int argc, char** argv) {
     else if (c == "film") { std::string n; i >> n >> a; for (int k = 0; k < a; k++) { run(66); char t[16]; snprintf(t, sizeof(t), "-%04d", k); shot(n + t); } }
     else if (c == "gap") i >> gadgets;
     else if (c == "tracker") tracker = !tracker;
+    else if (c == "retag") tagNow++;
     else if (c == "wifi") wifis = !wifis;
     else if (c == "deauth") { i >> a; for (int k = 0; k < a; k++) { MgmtFrame f; f.subtype = 12; f.sa = f.bssid = made(1, 0); f.da = made(2, 1); f.reason = 7; f.rssi = -50; f.rxChannel = 6; f.seq = uint16_t(k * 3); frames.push_back(f); if (k % 5 == 4) run(100); } }
     else if (c == "flood") { i >> a; for (int k = 0; k < a; k++) { adv(made(0, 1000 + int(esp_random() % 60000)), {16, 0xFF, 0x4C, 0, 0x0F, 5, 0xC1, uint8_t(k), 0x60, 0x4C, 0x95, 0, 0, 0x10, 0, 0, 0}, -45); if (k % 5 == 4) run(50); } }
