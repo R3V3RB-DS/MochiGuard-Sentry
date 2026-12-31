@@ -71,6 +71,10 @@ static void unmount() {  // the card itself stays awake while it is held
 }
 
 bool hold(uint32_t hz) {
+#ifdef SENTRY_EMULATOR
+  return true;
+#endif
+
   if (held && drive != 0xFF && speed == hz) return true;
   held = false;
   unmount();

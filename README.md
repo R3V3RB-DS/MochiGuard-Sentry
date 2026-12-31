@@ -1,9 +1,31 @@
 # MochiGuard Sentry
 
-The memory card version of MochiGuard: a cat called Yoru that guards against WiFi and Bluetooth attacks. For ESP32 CYD boards. Private while V1 is being built.
+The memory card version of [MochiGuard](https://github.com/R3V3RB-DS/MochiGuard): a cat that lives in an ESP32 CYD board, guards against WiFi and Bluetooth attacks,
+and needs looking after. Private while V1 is being tried out.
 
-**Test 1** is MochiGuard 17 with Yoru's animations from the card on the home screen, and a Test page in the menu with the speeds and free memory.
-It keeps every detector and alert. It installs from MochiGuard's own update page and goes back to version 17 the same way.
+**V1 (build 19)**
 
-- The program: `firmware/`. Build it with `firmware/tools/build.py` or PlatformIO.
-- The card file `sentry.pak`: `PACK=1 node art/yoru/pack.js FRAMES`, then `firmware/tools/make_pack.py FRAMES sentry.pak`. It goes on a FAT32 card, not in a folder.
+- Every detector and alert of MochiGuard 17, always in sentry mode.
+- One cat per board: 24 cats, 73 outfits, 52 places, about 200 names. Kitten, young cat, grown cat, legendary cat.
+- Care: food, wash, play, sleep, medicine. A cat that is left alone for well over a week stops guarding until it has been looked after. Grown-ups can switch that off with **Always guard**.
+- Hunt lists only what gives off a signal now. Trackers have a screen of their own. Radar, full sweep, nearby, log, lessons.
+- Games: bug hunt, battle, copy me, pounce, lucky box. Training makes the scans quicker.
+- Play dates: up to four Sentries near each other share a den, with ready-made messages, battles, bug hunts, signal races, and hide and seek.
+- Sounds with a speaker on the board: all, alerts only, or silent. No music.
+
+## Install
+
+1. Copy every `sentry*.pak` file to a FAT32 memory card, straight on the card and not in a folder.
+2. Update from the portal or the update page with the program file, as with MochiGuard. Settings and lists stay.
+
+Without the card the board guards just the same and shows a still picture.
+
+**Grown-ups' code:** `MIDNIGHT-SNACK`. Type it in the portal, on the Cat page. It opens the Always guard switch.
+
+## Build
+
+- The program: `firmware/tools/build.py OUT` or PlatformIO. Tests: `firmware/tools/test.sh`.
+- The whole program on a computer, with a script of taps and attacks: `firmware/tools/host.sh`.
+- The card files: `art/yoru/v1/run.sh CLIPS 3`, then `node art/yoru/v1/pack.js CLIPS OUT`.
+
+Never confirmed on a real board: see the end of `CLAUDE.md`.

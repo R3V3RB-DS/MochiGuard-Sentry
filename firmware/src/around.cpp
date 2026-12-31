@@ -3,6 +3,8 @@
 #include <Arduino.h>
 
 #include <algorithm>
+#include <memory>
+#include <new>
 
 #include "app.h"
 #include "core/camera_match.h"
@@ -206,11 +208,14 @@ static bool before(const Key& a, const Key& b) {
   return a.rssi != b.rssi ? a.rssi > b.rssi : memcmp(a.mac.b, b.mac.b, 6) < 0;
 }
 static constexpr int kMost = std::max(BleDetector::kMax, std::max(WifiDetector::kMaxAps, LanDetector::kMaxHosts) * 2);
-static Key keys[kMost];
+static std::unique_ptr<Key[]> keys;  // only while a list is made
+struct Hold { bool mine = !keys; Hold() { if (mine) keys.reset(new (std::nothrow) Key[kMost]); } ~Hold() { if (mine) keys.reset(); } };
 static bool fits(Group g, const Item& i) { return g == AllBluetooth ? i.source == Source::Ble || i.source == Source::Classic : g == Hackers || i.group == g; }
 static void through(Group g, void (*fn)(const Item&, void*), void* ctx) { if (g == Hackers) eachHacker(fn, ctx); else each(fn, ctx); }
 
 int rows(Group g, uint32_t kin) {
+  Hold hold;
+  if (!keys) return 0;
   struct Work { Group g; uint32_t kin; int n; } w = {g, kin, 0};
   through(g, [](const Item& i, void* c) {
     Work& q = *static_cast<Work*>(c);
@@ -227,10 +232,11 @@ int rows(Group g, uint32_t kin) {
 }
 
 int page(Group g, int start, Item* out, int want, uint32_t kin) {
+  Hold hold;
   int n = rows(g, kin);
   if (start >= n) return 0;
   struct Work { Group g; int start, end; Item* out; } w = {g, start, std::min(n, start + want), out};
-  std::partial_sort(keys, keys + w.end, keys + n, before);
+  std::partial_sort(keys.get(), keys.get() + w.end, keys.get() + n, before);
   through(g, [](const Item& i, void* c) {
     Work& q = *static_cast<Work*>(c);
     if (!fits(q.g, i)) return;

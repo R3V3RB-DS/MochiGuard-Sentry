@@ -1730,6 +1730,12 @@ void loop() {
   uint32_t round = millis();
 #ifdef SENTRY_EMULATOR
   static uint32_t told = 0;
+  static int tour = 0;   // through all of the cat's screens and most pages, to see that nothing breaks and how much memory it takes
+  if (round > 20000u + uint32_t(tour) * 7000u) {
+    static constexpr Page kTour[] = {Page::Hunting, Page::Radar, Page::MyCat, Page::Board, Page::Around, Page::Guide, Page::Channels, Page::Mix, Page::Sweep};
+    if (tour % 25 < 16) openYoru(yoru::Scr(tour % 25)); else openPage(kTour[tour % 25 - 16], 0);
+    Serial.printf("[tour] %d\n", tour++);
+  }
   if (round - told > 5000) { told = round; Serial.printf("[test] %s, %.1f a second, %u KB/s used, free %u, lowest %u, pause %u ms, view %d\n", player::ready() ? "plays" : "no card", double(player::stats().now), unsigned(player::stats().used), unsigned(freeNow()), unsigned(freeLow()), unsigned(longestGap), int(view)); }
 #endif
   if (lastRound && view == View::Home) longestGap = std::max(longestGap, round - lastRound);

@@ -1,5 +1,8 @@
 #include "alerts.h"
 
+#include <memory>
+#include <new>
+
 namespace mc {
 
 static constexpr uint32_t kQuietMs = 300000;  // same thing again within 5 minutes updates the old alert
@@ -208,7 +211,8 @@ void AlertCenter::closeAllFor(const Mac& m, const char* flipperName) {
 
 void AlertCenter::clearClosed() {
   int kept = 0;
-  static Alert keep[kHistory];
+  std::unique_ptr<Alert[]> keep(new (std::nothrow) Alert[kHistory]);
+  if (!keep) return;
   for (int i = n_ - 1; i >= 0; i--) if (at(i).open) keep[kept++] = at(i);  // oldest first
   clear();
   for (int i = 0; i < kept; i++) a_[i] = keep[i];

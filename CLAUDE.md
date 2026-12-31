@@ -3,13 +3,35 @@
 Built from MochiGuard 17 (public repo `MochiGuard`), whose CLAUDE.md rules for the code still apply: detectors only in the main loop, no Arduino BLE library, never
 change the size of saved data, `due()` for long times, `cleanText` for names, about 1 KB of IRAM left. MochiGuard 17 itself stays as it is.
 
-- V1: all detection of 17, Yoru on the main screen, care, growing up, speech bubbles, a new Hunt that lists only what is heard now, a Trackers screen, silent mode, first themes.
-  V2: playing together and games. V3: extras. No background music, ever.
+- V1 is everything in one: pet, outfits, places, games, play dates, on top of all detection of 17. No background music, ever. No typed chat.
 - A missing, damaged or pulled card must never stop detection or delay an alert.
-- `src/core/pak`: the card file, with its layout in the header. `src/player`: plays it on the home screen, at most about 12 ms at a time. `src/card.cpp`: the log, and holding the card at a set speed.
-  `player::test()` tries 8, 16, 20 and 26 MHz and uses the fastest that reads without a fault.
-- `art/yoru`: the drawings. `cats3.js` is the cat, `anim2.js` its poses, `themes*.js` the backgrounds, `demo.js` the scenes, `pack.js` renders the clips. `tools/make_art.js` makes the still pictures in the program.
+- A cat neglected for over a week keeps alerts from the screen and speaker, but everything is still logged. "Always guard" turns that off. Never let anything else hold back an alert.
+
+## The picture
+
+- Six layers from the card are put together on the board: place, back, cat, front, sign, over (`player::Slot`). So any cat, outfit and place go together. A cat's colours are a palette in the clip.
+- `src/core/art.h` is made by `art/yoru/v1/pack.js`: the numbers of all clips (`cast::cat`, `place`, `set`, `fx`), names, and theme colours. Its `kArt` must match the card files, so new art means new card files.
+- `src/core/stage`: reads clips and mixes them a row at a time. `src/player`: plays them on the home screen, at most about 12 ms at a time. `src/card.cpp`: finds the sectors of `sentry.pak`, `sentry2.pak` and so on.
+  `player::test()` tries 8, 16, 20 and 25 MHz and uses the fastest that reads without a fault.
 - A clip is 240 by 252. Sideways screens leave out the top and bottom six rows.
-- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Sentry test 1 is number 18.
-- `-DSENTRY_EMULATOR=1` builds for Espressif's QEMU, without radio. Put a small pack at 0x1F0000 of the flash file. QEMU can't start WiFi.
+- `player::hole`: words on top of the picture. Setting the same part again costs nothing, but changing it twice a round loads it every round.
+- `art/yoru/v1`: `cats.js`, `clothes.js`, `themes.js`, `scenes.js` and so on draw it all, `build.js` makes the clips (a few hours for all, `PAD=1` when one fails), `pack.js` the card files.
+
+## The cat
+
+- `src/core/pet`: needs, growing, missions, neglect. Tested. Its saved block has spare bytes: use those, never change its size.
+- `src/yoru`: the director. Screens (`Scr`), scenes made of `Beat`s, what it says, games. `src/core/fun`: battle, copy me, seasons.
+- `src/core/playdate`: play dates over Bluetooth broadcasts of 27 bytes, company number 0xFFFF. Nobody connects. Tested with five pretend boards. `src/friends` shows it. `bt::shout` sends.
+- `src/sound`: tones for alerts, short recordings made by `tools/make_sounds.py` for the cat, through the DAC on pin 26. An alert always wins.
+
+## Testing
+
+- `firmware/tools/host.sh` runs the real main loop, screens and card files on a computer with a script (`test/host/host.cpp` lists the commands), with address and undefined-behaviour checks. Use it after every change to a screen.
+- `-DSENTRY_EMULATOR=1` builds for Espressif's QEMU, without radio, and tours all screens. Put a small pack (under 2 MB) at 0x1F0000 of the flash file. With `-icount shift=3` it shows the speed of a board at half pace. QEMU can't start WiFi.
+
+## Other
+
+- Memory is the tight spot: with WiFi and Bluetooth on, test 1 had 23 KB free and 4 KB at the lowest. `__wrap_esp_wifi_init` in `src/radio.cpp` holds WiFi to 14 buffers. Put big things on the heap for a moment, not in static memory.
+- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19.
 - Known fault in 17, fixed here: the stuck check in `bootguard::watch` could, very rarely, restart a healthy board.
+- Never tried on a real board: play dates, cat sounds, the new layers from the card, a week of neglect, and all that MochiGuard 17's notes list.

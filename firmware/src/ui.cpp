@@ -204,7 +204,7 @@ void home(Gfx& g, const Home& v, bool full) {
   g.setTextDatum(top_left);
   if (!full) g.fillRect(p.x, p.y, p.wide ? p.w : 120, 18, kBg);
   type::icon(g, !v.guarding ? Icon::ShieldAlert : v.wifiOk ? Icon::Shield : Icon::Wifi, p.x + 9, p.y + 9, 14, state, kBg);
-  g.drawString(!v.guarding ? (p.wide && p.w < 100 ? "Sulking" : "Not guarding") : v.wifiOk ? "On guard" : "No WiFi", p.x + 18, p.y + 9 - g.fontHeight() / 2);
+  g.drawString(!v.guarding ? (p.wide && p.w < 100 ? "Off duty" : "Not guarding") : v.wifiOk ? "On guard" : "No WiFi", p.x + 18, p.y + 9 - g.fontHeight() / 2);
   if (full) nameTag(g, p, v.name);
 
   const struct { int n; Icon icon; bool alarm; int most; } all[] = {

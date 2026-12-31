@@ -3,6 +3,16 @@
 #include <WiFi.h>
 #include <esp_wifi.h>
 
+// WiFi may keep up to 32 messages of 1.6 KB each, more than there is room for next to the pictures. A quick listener needs far fewer.
+// This stands in for the driver's own function, see build_flags in platformio.ini.
+extern "C" esp_err_t __real_esp_wifi_init(const wifi_init_config_t* c);
+extern "C" esp_err_t __wrap_esp_wifi_init(const wifi_init_config_t* c) {
+  wifi_init_config_t mine = *c;
+  mine.dynamic_rx_buf_num = 14;
+  mine.dynamic_tx_buf_num = 14;
+  return __real_esp_wifi_init(&mine);
+}
+
 namespace radio {
 
 using namespace mc;
@@ -183,12 +193,18 @@ bool hotspotOpen() { return apOpen; }
 int hotspotClients() { return apOpen ? WiFi.softAPgetStationNum() : 0; }
 
 void scan() {
+#ifdef SENTRY_EMULATOR
+  return;
+#endif
   if (scanBusy || trying) return;
   scanBusy = WiFi.scanNetworks(true, true, false, 120) != WIFI_SCAN_FAILED;
   scanStarted = millis();
   if (!scanBusy) nextScan = scanStarted + 10000;
 }
 void scanChannel(uint8_t ch, const Mac& bssid) {
+#ifdef SENTRY_EMULATOR
+  return;
+#endif
   if (scanBusy || trying) return;
   scanBusy = WiFi.scanNetworks(true, true, false, 120, ch, nullptr, bssid.b) != WIFI_SCAN_FAILED;
   scanStarted = millis();

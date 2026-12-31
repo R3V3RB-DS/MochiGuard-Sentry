@@ -70,7 +70,7 @@ ar = OUT / "core.a"
 ar.unlink(missing_ok=True)
 subprocess.run([f"{BIN}ar", "crs", str(ar), *map(str, objs[n:])], check=True)
 elf, app = OUT / "sentry.elf", OUT / "sentry.bin"
-wraps = ["esp_panic_handler", "esp_bt_mem_release", "esp_bt_controller_mem_release"]
+wraps = ["esp_panic_handler", "esp_bt_mem_release", "esp_bt_controller_mem_release", "esp_wifi_init"]
 r = subprocess.run([f"{BIN}g++", f"-Wl,--Map={OUT}/sentry.map", f"-L{SDK}/lib", f"-L{SDK}/ld", f"-L{SDK}/dio_qspi",
                     *[f"-Wl,--wrap={w}" for w in wraps], f"@{SDK}/flags/ld_flags", f"@{SDK}/flags/ld_scripts", "-Wl,--start-group",
                     *map(str, objs[:n]), str(ar), f"@{SDK}/flags/ld_libs", "-Wl,--end-group", "-Wl,-EL", "-o", str(elf)],
