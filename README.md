@@ -3,7 +3,10 @@
 The memory card version of [MochiGuard](https://github.com/R3V3RB-DS/MochiGuard): a cat that lives in an ESP32 CYD board, guards against WiFi and Bluetooth attacks,
 and needs looking after. Private while V1 is being tried out.
 
-**V1 (build 30)**
+There are two versions, made from the same source: the **cat** and the **dog**. What follows is about the cat. The dog does all of it too, with 24 breeds, 14 collars, toys, food, sounds, jokes and names of its own.
+They meet on play dates. Each has its own program file and its own card files, so don't mix them.
+
+**V1 (build 31)**
 
 - Every detector and alert of MochiGuard 17, always in sentry mode.
 - One cat per board: 24 cats, 100 outfits, 52 places, about 200 names, 63 moves. It is born a baby kitten and becomes a young cat, a grown cat and a legend. Each looks different and moves in its own way. A kitten and a young cat have outfits of their own, a grown cat wears nearly everything, and a legend has golden gear on top.
@@ -37,6 +40,6 @@ The card also gets two logs: `mochiguard-log.csv` with the alerts, and `mochigua
 
 - The program: `firmware/tools/build.py OUT` or PlatformIO. Tests: `firmware/tools/test.sh`.
 - The whole program on a computer, with a script of taps and attacks: `firmware/tools/host.sh`.
-- The card files: `art/yoru/v1/run.sh CLIPS 3`, then `recode PACKED CLIPS/*.clip` (see `recode.cpp`) and `node art/yoru/v1/pack.js PACKED OUT`. The dogs: `GUESTS=1 node art/yoru/v1/pack.js PACKED OUT/guests.pak '^dog_'`.
+- The card files: `art/yoru/v1/run.sh CLIPS 3`, then `recode PACKED CLIPS/*.clip` (see `recode.cpp`) and `node art/yoru/v1/pack.js PACKED OUT`. The dogs: `GUESTS=1 node art/yoru/v1/pack.js PACKED OUT/guests.pak '^dog_'`. The dog version: see `CLAUDE.md`.
 
 Never confirmed on a real board: see the end of `CLAUDE.md`.

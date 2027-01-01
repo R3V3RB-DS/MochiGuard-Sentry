@@ -186,8 +186,7 @@ Part mine(int coat, int fit, int stage, cast::Act a) {
   p.id = cast::pup(coat, stage, a);
   if (!fit || cast::bare(a)) return p;
   const int only = collar >= 0 ? 7 : cast::kFitStage[fit], size = only == 15 || only == 8 ? stage : std::min(stage, 2);
-  // In the small sizes of the den, most outfits are there in one cut.
-  p.wear = cast::wear(drawing, size, only == 12 && size < 2 ? 1 : cast::kCut[coat], a);
+  p.wear = cast::wear(drawing, size, cast::kCut[coat], a);
   p.wearCoat = collar >= 0 ? cast::kCollar[collar].colour : coat;
   p.wearDy = cast::kDrop[coat][size];
 #else

@@ -748,15 +748,20 @@ void message(Gfx& g, const char* head, const char* text, uint32_t colour) {
 #ifdef SENTRY_DOG
 // A dog's nose. The closer it is, the bigger the nose, and the more it smells on both sides.
 static void eyes(Gfx& g, int cx, int cy, int size, int pct, uint32_t c) {
-  const int all = size * 2 + 7, w = size * (70 + pct * 35 / 100) / 100, h = w * 3 / 4;
+  const int all = size * 2 + 7, w = size * (70 + pct * 30 / 100) / 100, h = w * 5 / 9, y = cy - w / 5;
   g.fillRect(cx - all, cy - size - 1, 2 * all + 1, 2 * size + 2, kBg);
-  g.fillEllipse(cx, cy, w, h, mix(c, kBg, 55));
-  g.fillEllipse(cx, cy, w - 2, h - 2, 0x1F1830u);
-  for (int side = -1; side <= 1; side += 2) {
-    g.fillEllipse(cx + side * w * 2 / 5, cy + h / 5, std::max(2, w / 5), std::max(2, h / 4), c);
-    for (int i = 0; i < 3; i++) if (pct > 15 + i * 30) g.drawArc(cx, cy, w + 5 + i * 6, w + 3 + i * 6, side < 0 ? 155 : 335, side < 0 ? 205 : 385, c);
+  // Broad on top, with a rounded tip, and a light of its own.
+  for (int k = 2; k >= 0; k -= 2) {
+    const uint32_t f = k ? mix(c, kBg, 45) : c;
+    g.fillEllipse(cx, y, w + k - 2, h + k - 2, f);
+    g.fillTriangle(cx - w * 7 / 8 - k / 2, y + h / 3, cx + w * 7 / 8 + k / 2, y + h / 3, cx, y + w + k, f);
+    g.fillEllipse(cx, y + h * 4 / 5, w * 4 / 9 + k - 2, h / 2 + k, f);
   }
-  g.fillEllipse(cx, cy - h / 2, w / 3, std::max(1, h / 7), 0xFFFFFFu);
+  g.fillEllipse(cx, y - h / 2, w / 3, std::max(1, h / 6), 0xFFFFFFu);
+  for (int side = -1; side <= 1; side += 2) {
+    g.fillEllipse(cx + side * w / 2, y + h / 2, std::max(2, w / 4), std::max(2, h / 4), 0x0A0714u);
+    for (int i = 0; i < 3; i++) if (pct > 15 + i * 30) g.fillArc(cx, y, w + 7 + i * 6, w + 6 + i * 6, side < 0 ? 155 : 335, side < 0 ? 205 : 385, c);
+  }
 }
 #else
 // Two cat's eyes. The further open, the closer it is: slits in the dark turn into big round pupils.

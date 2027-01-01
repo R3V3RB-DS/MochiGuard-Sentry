@@ -6,7 +6,7 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - V1 is everything in one: pet, outfits, places, games, play dates, on top of all detection of 17. No background music, ever. No typed chat.
 - A missing, damaged or pulled card must never stop detection or delay an alert.
 - A cat neglected for over a week keeps alerts from the screen and speaker, but everything is still logged. "Always guard" turns that off. Never let anything else hold back an alert.
-- The dog version comes later in this same repository, which ends with two releases: MochiGuard Sentry CAT and MochiGuard Sentry DOG. It stands apart from the MochiGuard repository.
+- The dog version is made from the same source, in this same repository, which ends with two releases: MochiGuard Sentry CAT and MochiGuard Sentry DOG. It stands apart from the MochiGuard repository.
 
 ## The picture
 
@@ -17,6 +17,17 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - A clip is 240 by 252. Sideways screens leave out the top and bottom six rows.
 - `player::hole`: words on top of the picture. Setting the same part again costs nothing, but changing it twice a round loads it every round.
 - `art/yoru/v1`: `rig.js` and `rig2.js` are the cat, `acts.js` its moves, `fits.js` the outfits, `fx.js` the props and attackers, `scenes.js` and `../themes*.js` the places, `build.js` makes the clips (a few hours for all, `PAD=1` when one fails), `recode` packs them tighter (needed: the board only reads what it writes), `pack.js` makes the card files.
+
+## The dog version
+
+- The same source with `-DSENTRY_DOG=1` (`tools/build.py OUT -DSENTRY_DOG=1`, `SENTRY_FLAGS=-DSENTRY_DOG=1 tools/host.sh`). Lines in the program stand side by side as `CAT_DOG("cat", "dog")` or `PET` (`src/core/animal.h`). `test.sh` tests both.
+- Generated twice, never edit: `art.h` and `art_dog.h` (`DOG=1 node pack.js names`), `words_data*.h` (`make_words.py OUT --dog`), `web_page*.h` (`embed_web.py`), `sound_data*.h` (`DOG=1 make_sounds.py`), `art_data*.h` (`DOG=1 node make_art.js`).
+- `words/dog.txt` swaps lines of `lines.txt` and `talk.txt`. Everything else is shared, the safety talks too.
+- A dog is two clips: `pup_BREED_STAGE_ACT` without clothes, and `wear_OUTFIT_STAGE_CUT_ACT` on top, with everything cut out that the dog has in front (`dress.js`). So every outfit fits every breed. `player::mine` picks both, `Part::wear` keeps them in step.
+  Two cuts, slim and normal (`kCut`), moved down by `kDrop`. Small sizes of grown outfits are only there for the moves of the den.
+- To make its card: `DOG=1 node dogclips.js OUT PART PARTS`, `DOG=1 node build.js OUT 0 1 NAMES` for what `dogworld.js` changes, `recode`, then `DOG=1 node pack.js CLIPS OUT`. Its guests: `DOG=1 GUESTS=2 node pack.js`.
+- Names go by number on the air. `petName(n, dog)` gives dogs their own word for the most catlike ones, in both versions. Only add to `kDogNames` what no board has used yet.
+- With less than 14 KB free a dog leaves its clothes off (`player::load`), because each layer takes memory.
 
 ## The cat
 
@@ -56,7 +67,7 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 ## Other
 
 - Memory is the tight spot: with WiFi and Bluetooth on, test 1 had 23 KB free and 4 KB at the lowest. `__wrap_esp_wifi_init` in `src/radio.cpp` holds WiFi to 14 buffers. Put big things on the heap for a moment, not in static memory.
-- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23, the care screen with buttons all around, 51 idle moments, hunger by stage, breaking things and no grown-ups mode 24, touching, requests, presents, characters, Talk, the quiz levels and the person's name 25, Angry and advice for each feeling 26, looks and outfits for each stage, talks, the diary and words on the card 27, larger friends screens, the list of friends and dogs on play dates 28, without driving mode 29, the WiFi check and device reports 30.
+- `kFirmwareStamp` keeps its old name, so MochiGuard 17 accepts Sentry as an update and the other way round. Test 1 is 18, V1 is 19, its first fixes 20, driving mode and card files through the portal 21, large care buttons, one Play menu and a steadier hunt 22, the tracker hunt and leading back to where something was heard 23, the care screen with buttons all around, 51 idle moments, hunger by stage, breaking things and no grown-ups mode 24, touching, requests, presents, characters, Talk, the quiz levels and the person's name 25, Angry and advice for each feeling 26, looks and outfits for each stage, talks, the diary and words on the card 27, larger friends screens, the list of friends and dogs on play dates 28, without driving mode 29, the WiFi check and device reports 30, the dog version 31 (the cat's 31 has the dogs' names and the last outfit in the chooser).
 - A tap or `enter()` can be newer than the `now` of the round. Compare as `int32_t(now - then)`, never as a plain unsigned difference: that closed every cat screen at once in build 19. The simulator's clock runs during a round to catch it.
 - `TrackerFound` shows a tag at its first message, one alert for all, gone after 40 seconds. `successor()` keeps a hunt on a tag that changed address. `freshScan()` empties the lists, never the detectors.
 - `src/core/netcheck`: the WiFi check. It only connects and hangs up, never sends anything through an open port, and only looks at the network it has joined, started by hand. It goes slowly on purpose: an ESP32 is asked for one port every 16 seconds and

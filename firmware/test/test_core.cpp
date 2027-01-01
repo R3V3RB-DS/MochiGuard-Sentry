@@ -838,10 +838,10 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 30);
+  CHECK(firmwareVersion() == 31);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
-  std::string stamp = "MoonCake-firmware:30;";
+  std::string stamp = "MoonCake-firmware:31;";
   std::copy(stamp.begin(), stamp.end(), app.begin() + 3000);
   Bytes full(0x10000, 0xFF); full.insert(full.end(), app.begin(), app.end());
   for (const Bytes* file : {&app, &full}) for (size_t step : {1u, 7u, 1436u, 70000u}) {
@@ -852,7 +852,7 @@ static void test_firmware_file() {
       ok = r.feed(file->data() + i, std::min(step, file->size() - i), p, n);
       got.insert(got.end(), p, p + n);
     }
-    CHECK(ok && r.complete() && r.version() == 30 && got == app);
+    CHECK(ok && r.complete() && r.version() == 31 && got == app);
   }
   auto refused = [](Bytes b) { FirmwareReader r; const uint8_t* p; size_t n; return !r.feed(b.data(), b.size(), p, n) || !r.complete(); };
   Bytes other = app; other[3001] = 'x'; CHECK(refused(other));    // someone else's program

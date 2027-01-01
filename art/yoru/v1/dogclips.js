@@ -2,7 +2,7 @@
 // node dogclips.js OUT PART PARTS [name...]   pup_BREED_STAGE_ACTION, wear_OUTFIT_STAGE_CUT_ACTION. What is there already is left alone.
 process.env.DOG=1;const fs=require('fs');const {spawnSync}=require('child_process');const {raw}=require('./clip.js');const {wear,A}=require('./rig.js');const {draw,put}=require('./rig2.js');const {FITS}=require('./fits.js');const AC=require('./acts.js').X;const {fix}=require('./scenes.js');
 const {CUT,dress}=require('./dress.js');const {D,COLLARS,MOVES}=A.DOG;
-const DEN=MOVES;      // the small sizes of outfits are only for the den, and in one build
+const DEN=MOVES;      // the small sizes of outfits are only for the den
 const ENC=process.env.ENCODE||'/tmp/encode2';
 const svg=s=>`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="252" viewBox="0 0 240 252">${fix(s)}</svg>`;
 const M=200,big=s=>`<svg xmlns="http://www.w3.org/2000/svg" width="${240+2*M}" height="${252+2*M}" viewBox="${-M} ${-M} ${240+2*M} ${252+2*M}">${fix(s)}</svg>`;
@@ -26,7 +26,7 @@ function clothes(fit,s,cut,k){const a=AC[k],n=Math.round(a.d*a.r),fr=[],P=q=>c=>
  return pack(fr,1+keys.length,a.r,keys.length?[pals.length,...pals.flatMap(p=>keys.flatMap(c=>rgb(p[c])))].join(' '):'')}
 const J=[];
 D.forEach((d,b)=>{for(const s of [0,1,2])for(const k in AC)J.push([`pup_${b}_${s}_${k}`,()=>pup(b,s,k)])});
-for(const [f,,st] of [...FITS,...COLLARS.map(c=>[c[0]])])for(const s of f=='plain'?[0,1,2,3]:st===undefined?[0,1,2]:[st])for(let c=0;c<CUT.length;c++)for(const k in AC)if((c==1||f=='plain'||st!==undefined||s==2||/^(collar|spikes)$/.test(f))&&!AC[k].bare&&(f=='plain'||st!==undefined||s==2||/^(collar|spikes)$/.test(f)||DEN.includes(k)))J.push([`wear_${f}_${s}_${c}_${k}`,()=>clothes(f,s,c,k)]);
+for(const [f,,st] of [...FITS,...COLLARS.map(c=>[c[0]])])for(const s of f=='plain'?[0,1,2,3]:st===undefined?[0,1,2]:[st])for(let c=0;c<CUT.length;c++)for(const k in AC)if(!AC[k].bare&&(f=='plain'||st!==undefined||s==2||/^(collar|spikes)$/.test(f)||DEN.includes(k)))J.push([`wear_${f}_${s}_${c}_${k}`,()=>clothes(f,s,c,k)]);
 module.exports={J};
 if(require.main===module)(async()=>{const [,,out,part,parts,...only]=process.argv;fs.mkdirSync(out,{recursive:true});let n=0;const t0=Date.now(),re=only.length?new RegExp('^('+only.join('|')+')$'):0;let at=-1;
  for(let i=0;i<J.length;i++){const [k,f]=J[i];if(re&&!re.test(k))continue;if(++at%parts!=part)continue;

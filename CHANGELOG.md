@@ -1,5 +1,20 @@
 # Changes
 
+## Build 31
+
+The dog version, with card files of its own. The cat's card files are still those of build 28.
+
+The dog
+- Everything of the cat version, with a dog: 24 breeds, from bulldog and Frenchie to a robot dog and a cyber wolf. Every one of them can wear all outfits, and there are 14 collars to choose from.
+- All moves, games, places, talks and lessons are there. A squeaky bird instead of the mouse, a tennis ball, rope toy, frisbee and stick, bones, sausages and dog biscuits, a kennel instead of the box, and digging instead of kneading.
+- It barks, pants and growls. It has its own jokes, remarks and names, and a nose instead of cat's eyes in the hunt.
+- Cats come to visit on play dates, in any outfit.
+
+Both
+- A dog with one of the more catlike names goes by a dog's name, on both boards.
+- The pop-up says "A dog is nearby!" to a cat, and "A cat is nearby!" to a dog.
+- The last outfit, the golden visor, could not be reached with the arrows.
+
 ## Build 30
 
 The card files are those of build 28.
