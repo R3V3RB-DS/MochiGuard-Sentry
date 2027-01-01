@@ -36,11 +36,11 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - `src/core/playdate`: play dates over Bluetooth broadcasts of 27 bytes, company number 0xFFFF. Nobody connects. Tested with five pretend boards. `src/friends` shows it. `bt::shout` sends.
   Byte 8 has the kind of animal (cat, dog) in bits 4 and 5, and bit 6 when a friend code takes the place of seed and target.
 - Nobody may be able to follow a Sentry: with the den closed it sends no name or look, and its number and Bluetooth address change every 15 minutes and after each play date (`newVisit`).
-  The friend code (`src/core/pals`, saved as `pals`) only goes to those it is together with. So the list can't say that a friend is nearby, only that it is here. Never send the owner's name, age group or diary.
+  The friend code (`src/core/pals`, saved as `pals`) only goes to those it is together with. So the list can't say that a friend is nearby, only that it is here. Never send the person's name, age group or diary.
 - Another animal is drawn from `guests.pak` on the card: numbers `cast::guest(kind, breed, fit, size, act)`, art number `kGuests` whatever the version, made with `GUESTS=1 node pack.js CLIPS guests.pak '^dog_'`. It needs the moves of
   `friends.cpp` in sizes 0 and 1 (`MOVES` in `dogs.js`). Without the file it hides in a box. A dog's coat number is its breed. Each breed has a shape of its own, so an outfit costs about 57 MB for all 24. That is why the card has only those of `WEAR` in `dogs.js`,
   and two collars whose colours are palettes (`COLLARS`, outfit numbers from `cast::kCollarAt` = 112 on, which the dog version has to send). Other outfits show as the nearest one (`likeIt` in `friends.cpp`) or the bandana. The moves (`Act`) must be the same for both animals.
-- `art/yoru/v1/dogs.js`: the 24 dogs, on the bones of the cat, so every outfit and move fits. Approved by the owner on 2026-12-31. Only add breeds at the end. `DOG=1` makes the scripts draw dogs instead of cats, `dogsheet.js` shows them all.
+- `art/yoru/v1/dogs.js`: the 24 dogs, on the bones of the cat, so every outfit and move fits. All 24 are final. Only add breeds at the end. `DOG=1` makes the scripts draw dogs instead of cats, `dogsheet.js` shows them all.
 - `ui::Frame::Den`: words along the top, cats at full size without the ceiling, up to six buttons below. Its front page is Talk, Play, Add friend and Bye.
 - `src/sound`: tones for alerts, short recordings made by `tools/make_sounds.py` for the cat, through the DAC on pin 26. An alert always wins.
 
@@ -72,7 +72,7 @@ change the size of saved data, `due()` for long times, `cleanText` for names, ab
 - `TrackerFound` shows a tag at its first message, one alert for all, gone after 40 seconds. `successor()` keeps a hunt on a tag that changed address. `freshScan()` empties the lists, never the detectors.
 - `src/core/netcheck`: the WiFi check. It only connects and hangs up, never sends anything through an open port, and only looks at the network it has joined, started by hand. It goes slowly on purpose: an ESP32 is asked for one port every 16 seconds and
   addresses come 900 ms apart, so that another Sentry on the same WiFi doesn't report a port scan or a sweep. It waits when less than 14 KB is free. The order of `kList` is the worst first, and `lan::Knocker` does the real work. `lanType` says "likely" unless something proves it. Never tried on a real board.
-- There was a driving mode in builds 21 to 28 (`git log -- firmware/src/core/motion.cpp`). The owner had it removed on 2026-12-31. `noCar` stays in the saved settings unused.
+- There was a driving mode in builds 21 to 28 (`git log -- firmware/src/core/motion.cpp`). It was removed because its question kept coming back. `noCar` stays in the saved settings unused.
 - Normal updates are one firmware file. Build 27 replaced all card files. Anything new after that goes in one extra file with the next number, and the person is told clearly when the card needs something.
 - `src/packin`: card files (up to 24, guests.pak as number 98 and words.pak as 99) from the portal, in pieces of 128 KB with the main loop in between. Tested against the real FatFs with `test/fat/packin_test.cpp` (needs `ff.c` of ESP-IDF 5.5).
 - A new card file has its own `kArt`. `player::test` skips files whose number differs, and `player::load` looks for places and props only in the first file. Both need a change when an extra file is made, so that the ones before it stay valid. Only ever add to the ends of the lists in `art.h`.

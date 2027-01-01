@@ -1,6 +1,6 @@
 # Changes
 
-## Build 31
+## Build 31: the first public release, MochiGuard Sentry CAT and DOG
 
 The dog version, with card files of its own. The cat's card files are still those of build 28.
 

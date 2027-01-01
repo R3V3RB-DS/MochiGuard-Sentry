@@ -175,13 +175,25 @@ static void world() {
   }
   if (int32_t(now - next) < 0) return;
   next = now + 1000; count++;
-  for (int i = 0; i < gadgets; i++) adv(made(0, i), {2, 1, 6, 9, 9, 'H', 'e', 'a', 'd', 'p', 'h', 'o', uint8_t('a' + i % 26)}, -50 - i % 40 - int(count % 3));
+  static const char* const things[] = {"Headphones", "Smart TV", "Fitness band", "Soundbar", "Keyboard", "Smart watch", "Toothbrush", "Car kit", "Game pad", "Lamp"};
+  for (int i = 0; i < gadgets; i++) {
+    std::string n = things[i % 10]; if (i > 9) n += " " + std::to_string(i / 10 + 1);
+    std::vector<uint8_t> v = {2, 1, 6, uint8_t(n.size() + 1), 9}; v.insert(v.end(), n.begin(), n.end());
+    adv(made(0, i), v, -50 - i % 40 - int(count % 3));
+  }
   if (tracker) { std::vector<uint8_t> v = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; v.resize(31, 0x5A); adv(made(0, tagNow), v, -58 - int(count % 5)); }
-  if (wifis) for (int i = 0; i < 8; i++) { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = made(1, i + stroll / 10); f.rssi = int8_t(-45 - i * 5 - stroll % 10 * 2 - int(esp_random() % 5)); f.rxChannel = f.apChannel = uint8_t(1 + i); snprintf(f.ssid, sizeof(f.ssid), "Neighbour %d", i); frames.push_back(f); }
+  if (wifis) for (int i = 0; i < 8; i++) { MgmtFrame f; f.subtype = 8; f.sa = f.bssid = made(1, i + stroll / 10); f.rssi = int8_t(-45 - i * 5 - stroll % 10 * 2 - int(esp_random() % 5)); f.rxChannel = f.apChannel = uint8_t(1 + i); static const char* const nets[] = {"Home WiFi", "Maple House", "Blue Door", "Corner Cafe", "Number 12", "The Nest", "Garden Flat", "Top Floor"}; snprintf(f.ssid, sizeof(f.ssid), "%s", nets[i]); frames.push_back(f); }
 }
 static void run(uint32_t ms) { uint32_t end = millis() + ms; while (int32_t(end - millis()) > 0) { world(); uint32_t a = millis(); loop(); if (millis() - a > 60) printf("  slow round, %u ms\n", millis() - a); slowest = std::max(slowest, millis() - a); } }
 static std::string out = ".";
+// Waits until the picture has been drawn to the end, because it is drawn a slice at a time.
+static uint32_t look() { auto& g = app.screen.gfx(); static std::vector<uint16_t> l(1024); uint32_t h = 2166136261u; for (int y = 0; y < H; y += 2) { g.readRect(0, y, W, 1, reinterpret_cast<lgfx::rgb565_t*>(l.data())); for (int x = 0; x < W; x++) h = (h ^ l[size_t(x)]) * 16777619u; } return h; }
+static void settle() {
+  uint32_t last = look(), from = millis(), same = from; bool moved = false;
+  while (millis() - from < 250) { run(3); uint32_t h = look(); if (h != last) { last = h; same = millis(); moved = true; } else if (moved && millis() - same >= 12) return; }
+}
 static void shot(const std::string& name) {
+  settle();
   LGFX_Sprite s; s.setColorDepth(16); s.createSprite(W, H);
   auto& g = app.screen.gfx();
   std::vector<uint16_t> l(static_cast<size_t>(W));
@@ -218,7 +230,7 @@ int main(int argc, char** argv) {
     else if (c == "row") { i >> a; tapWhere([&](int x, int y) { int r = -1; return ui::listHit(g, x, y, r) == ui::ListHit::Row && r == a; }, "row"); }
     else if (c == "back") tapWhere([&](int x, int y) { int r = -1; return ui::listHit(g, x, y, r) == ui::ListHit::Back; }, "back");
     else if (c == "shot") { std::string n; i >> n; shot(n); }
-    else if (c == "film") { std::string n; i >> n >> a; for (int k = 0; k < a; k++) { run(66); char t[16]; snprintf(t, sizeof(t), "-%04d", k); shot(n + t); } }
+    else if (c == "film") { std::string n; i >> n >> a; for (int k = 0; k < a; k++) { char t[16]; snprintf(t, sizeof(t), "-%04d", k); shot(n + t); } }
     else if (c == "gap") i >> gadgets;
     else if (c == "tracker") tracker = !tracker;
     else if (c == "retag") tagNow++;

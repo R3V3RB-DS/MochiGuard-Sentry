@@ -1,6 +1,7 @@
-# Other people's work in MochiGuard
+# Other people's work in MochiGuard Sentry
 
-MochiGuard's own code and characters are under the [MIT licence](LICENSE). The parts below belong to others and keep
+This goes for the CAT and the DOG version, their program files and their card files (`.pak`). MochiGuard Sentry's own code, characters, animations, words and sounds are
+under the [MIT licence](LICENSE). The parts below belong to others and keep
 their own licences. The full texts are in [`licenses/`](licenses/).
 
 | What | Where it is used | Licence |
