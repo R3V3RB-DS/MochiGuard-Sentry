@@ -3,8 +3,8 @@ const fs=require('fs');const {A,sin,cos,abs,TAU,g,op}=require('./rig.js');const 
 const X=require('../themes.js');const {ring,fall,rr,R,grad,cloud}=X;const T=Object.assign({},X.T,require('../themes2.js').T);
 let ci=0;const clip=(d,inn)=>{const i='sc'+ci++;return `<clipPath id="${i}"><path d="${d}"/></clipPath><g clip-path="url(#${i})">${inn}</g>`};
 const v=s=>s;const pick=(f,names)=>{const s=fs.readFileSync(__dirname+'/../'+f,'utf8').split('\n').filter(l=>names.some(n=>l.startsWith(`const ${n}=`))).join('\n');const o={};new Function('o','S','P','L','O','R','v','star','INK',s+`\nObject.assign(o,{${names}})`)(o,S,P,L,O,R,v,star,INK);return o};
-const {win,city,plant,post,garl,tree,gift,pump,bat,paper,ship}=pick('splash.js',['win','city','plant','post','garl','tree','gift','pump','bat','paper','ship']);
-const rug=(a,b)=>O(120,268,108,20,a)+O(120,268,92,15,b);
+const DW=process.env.DOG?require('./dogworld.js'):null;const {win,city,plant,post:post0,garl,tree,gift,pump,bat,paper,ship}=pick('splash.js',['win','city','plant','post','garl','tree','gift','pump','bat','paper','ship']);
+const post=DW?DW.kennel:post0;const rug=(a,b)=>O(120,268,108,20,a)+O(120,268,92,15,b);
 const room=(w1,w2,fl,x)=>R(0,0,240,238,w1)+[0,2,4,6].map(i=>R(i*40-10,0,40,238,w2)).join('')+x+R(0,238,240,82,fl)+R(0,238,240,4,'#1d1036');
 const stars=(n,c,y=230,u=0,s=0)=>[...Array(n)].map((_,i)=>star(rr(i+s)*240,34+rr(i+40+s)*(y-34),2+2.4*rr(i+80+s)*(.6+.4*sin(u*2+i)),c||'#cfc4ff')).join('');
 const twk=(u,i)=>.55+.45*sin(u*2.4+i*2.1);
@@ -68,4 +68,5 @@ sp('bathroom',u=>tiles+pipe,u=>[...Array(9)].map((_,i)=>{const q=(u*.2*(1+i%2)+i
 sp('clinic',u=>room('#8fd8d0','#9fe2da','#5f9a9a',S('M70 40H170V112H70Z','#fff',3)+S('M104 52H136V64H148V84H136V98H104V84H92V64H104Z','#ff6b7d',2.6)+S('M8 90H52V170H8Z','#fff',3)+L('M8 130H52',2.6)+[[18,'#ff8fb8'],[30,'#ffd86b'],[42,'#8fd0ff']].map(([x,c])=>S(`M${x-4} 116h8v13h-8Z`,c,2)+S(`M${x-4} 156h8v13h-8Z`,c,2)).join('')+S('M192 88H232V120H192Z','#1d3a4a',2.8)+L(`M194 104H204L208 ${104-10*abs(sin(u*3))}L213 ${104+8*abs(sin(u*3))}L217 104H230`,2.4,'#5ff0a8')+L('M212 120V238',3.6))+R(0,250,240,3,'#4f8686'));
 for(const k of ['T','SP'])for(const t of Object.values(k=='T'?T:SP)){if(!t.over)t.over=()=>''}
 const fix=s=>s.replace(/ ([a-zA-Z][\w:-]*)=([^"'\s>\/][^\s>\/]*)/g,' $1="$2"').replace(/style="font:600 ([\d.]+)px Fredoka"/g,'font-size="$1" font-weight="600" font-family="Fredoka"').replace(/hsl\(([\d.]+) ([\d.]+)% ([\d.]+)%\)/g,(_,h,s,l)=>{s/=100;l/=100;const f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0')};return '#'+f(0)+f(8)+f(4)});
+if(DW)DW.scenes(T);
 module.exports={T,SP,fix,clip,R,ring,fall,rr,cloud};

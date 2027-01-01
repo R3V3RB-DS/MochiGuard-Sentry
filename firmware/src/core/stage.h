@@ -17,6 +17,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "animal.h"
+
 namespace mc {
 
 uint32_t crc32(uint32_t crc, const uint8_t* p, size_t n);  // start with 0
@@ -87,7 +89,7 @@ struct Hole { int16_t x = 0, y = 0, w = 0, h = 0, r = 0; };  // a rounded box th
 
 class Stage {
  public:
-  static constexpr int kLayers = 6, kHoles = 2;
+  static constexpr int kLayers = CAT_DOG(6, 12), kHoles = 2;  // a dog can have clothes on top, see player::Part
   struct Canvas { virtual void line(int x, int y, int n, const uint16_t* px) = 0; };
   enum class Step { More, Done, Failed };
   Layer* layer[kLayers] = {nullptr};  // from back to front

@@ -3,6 +3,7 @@
 // Only a number, a look, a name from the built-in list and button numbers are sent, never words of anyone's own.
 // Two are together once both said yes. Up to four can be, and a new one needs a yes from everybody.
 #pragma once
+#include "animal.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -27,7 +28,7 @@ struct Buddy {                     // another Sentry
 
 class PlayDate {
  public:
-  static constexpr uint8_t kCat = 0, kDog = 1;           // 2 bits. Build 27 leaves them at 0 and doesn't look
+  static constexpr uint8_t kCat = 0, kDog = 1, kMine = CAT_DOG(kCat, kDog);           // 2 bits. Build 27 leaves them at 0 and doesn't look
   static constexpr uint8_t kNameless = 255;              // the name of one whose den is closed
   static constexpr int kBytes = 27, kBuddies = 8, kFriends = 3, kRounds = 5;
   static constexpr uint8_t kHidden = 1, kShown = 2;      // a move that was picked, and one that everybody may see

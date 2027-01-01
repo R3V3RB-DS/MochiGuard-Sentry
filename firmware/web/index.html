@@ -142,7 +142,7 @@ async function displayForm(saved) {
     }, saved ? 'main' : '')));
 }
 const agePicker = now => el('select', {}, ['Ask me on the screen', 'Child', 'Teenager', 'Adult'].map((n, i) => el('option', {value: i, selected: i === now}, n)));
-const diaryNote = 'When you tell the cat how you feel, it writes one line with the date and time to the memory card. Nothing is sent anywhere. A grown-up, or anyone who has the card, can read it, and the cat says so before it starts. If someone says they are not safe, that is never written down.';
+const diaryNote = 'When you tell the %PET% how you feel, it writes one line with the date and time to the memory card. Nothing is sent anywhere. A grown-up, or anyone who has the card, can read it, and the %PET% says so before it starts. If someone says they are not safe, that is never written down.';
 async function setupScreen(step) {
   if (!step) {
     draw(app, el('h1', {}, 'Hello, I\'m %NAME%'), el('p', {}, 'Look at my screen. Is it easy to read, with a dark background and gold title? Press Turn it until it is the right way up. If it is plain white, blank or garbled, press No and choose another board.'),
@@ -152,7 +152,7 @@ async function setupScreen(step) {
   } else {
     const pw = el('input', {type: 'password', autocomplete: 'new-password'}), pw2 = el('input', {type: 'password', autocomplete: 'new-password'});
     const net = wifiPicker(''), owner = el('input', {maxLength: 15, autocomplete: 'off'}), age = agePicker(0), diary = tick('Keep a diary of feelings on the memory card', false);
-    draw(app, el('h1', {}, 'Lock and connect'), el('h2', {}, 'About you'), ...field('What should your cat call you? A nickname is fine, or leave it empty', owner), ...field('How old are you? The cat talks a little differently to each', age), diary, el('p', {class: 'dim'}, diaryNote), el('h2', {}, '%NAME% password'),
+    draw(app, el('h1', {}, 'Lock and connect'), el('h2', {}, 'About you'), ...field('What should your %PET% call you? A nickname is fine, or leave it empty', owner), ...field('How old are you? The %PET% talks a little differently to each', age), diary, el('p', {class: 'dim'}, diaryNote), el('h2', {}, '%NAME% password'),
       el('p', {class: 'dim'}, 'You will need this whenever you open these controls. At least 8 characters.'),
       ...field('New password', pw), ...field('Same password again', pw2),
       el('h2', {}, 'WiFi to protect'), net.box,
@@ -191,7 +191,7 @@ function wifiPicker(current, noJoin) {
 }
 
 // ---- main pages ----
-const pages = {alerts: ['Alerts', alertsPage, 'a'], scan: ['Scan', scanPage, 'b'], lists: ['Lists', listsPage, 'c'], cat: ['Cat', catPage, 'd'], log: ['Log', logPage, 'e'], settings: ['Settings', settingsPage, 'f']};
+const pages = {alerts: ['Alerts', alertsPage, 'a'], scan: ['Scan', scanPage, 'b'], lists: ['Lists', listsPage, 'c'], cat: ['%Pet%', catPage, 'd'], log: ['Log', logPage, 'e'], settings: ['Settings', settingsPage, 'f']};
 const openPage = p => go(p);
 function go(p) {
   page = p; clearInterval(timer);
@@ -341,8 +341,8 @@ async function catPage() {
       el('p', {class: 'dim'}, c.next ? `${c.xp} of ${c.next} experience` : 'Fully grown'))),
     el('div', {class: 'card'}, needs, el('p', {class: 'dim'}, `WiFi scanning level ${c.wifi}, Bluetooth level ${c.bluetooth}. ${c.days} days together. Friends met: ${c.friends}.`)),
     !c.card && el('p', {class: 'dim'}, 'The animations are on the memory card, which is not in or not complete.'),
-    el('h2', {}, 'You'), ...field('What the cat calls you', owner), el('p', {class: 'dim'}, 'A nickname is enough. It stays on this device.'), el('div', {class: 'acts'}, btn('Save name', () => send({what: 'owner', value: owner.value}))), field('Age group', age), flip('Keep a diary of feelings', 'diary', c.diary === 1), el('p', {class: 'dim'}, diaryNote + ' The file is called mochiguard-feelings.csv.'), el('div', {class: 'acts'}, btn('Delete the diary', () => { if (sure('diary')) return send({what: 'forget'}); })), el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('Cat', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'), el('p', {class: 'dim'}, ['A kitten has a few outfits of its own.', 'A young cat has outfits of its own.', 'A grown cat can wear nearly everything.', 'A legend has golden gear, and can wear nearly everything.'][c.grown] + (c.next ? ' More come when it grows up.' : '')),
-    el('h2', {}, 'Settings'), flip('Always guard, even when the cat is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden),
+    el('h2', {}, 'You'), ...field('What the %PET% calls you', owner), el('p', {class: 'dim'}, 'A nickname is enough. It stays on this device.'), el('div', {class: 'acts'}, btn('Save name', () => send({what: 'owner', value: owner.value}))), field('Age group', age), flip('Keep a diary of feelings', 'diary', c.diary === 1), el('p', {class: 'dim'}, diaryNote + ' The file is called mochiguard-feelings.csv.'), el('div', {class: 'acts'}, btn('Delete the diary', () => { if (sure('diary')) return send({what: 'forget'}); })), el('h2', {}, 'Looks'), pick('Name', 'name', c.names, c.nameAt, 0), pick('%LOOK%', 'coat', c.coats, c.coat, 0), pick('Outfit', 'fit', c.fits, c.fit, 1, 'Match the place'), pick('Place', 'theme', c.themes, c.theme, 0, 'Follow the seasons'), el('p', {class: 'dim'}, ['A %KIT% has a few outfits of its own.', 'A young %PET% has outfits of its own.', 'A grown %PET% can wear nearly everything.', 'A legend has golden gear, and can wear nearly everything.'][c.grown] + (c.next ? ' More come when it grows up.' : '')),
+    el('h2', {}, 'Settings'), flip('Always guard, even when the %PET% is badly neglected', 'always', c.always), flip('Hide from other Sentries', 'hidden', c.hidden),
     el('h2', {}, 'Field guide'), el('p', {class: 'dim'}, `${c.learned} of ${c.lessons} questions answered.`), el('h3', {}, 'Things around you'), g.items.filter(x => !x.attack).map(lessonCard), el('h3', {}, 'Attacks and tricks'), g.items.filter(x => x.attack).map(lessonCard));
   openTopic = -1;
 }
@@ -403,7 +403,7 @@ async function settingsPage() {
     ...field('To erase everything, type your %NAME% password', fpw), el('div', {class: 'acts'}, btn('Erase everything', () => post('reset', {what: 'factory', password: fpw.value}), 'bad')));
 }
 function packBox() {
-  const file = el('input', {type: 'file', accept: '.pak'}), bar = el('progress', {max: 100, value: 0, hidden: true}), note = el('p', {class: 'dim'}, 'New outfits, places and moves can come as an extra file for the memory card, or new words for the cat (words.pak). The card stays in, and a broken upload never harms what is on it. A big file takes several minutes, so keep this page open.');
+  const file = el('input', {type: 'file', accept: '.pak'}), bar = el('progress', {max: 100, value: 0, hidden: true}), note = el('p', {class: 'dim'}, 'New outfits, places and moves can come as an extra file for the memory card, or new words for the %PET% (words.pak). The card stays in, and a broken upload never harms what is on it. A big file takes several minutes, so keep this page open.');
   const send = async () => {
     const f = file.files[0], name = f ? f.name.replace(/ ?\(\d+\)/, '') : '', n = /^words[^\d]*\.pak$/i.test(name) ? [0, 99] : /^guests[^\d]*\.pak$/i.test(name) ? [0, 98] : /^sentry(\d*)[^\d]*\.pak$/i.exec(name);
     if (!n) return toast('Choose a card file first, such as words.pak');

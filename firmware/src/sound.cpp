@@ -5,7 +5,12 @@
 #include <driver/gptimer.h>
 #include <hal/dac_ll.h>
 
+#include "core/animal.h"
+#ifdef SENTRY_DOG
+#include "sound_data_dog.h"
+#else
 #include "sound_data.h"
+#endif
 
 namespace sound {
 

@@ -1,5 +1,6 @@
 // The rules of the small games, and which place suits the season. No drawing here.
 #pragma once
+#include "animal.h"
 #include <cstdint>
 
 namespace mc {
@@ -60,6 +61,7 @@ int seasonTheme(int month, int day, int hour);
 bool darkHour(int hour);  // when the pictures are a little darker
 
 // What a cat of this stage can wear, and what suits it in this place when it may pick for itself.
+bool isCollar(int fit);                       // dogs have those as well, numbered from cast::kCollarAt on. For all ages
 bool fitsStage(int fit, int stage);
 int fitForStage(int fit, int stage, int theme);  // fit 255: it picks
 

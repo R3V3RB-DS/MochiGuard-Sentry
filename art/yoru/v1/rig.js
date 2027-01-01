@@ -7,6 +7,7 @@ src=src.replace(/const fs=require[^\n]*\n/,'\n')
  .replace(/^const SITC=(.*);$/m,'const SITC=()=>Y.dog?out.DOG.tail():$1;').replace(/^const STC=(.*);$/m,'const STC=()=>Y.dog?out.DOG.tail():$1;').replace(/^const HATEARS=(.*);$/m,'const HATEARS=()=>Y.dog?out.DOG.hatEars():$1;').replace(/^const YM=/m,'const YM=()=>Y.mark||\'\';const YM0=()=>')
  .replace(/:SITC\b/g,':SITC()').replace(/:STC\b/g,':STC()').replace(/([+:])HATEARS/g,'$1HATEARS()').replace(/\+YM\+/g,'+YM()+')
  .replace(/const comet=.*$/m,"const comet=(d,b)=>cel(d,Y.tail[0],P('M150 60H204V'+b+'H150Z',Y.tail[1])+P(`M150 ${b-3}H204V${b+15}H150Z`,Y.tail[2])+P('M124 184Q170 186 182 130L204 200H124Z',Y.sh));")
+ .replace(/^const suit=/m,'const sitsuit=(c,inn)=>cel("M66 126C55 143 52 157 55 169Q78 176 100 176Q122 176 145 169C148 157 145 143 134 126Z",c,inn+P("M52 163Q100 176 148 163V182H52Z","rgba(20,0,50,.2)"),3);const suit=(c,inn)=>Y.wear?sitsuit(c,inn):suit0(c,inn);const suit0=')
  .replace(/^const arms=.*$/m,'const arms=(c,p)=>{G.arm=[c,p];return G.r2?"":G.raise?armL(c,p):both(armL(c,p))};');
 const A={};new Function('out','require',src+'\nObject.assign(out,{INK,S,P,L,O,OI,both,cel,star,eye,shine,NOSE,MOUTH,whisk,EARS,HEADS,BODY,G,pearl,st,bolt,Y,SITC,STC,HATEARS,armL,arms,raised,suit,cup,flame,yo,F});')(A,require);
 const DOG=require('./dogs.js')(A,A.Y,A.both);A.DOG=DOG;

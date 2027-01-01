@@ -7,6 +7,7 @@
 #include "around.h"
 #include "core/art.h"
 #include "core/ble_detect.h"
+#include "core/fun.h"
 #include "core/names.h"
 #include "core/pals.h"
 #include "core/playdate.h"
@@ -46,13 +47,13 @@ static constexpr Line kLines[] = {
   {"So sleepy...", Act::Yawn, -1, Icon::Timer, "Yawn"}, {"Shall we play?", Act::Look, int8_t(Fx::Qmarks), Icon::Game, "Play?"}, {"Again! Again!", Act::Cheer, int8_t(Fx::Confetti), Icon::Rotate, "Again"}, {"Bye bye!", Act::Wave, int8_t(Fx::Hearts), Icon::Paw, "Bye"}};
 static constexpr int kLineCount = int(sizeof(kLines) / sizeof(kLines[0]));
 
-static const char* nameOf(uint8_t n) { return n < kNameCount ? kNames[n] : "Another Sentry"; }
+static const char* nameOf(uint8_t n, uint8_t kind) { return n < kNameCount ? petName(n, kind == PlayDate::kDog) : "Another Sentry"; }
 // Two cats with the same name get a small number.
 static void nameOf(const Buddy& b, char* out, size_t cap) {
-  if (b.name == PlayDate::kNameless) { snprintf(out, cap, "%s", nameOf(b.name)); return; }
-  int same = b.name == uint8_t(yoru::pet.nameIndex());
-  for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* o = date.mate(i); o && o->id != b.id && o->name == b.name && o->id < b.id) same++;
-  if (same) snprintf(out, cap, "%s %d", nameOf(b.name), same + 1); else snprintf(out, cap, "%s", nameOf(b.name));
+  if (b.name == PlayDate::kNameless) { snprintf(out, cap, "%s", nameOf(b.name, b.kind)); return; }
+  int same = b.name == uint8_t(yoru::pet.nameIndex()) && b.kind == PlayDate::kMine;
+  for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* o = date.mate(i); o && o->id != b.id && o->name == b.name && o->kind == b.kind && o->id < b.id) same++;
+  if (same) snprintf(out, cap, "%s %d", nameOf(b.name, b.kind), same + 1); else snprintf(out, cap, "%s", nameOf(b.name, b.kind));
 }
 static void nameOf(uint16_t id, char* out, size_t cap) {
   if (id == date.me().id) { snprintf(out, cap, "%s", yoru::pet.name()); return; }
@@ -64,7 +65,7 @@ static void nameOf(uint16_t id, char* out, size_t cap) {
 static uint16_t visit = 0;
 static uint32_t visitAt = 0;
 static void newVisit() { visit = uint16_t(std::max<uint32_t>(1, esp_random() & 0xFFFF)); visitAt = millis(); bt::shout(nullptr, false); lastSay = visitAt; }
-static void showMe() { const Pet& c = yoru::pet; date.setMe(visit, uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(yoru::wears()), uint8_t(c.stage())); }
+static void showMe() { const Pet& c = yoru::pet; date.setMe(visit, uint8_t(c.nameIndex()), uint8_t(c.coat()), uint8_t(yoru::wears()), uint8_t(c.stage()), PlayDate::kMine); }
 
 // The list of those it has been together with.
 static Pals pals;
@@ -82,7 +83,7 @@ static void note(int i, const Buddy& b, uint32_t now) {
   const bool again = lastPal.code == b.code && now - lastPal.at < 600000;  // it was only gone for a moment
   if (pals.meet(p, t > 1700000000 ? uint16_t(t / 86400) : 0, again)) store::savePals(pals);
   lastPal = {b.code, now};
-  yoru::friendMet(b.code, b.name);
+  yoru::friendMet(b.code, b.name, b.kind == PlayDate::kDog);
 }
 
 void begin() { store::loadPals(pals); if (!pals.mine()) { pals.setMine(esp_random()); store::savePals(pals); } date.setCode(pals.mine()); }
@@ -171,7 +172,7 @@ void tick(uint32_t now) {
       if (it.ago < 1500 && it.rssi > -47) { if (++hits >= 3) date.reached(now); } else hits = 0;
     }
   }
-  if (s == State::On && date.hider() && date.since(now) > PlayDate::kTossMs + PlayDate::kHideMs) {  // a meow now and then, to give a hint
+  if (s == State::On && date.hider() && date.since(now) > PlayDate::kTossMs + PlayDate::kHideMs) {  // a meow or a bark now and then, to give a hint
     static uint32_t pip = 0;
     if (int32_t(now - pip) >= 0) { pip = now + 15000 + esp_random() % 15000; if (app.settings.v4.sound && app.settings.v18.cat) sound::play(sound::Tune::Meow, app.settings.v4.loud); }
   }
@@ -185,7 +186,7 @@ void tick(uint32_t now) {
 bool bugHunt(uint32_t& seed) { if (!wantBugs) return false; wantBugs = false; seed = date.seed(); return true; }
 void bugScore(int p) { date.finished(p); bugsRun = false; }
 
-static const char* animal(const Buddy* b) { return !b || b->kind == PlayDate::kCat ? "cat" : b->kind == PlayDate::kDog ? "dog" : "pet"; }
+static const char* animal(const Buddy* b) { return !b ? PET : b->kind == PlayDate::kCat ? "cat" : b->kind == PlayDate::kDog ? "dog" : "pet"; }
 const char* asks() {
   static char t[84];
   uint16_t who;
@@ -197,7 +198,7 @@ const char* asks() {
   static const char* const games[] = {"", "a battle", "a bug hunt", "a signal race", "hide and seek"};
   switch (a) {
     case Ask::Join: if (date.friends()) { snprintf(t, sizeof(t), "%s wants to join us. Is that OK?", n); break; } [[fallthrough]];
-    case Ask::Play: snprintf(t, sizeof(t), "Another %s is nearby! Do you want a play date?", animal(b)); break;
+    case Ask::Play: snprintf(t, sizeof(t), "%s %s is nearby! Do you want a play date?", b && b->kind != PlayDate::kMine ? "A" : "Another", animal(b)); break;
     case Ask::Swap: snprintf(t, sizeof(t), "%s would like a turn. Shall we swap?", n); break;
     default: snprintf(t, sizeof(t), "%s wants to play %s. You too?", n, b && uint8_t(b->game) < 5 ? games[uint8_t(b->game)] : "a game"); break;
   }
@@ -220,7 +221,7 @@ const char* invite() {
     if (askedAlready(b->id)) { companyAt = std::max<uint32_t>(1, millis()); continue; }
     // One with its den closed takes a new number now and then. It is the same one as a moment ago.
     if (!b->open && companyAt && millis() - companyAt < 60000) { remember(b->id); continue; }
-    snprintf(t, sizeof(t), "Another %s is nearby! Do you want a play date?", animal(b));
+    snprintf(t, sizeof(t), "%s %s is nearby! Do you want a play date?", b && b->kind != PlayDate::kMine ? "A" : "Another", animal(b));
     inviting = b->id;
     return t;
   }
@@ -362,9 +363,15 @@ void tap(int hit) {
 
 // Another animal comes from guests.pak. Without that file it hides in a box, which is on every card.
 static player::Part guestPart(const Buddy& b, int size, Act a, int dx, int dy, bool flip) {
-  if (!guestsAsked) { guestsAsked = true; guestsThere = player::hasGuest(b.kind); }
+  if (!guestsAsked) { guestsAsked = true; guestsThere = player::hasGuest(cast::guest(b.kind, 1, 1, 1, Act::Idle)); }
   player::Part p;
   int fit = 1, colour = 0;
+#ifdef SENTRY_DOG
+  if (b.fit && b.fit < cast::kFits) fit = b.fit;
+  const int only = cast::kFitStage[fit];  // a kitten's clothes are there in its own size alone, and so on
+  if (only == 1) size = 0; else if (only == 2) size = 1; else if (only == 8) size = 3;
+  colour = b.coat;
+#else
   if (const int c = int(b.fit) - cast::kCollarAt; c >= 0 && c < cast::kCollars) { fit = cast::kCollar[c].drawing; colour = cast::kCollar[c].colour; }
   else {
     static const uint8_t likeIt[][2] = {{4, 59}, {45, 59}, {53, 59}, {82, 59}, {89, 59}, {91, 59}, {92, 59}, {93, 62}, {94, 62}, {35, 62}, {18, 70}, {96, 70}, {77, 57}, {60, 13}};
@@ -374,18 +381,18 @@ static player::Part guestPart(const Buddy& b, int size, Act a, int dx, int dy, b
     for (uint8_t w : cast::kDogWear) there = there || w == fit;
     if (!there) fit = 1;
   }
-  p.id = guestsThere ? cast::guest(b.kind, b.coat % cast::kDogs, fit, size, a) : cast::fx(Fx::Box, size);
+#endif
+  p.id = guestsThere ? cast::guest(b.kind, b.coat, fit, size, a) : cast::fx(Fx::Box, size);
   p.coat = uint8_t(colour);
   p.dx = dx; p.dy = dy; p.flip = flip;
   return p;
 }
 static player::Part catPart(uint8_t coat, uint8_t fit, uint8_t stage, Act a, int dx, int dy, bool flip) {
-  player::Part p;
   int f = fit;
-  if (cast::bare(a)) f = 0; else if (f < 1 || f >= cast::kFits || !player::hasFit(f)) f = 1;
+  if (f < 1 || (f >= cast::kFits && !isCollar(f)) || !player::hasFit(f)) f = 1;
   // The card has the grown cats' outfits in small as well, for the den. What only one stage wears comes in that size alone.
-  const int only = cast::kFitStage[f];
-  p.id = cast::cat(f, only == 1 ? 0 : only == 2 ? 1 : only == 8 ? 3 : stage & 3, a); p.coat = coat < cast::kCoats ? coat : 0; p.dx = dx; p.dy = dy; p.flip = flip;
+  const int only = isCollar(f) || cast::bare(a) ? 15 : cast::kFitStage[f];
+  player::Part p = player::mine(coat < cast::kCoats ? coat : 0, f, only == 1 ? 0 : only == 2 ? 1 : only == 8 ? 3 : stage & 3, a); p.dx = dx; p.dy = dy; p.flip = flip;
   return p;
 }
 static player::Part thing(uint32_t id, int dx = 0, int dy = 0) { player::Part p; p.id = id; p.dx = dx; p.dy = dy; return p; }
@@ -405,7 +412,7 @@ static void den(uint32_t now, Scene& s, Act mine, Act theirs) {
       if (!s.say[0]) { char who[24]; nameOf(b.id, who, sizeof(who)); snprintf(s.say, sizeof(s.say), "%s: %s", who, kLines[t.mood].text); }
     }
     int x = kX[n - 1][at], y = at >= 2 ? -34 : 0;
-    s.part[kSlot[n - 1][at]] = b.kind != PlayDate::kCat ? guestPart(b, small, a, x, y, x > 0) : catPart(b.coat, b.fit, small, a, x, y, x > 0);
+    s.part[kSlot[n - 1][at]] = b.kind != PlayDate::kMine ? guestPart(b, small, a, x, y, x > 0) : catPart(b.coat, b.fit, small, a, x, y, x > 0);
     if (fx >= 0 && !s.part[player::Over].id) s.part[player::Over] = thing(cast::fx(Fx(fx), small), x, y);
     at++;
   };
@@ -494,9 +501,9 @@ void scene(uint32_t now, Scene& s) {
       Buddy b;
       b.coat = p->coat; b.fit = p->fit; b.kind = p->kind;
       const Act a = menu == Menu::Sure ? Act::Sad : p->friends ? Act::Happy : Act::Idle;
-      s.part[player::Cat] = p->kind != PlayDate::kCat ? guestPart(b, 1, a, 0, 0, false) : catPart(p->coat, p->fit, p->stage, a, 0, 0, false);
+      s.part[player::Cat] = p->kind != PlayDate::kMine ? guestPart(b, 1, a, 0, 0, false) : catPart(p->coat, p->fit, p->stage, a, 0, 0, false);
       if (p->friends && menu == Menu::Pals) s.part[player::Front] = thing(cast::fx(Fx::Hearts, std::min(2, int(p->stage))));
-      if (menu == Menu::Sure) { snprintf(t, sizeof(t), "Take %s off the list?", nameOf(p->name)); head(t, "You can meet again"); }
+      if (menu == Menu::Sure) { snprintf(t, sizeof(t), "Take %s off the list?", nameOf(p->name, p->kind)); head(t, "You can meet again"); }
       else {
         size_t o = size_t(snprintf(t, sizeof(t), "Met %s", p->dates == 1 ? "once" : p->dates == 2 ? "twice" : ""));
         if (p->dates > 2) o += size_t(snprintf(t + o, sizeof(t) - o, "%d times", p->dates));
@@ -504,7 +511,7 @@ void scene(uint32_t now, Scene& s) {
         if (here(p->code)) snprintf(t + o, sizeof(t) - o, ", here now");
         else if (p->day) { int d, m; dayOf(p->day, d, m); static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}; snprintf(t + o, sizeof(t) - o, ", last %d %s", d, kMonths[m]); }
         char h[40];
-        if (count > 1) snprintf(h, sizeof(h), "%s (%d of %d)", nameOf(p->name), palAt + 1, count); else snprintf(h, sizeof(h), "%s", nameOf(p->name));
+        if (count > 1) snprintf(h, sizeof(h), "%s (%d of %d)", nameOf(p->name, p->kind), palAt + 1, count); else snprintf(h, sizeof(h), "%s", nameOf(p->name, p->kind));
         head(h, t, p->friends ? 0xF2AE45u : 0);
       }
     } else head("No friends yet", "Go on a play date first");
@@ -517,8 +524,8 @@ void scene(uint32_t now, Scene& s) {
     else if (!date.friends()) head("Looking for friends", "Open Friends on the other Sentry");
     else {
       bool boxed = false;
-      for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* b = date.mate(i)) boxed = boxed || (b->kind == PlayDate::kDog && !guestsThere);
-      if (boxed && now / 5000 % 2) snprintf(t, sizeof(t), "There is a dog in the box"); else snprintf(t, sizeof(t), "%d of 4 in the den", date.friends() + 1);
+      for (int i = 0; i < PlayDate::kFriends; i++) if (const Buddy* b = date.mate(i)) boxed = boxed || (b->kind != PlayDate::kMine && !guestsThere);
+      if (boxed && now / 5000 % 2) snprintf(t, sizeof(t), CAT_DOG("There is a dog in the box", "There is a cat in the kennel")); else snprintf(t, sizeof(t), "%d of 4 in the den", date.friends() + 1);
       if (added.until && int32_t(now - added.until) < 0 && !s.say[0]) { if (added.yes) head("Friends now!", "See them under Friends", 0xF2AE45u); else head("Not yet", "The other Sentry needs the newest version"); }
       else if (!s.say[0]) head("Together!", t);
     }

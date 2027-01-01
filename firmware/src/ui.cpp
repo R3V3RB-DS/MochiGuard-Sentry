@@ -384,7 +384,7 @@ void bubble(Gfx& g, const Box& b, const char* text) {
   g.endWrite();
 }
 
-static void noPicture(Gfx& g) { const HomePlan p = homePlan(g); g.fillRect(p.px, p.py, p.pw, p.rows, kBg); type::icon(g, Icon::Cat, p.px + p.pw / 2, p.py + p.rows / 2, 40, kGold, kBg); }
+static void noPicture(Gfx& g) { const HomePlan p = homePlan(g); g.fillRect(p.px, p.py, p.pw, p.rows, kBg); type::icon(g, CAT_DOG(Icon::Cat, Icon::Paw), p.px + p.pw / 2, p.py + p.rows / 2, 40, kGold, kBg); }
 void frameTalk(Gfx& g, const char* text, bool picture) {
   static constexpr uint32_t kPaper = 0xFFF8EEu, kPen = 0x2B1748u;
   const int W = g.width(), top = talkTop(g), w = W > g.height() && frameNow == Frame::Talk ? W - 47 : W - 4;
@@ -560,7 +560,7 @@ void splash(Gfx& g, const art::Look& l, int version) {
   y += g.fontHeight() + 2;
   ink(g, tiny(g), kDim);
   char s[64];
-  snprintf(s, sizeof(s), PRODUCT_NAME " Sentry V1  \xC2\xB7  build %d", version);
+  snprintf(s, sizeof(s), PRODUCT_NAME " Sentry " CAT_DOG("V1", "Dog") "  \xC2\xB7  build %d", version);
   g.drawString(s, W / 2, y);
   g.setTextDatum(top_left);
   g.endWrite();
@@ -745,6 +745,20 @@ void message(Gfx& g, const char* head, const char* text, uint32_t colour) {
 
 // ---- fox hunt ----
 
+#ifdef SENTRY_DOG
+// A dog's nose. The closer it is, the bigger the nose, and the more it smells on both sides.
+static void eyes(Gfx& g, int cx, int cy, int size, int pct, uint32_t c) {
+  const int all = size * 2 + 7, w = size * (70 + pct * 35 / 100) / 100, h = w * 3 / 4;
+  g.fillRect(cx - all, cy - size - 1, 2 * all + 1, 2 * size + 2, kBg);
+  g.fillEllipse(cx, cy, w, h, mix(c, kBg, 55));
+  g.fillEllipse(cx, cy, w - 2, h - 2, 0x1F1830u);
+  for (int side = -1; side <= 1; side += 2) {
+    g.fillEllipse(cx + side * w * 2 / 5, cy + h / 5, std::max(2, w / 5), std::max(2, h / 4), c);
+    for (int i = 0; i < 3; i++) if (pct > 15 + i * 30) g.drawArc(cx, cy, w + 5 + i * 6, w + 3 + i * 6, side < 0 ? 155 : 335, side < 0 ? 205 : 385, c);
+  }
+  g.fillEllipse(cx, cy - h / 2, w / 3, std::max(1, h / 7), 0xFFFFFFu);
+}
+#else
 // Two cat's eyes. The further open, the closer it is: slits in the dark turn into big round pupils.
 static void eyes(Gfx& g, int cx, int cy, int size, int pct, uint32_t c) {
   int w = size, h = std::max(4, size * (38 + pct * 62 / 100) / 100), pw = std::max(2, w * (14 + pct * 50 / 100) / 100), ph = std::max(3, h - 4);
@@ -757,6 +771,7 @@ static void eyes(Gfx& g, int cx, int cy, int size, int pct, uint32_t c) {
     g.fillEllipse(x - w / 3, cy - h / 3, std::max(1, w / 6), std::max(1, h / 7), 0xFFFFFFu);
   }
 }
+#endif
 // Cold blue, through gold, to hot pink.
 static uint32_t heat(int pct) { return pct < 45 ? mix(0x36C5FFu, kGold, pct * 100 / 45) : mix(kGold, 0xFF3D7Fu, (pct - 45) * 100 / 55); }
 
@@ -892,9 +907,9 @@ static const Entry kEntries[] = {
   {"Hunt", Icon::Hunt, kGold}, {"Trackers", Icon::Pin, kCoral}, {"Nearby", Icon::Eye, kSky}, {"Radar", Icon::Radar, kMint}, {"Full sweep", Icon::Sweep, kGold}, {"Log", Icon::Log, kGold}, {"Tools", Icon::Wrench, kMint},
   {"Play", Icon::Game, 0}, {"Guard", Icon::Shield, 0}, {"Settings", Icon::Gear, 0},
   {"Care", Icon::Paw, kGold}, {"Talk", Icon::Message, kGold}, {"About you", Icon::Name, kPink}, {"Child", Icon::Paw, kSky}, {"Teen", Icon::Game, kMint}, {"Adult", Icon::Learn, kLilac}, {"Diary: on", Icon::Log, kGreen}, {"Diary: off", Icon::Log, kDim}, {"Delete diary", Icon::Close, kCoral}, {"Games", Icon::Game, kPink}, {"Friends", Icon::Friends, kSky}, {"Style", Icon::Shirt, kLilac}, {"Training", Icon::Timer, kMint}, {"Missions", Icon::Missions, kGold}, {"Learn", Icon::Learn, kGreen},
-  {"Foes", Icon::Bug, kCoral}, {"Toys", Icon::Paw, kSky}, {"My cat", Icon::Cat, kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
+  {"Foes", Icon::Bug, kCoral}, {"Toys", Icon::Paw, kSky}, {"My " PET, CAT_DOG(Icon::Cat, Icon::Paw), kLilac}, {"Bug hunt", Icon::Bug, kCoral}, {"Battle", Icon::Swords, kGold}, {"Copy me", Icon::Music, kPink}, {"Pounce", Icon::Paw, kMint}, {"Lucky box", Icon::Gift, kLilac},
   {"Close", Icon::Close, kDim}, {"Back", Icon::Back, kDim},
-  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Guarding", Icon::Shield, kGold}, {"Always guard", Icon::Shield, 0}, {"Cat decides", Icon::Cat, 0}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
+  {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Sound", Icon::Loud, kPink}, {"Update", Icon::Download, kMint}, {"Rotate", Icon::Rotate, kLilac}, {"Guarding", Icon::Shield, kGold}, {"Always guard", Icon::Shield, 0}, {CAT_DOG("Cat decides", "Dog decides"), CAT_DOG(Icon::Cat, Icon::Paw), 0}, {"Power off", Icon::Power, kCoral}, {"Board", Icon::Chip, kMint}, {"Light", Icon::Sun, kGold},
   {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kLilac}, {"Badges", Icon::Trophy, kGold}, {"All sounds", Icon::Loud, 0}, {"Alerts only", Icon::Warning, 0}, {"Silent", Icon::Silent, 0},
   {"Launch portal", Icon::Phone, 0}, {"Yes, power off", Icon::Power, 0}, {"No, stay on guard", Icon::Shield, 0}, {"Yes, remove", Icon::Bin, 0}, {"No, keep it", Icon::Close, 0},
   {"Hunt it", Icon::Hunt, kGold}, {"WiFi check", Icon::Router, kTeal}, {"Check ports", Icon::Eye, kTeal}, {"Block", Icon::Shield, kTeal}, {"Allow", Icon::Check, kGreen}, {"Remove", Icon::Bin, kCoral}, {"Log and devices", Icon::Bin, 0}, {"Log only", Icon::Log, 0}, {"Keep all", Icon::Close, 0}};
@@ -1022,7 +1037,7 @@ void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* 
   if (action) f += fnv1a(action, strlen(action));
   if (f != frame || !count) full = true;
   frame = f;
-  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Eye}, {"Hunt", Icon::Hunt}, {"My cat", Icon::Cat}, {"Missions", Icon::Missions}, {"Board", Icon::Chip}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi check", Icon::Router}, {"Device", Icon::Chip}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}, {"Hackers", Icon::ShieldAlert}, {"Flipper Zeros", Icon::Chip}, {"Skimmer parts", Icon::CreditCard}, {"Suspicious gadgets", Icon::Wrench}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Eye}, {"Hunt", Icon::Hunt}, {"My " PET, CAT_DOG(Icon::Cat, Icon::Paw)}, {"Missions", Icon::Missions}, {"Board", Icon::Chip}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi check", Icon::Router}, {"Device", Icon::Chip}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}, {"Hackers", Icon::ShieldAlert}, {"Flipper Zeros", Icon::Chip}, {"Skimmer parts", Icon::CreditCard}, {"Suspicious gadgets", Icon::Wrench}};
   Icon hi = Icon::Pin;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   g.startWrite();

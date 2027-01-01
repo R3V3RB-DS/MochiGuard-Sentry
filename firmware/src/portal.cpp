@@ -28,7 +28,11 @@
 #include "sweep.h"
 #include "ui.h"
 #include "update.h"
+#ifdef SENTRY_DOG
+#include "web_page_dog.h"
+#else
 #include "web_page.h"
+#endif
 
 namespace portal {
 
@@ -455,16 +459,16 @@ static void getCat() {
   Json j;
   j.stream();
   j.obj().str("name", c.name()).str("stage", Pet::stageName(c.stage())).num("grown", c.stage()).num("xp", long(c.xp())).num("next", long(c.nextAt())).num("percent", c.growth())
-   .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit() < cast::kFits && !fitsStage(c.fit(), c.stage()) ? 1 : c.fit()).num("theme", c.theme())
+   .str("says", feelings[std::min(9, int(c.feeling()))]).num("nameAt", c.nameIndex()).num("coat", c.coat()).num("fit", c.fit() != Pet::kAuto && !fitsStage(c.fit(), c.stage()) ? 1 : c.fit()).num("theme", c.theme())
    .yes("always", c.always()).str("owner", app.settings.v25.owner).num("age", app.settings.v27.age).num("diary", app.settings.v27.diary).yes("hidden", app.settings.v18.hidden).yes("card", player::ready())
    .num("wifi", c.level(false)).num("bluetooth", c.level(true)).num("days", long(c.daysTogether())).num("friends", c.friends()).num("learned", app.team.learnedCount()).num("lessons", int(Topic::Count)).list("needs");
   for (int i = 0; i < int(Need::Count); i++) { j.comma(); j.raw(String(c.need(Need(i))).c_str()); }
   j.close(']').list("names");
-  for (int i = 0; i < kNameCount; i++) { j.comma(); j.quoted(kNames[i]); }
+  for (int i = 0; i < kNameCount; i++) { j.comma(); j.quoted(petName(i, CAT_DOG(false, true))); }
   j.close(']').list("coats");
   for (int i = 0; i < cast::kCoats; i++) { j.comma(); j.quoted(cast::kCoat[i].name); }
   j.close(']').list("fits");
-  for (int i = 1; i < cast::kFits; i++) { j.comma(); j.quoted(fitsStage(i, c.stage()) ? cast::kFit[i] : ""); }  // an empty name: not for a cat of this size
+  for (int i = 1; i < CAT_DOG(cast::kFits, cast::kCollarAt + cast::kCollars); i++) { j.comma(); char t[24] = ""; if (isCollar(i)) snprintf(t, sizeof(t), "%s collar", cast::kCollar[unsigned(i - cast::kCollarAt) % cast::kCollars].name); j.quoted(t[0] ? t : fitsStage(i, c.stage()) ? cast::kFit[i] : ""); }  // an empty name: not for a cat of this size
   j.close(']').list("themes");
   for (int i = 0; i < cast::kThemes; i++) { j.comma(); j.quoted(cast::kTheme[i].name); }
   j.close(']').close('}');
@@ -477,13 +481,13 @@ static void postCat() {
   String what = server.arg("what");
   const char* text = "Saved";
   if (what == "name" && v >= 0 && v < kNameCount) { c.rename(v); text = "What a lovely name!"; }
-  else if (what == "coat" && v >= 0 && v < cast::kCoats) { c.dress(v, c.fit()); text = "New fur!"; }
+  else if (what == "coat" && v >= 0 && v < cast::kCoats) { c.dress(v, c.fit()); text = CAT_DOG("New fur!", "Hello, you!"); }
   else if (what == "fit" && ((v > 0 && fitsStage(v, c.stage())) || v == Pet::kAuto)) { c.dress(c.coat(), v); text = "Looking good!"; }
   else if (what == "theme" && ((v >= 0 && v < cast::kThemes) || v == Pet::kAuto)) { c.decorate(v); yoru::paint(); text = "Nice place!"; }
   else if (what == "always") { c.setAlways(v); text = v ? "It guards whatever happens" : "It stops guarding when it is badly neglected"; }
   else if (what == "owner") { setOwner(server.arg("value")); store::saveSettings(app.settings); text = "I'll remember that!"; }
   else if (what == "age") { setAge(v); store::saveSettings(app.settings); text = "Saved"; }
-  else if (what == "diary") { setDiary(v); store::saveSettings(app.settings); text = !v ? "The diary is off" : app.settings.v27.diary ? "The diary is on" : "The cat will explain it and ask"; }
+  else if (what == "diary") { setDiary(v); store::saveSettings(app.settings); text = !v ? "The diary is off" : app.settings.v27.diary ? "The diary is on" : "The " PET " will explain it and ask"; }
   else if (what == "forget") { if (!card::eraseDiary()) return reply(false, "The memory card can't be read right now"); text = "The diary is deleted"; }
   else if (what == "hidden") { app.settings.v18.hidden = v; store::saveSettings(app.settings); text = v ? "Other Sentries can't see it" : "Other Sentries can see it"; }
   else return reply(false, "Unknown choice");

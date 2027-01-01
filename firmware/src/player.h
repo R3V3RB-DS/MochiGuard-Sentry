@@ -21,7 +21,7 @@ static constexpr int kMHz[4] = {8, 16, 20, 25};
 State test();                        // looks for the card and measures it. Takes about two seconds
 State state();
 bool ready();                        // there is a card with everything on it
-bool hasGuest(int kind);             // whether the card has the play date pictures of that animal. Reads the card, which has to be in use
+bool hasGuest(uint32_t id);            // whether guests.pak has this one, or another one of that animal. Reads the card, which has to be in use
 bool hasFit(int fit);                // whether this outfit is on the card
 void place(int x, int y, int crop, int rows, bool small = false);  // the picture goes at x, y, starting with its row number crop. small: at two thirds
 void start();                        // draws everything again
@@ -34,9 +34,12 @@ struct Part {
   uint32_t id = 0;                   // from core/art.h, 0 for nothing
   int coat = 0, dx = 0, dy = 0;
   bool flip = false, once = false;   // once: stays on the last picture
-  bool operator==(const Part& o) const { return id == o.id && coat == o.coat && dx == o.dx && dy == o.dy && flip == o.flip && once == o.once; }
+  uint32_t wear = 0;                 // a clip that goes with it, picture by picture: the clothes of a dog
+  int wearCoat = 0, wearDy = 0;
+  bool operator==(const Part& o) const { return id == o.id && coat == o.coat && dx == o.dx && dy == o.dy && flip == o.flip && once == o.once && wear == o.wear && wearCoat == o.wearCoat && wearDy == o.wearDy; }
 };
 void set(int slot, const Part& p);
+Part mine(int coat, int fit, int stage, mc::cast::Act a);  // the animal of this version, in an outfit or collar. stage: also its size
 bool bounds(int slot, int& x, int& y, int& w, int& h);  // where that clip is in the picture. False when nothing plays there
 int rounds(int slot);                // how often it has played to the end since it was set
 void tint(const mc::Tint& t);

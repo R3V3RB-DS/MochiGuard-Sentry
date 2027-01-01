@@ -1,0 +1,124 @@
+# What the dog version says instead. A line of lines.txt or talk.txt (without its *), then after a > what the dog says.
+# tools/make_words.py --dog uses it, and stops when a line isn't there any more. All the rest is the same for both.
+Nine lives, zero viruses.
+> One nose, zero viruses.
+Purr-fectly quiet.
+> All quiet. Paws crossed.
+One day I'll catch that red dot.
+> One day I'll catch that squirrel.
+I can smell a fake hotspot.
+> I can smell a fake hotspot a mile off.
+Tell me I'm fluffy.
+> Tell me I'm a good dog.
+Beep. That was me.
+> Woof. That was me.
+Whiskers at full signal.
+> Ears up. Full signal.
+Trust me. I'm a cat.
+> Trust me. I'm a dog.
+I pushed a cup. For science.
+> I chewed a slipper. For science.
+I practised my serious face. How is it?
+> I practised my guard dog face. How is it?
+My tail is a very good antenna.
+> My tail wags in Morse code.
+Nobody sneaks past these whiskers.
+> Nobody sneaks past this nose.
+If I fits, I sits. If I sits, I guard.
+> Sit. Stay. Guard. I'm very good at it.
+Hackers hate this one weird cat.
+> Hackers hate this one weird dog.
+I keep my claws and my software up to date.
+> I keep my nose wet and my software up to date.
+I wrote a poem. Miau. The end.
+> I wrote a poem. Woof. The end.
+Being fluffy is a full-time job.
+> Being a good dog is a full-time job.
+Today I learned that boxes have insides.
+> Today I learned that holes have insides.
+Careful, freshly licked paws.
+> Careful, freshly muddy paws.
+Rain on the window is my favourite show.
+> Rain? That's just a walk with extra puddles.
+I found a sunbeam. Don't tell anyone.
+> I buried something good. Don't tell anyone.
+Who's a good human? You are.
+> Who's a good human? You are! Yes, you are!
+My to-do list: guard, nap, guard.
+> My to-do list: guard, sniff, guard.
+One day I'll learn to open doors.
+> One day I'll learn to throw the ball myself.
+I checked behind the sofa. All clear.
+> I sniffed behind the sofa. All clear.
+Silence is also an answer. Mostly.
+> Did somebody say walk?
+Every lamp is a tiny sun. Think about it.
+> Every tree has a story. I've sniffed them all.
+My bowl looks sad. Look at it.
+> My bowl is empty. I checked nine times.
+Even my shadow is dusty.
+> I rolled in something. No regrets.
+A bath? If you insist.
+> A bath? I'd rather have a puddle.
+I left paw prints on the moon.
+> I left muddy paw prints on the moon.
+I'm bored. Throw a ball.
+> I'm bored. Throw the ball!
+I changed your alarm. Joking. Or am I?
+> I buried your alarm. Joking. Or am I?
+Stroke me? Pretty please?
+> Belly rub? Pretty please?
+I purr louder when it's you.
+> I wag faster when it's you.
+I saved you half my cushion.
+> I saved you half my blanket.
+No hacker gets past these claws!
+> No hacker gets past these paws!
+Behind me! Oh. It was a moth.
+> Behind me! Oh. It was the postman.
+Thunder? That's just the sky purring.
+> Thunder? That's just the sky barking.
+I rate today four fish out of five.
+> I rate today four bones out of five.
+Cheese is just milk that made an effort.
+> Cheese. That's it. That's the thought.
+If I mew into a cave, who mews back?
+> If I bark into a cave, who barks back?
+I followed an ant. It was very busy.
+> I followed my nose. It went round in a circle.
+Do fish know they're wet?
+> Who is that handsome dog in the mirror?
+Why did the cat sit on the laptop? | To keep an eye on the mouse!
+> Why did the dog sit in the shade? | It didn't want to be a hot dog!
+What do you call a pile of kittens? | A meow-ntain!
+> What do you call a frozen dog? | A pup-sicle!
+What's a cat's favourite colour? | Purr-ple!
+> What do dogs eat at the cinema? | Pup-corn!
+What do you get from a cross keyboard? | The wrong key-ttens!
+> Why do dogs make bad dancers? | They have two left feet!
+What does a cat say when it's hurt? | Me-OW!
+> What does a dog say when it sits on sandpaper? | Ruff!
+What do cats like for breakfast? | Mice krispies!
+> What do dogs like for breakfast? | Pooched eggs!
+What do you call a cat on the beach? | Sandy claws!
+> Where do dogs park their cars? | In the barking lot!
+What is a cat's favourite film? | The Sound of Mew-sic!
+> What is a dog's favourite instrument? | The trom-bone!
+What do you call a cat with eight legs? | An octo-puss!
+> What kind of dog keeps the time? | A watch dog!
+Which side of a cat has the most fur? | The outside!
+> Which side of a dog has the most fur? | The outside!
+What does a spy cat say? | My name is Paw. James Paw!
+> What does a spy dog say? | My name is Bone. James Bone!
+Idle ToyYarn: Bored is where ideas come from!
+> Idle ToyBall: Bored is where ideas come from!
+[ct] Point Stars: Draw a cat with your eyes closed! / Build the tallest tower you can! / Walk like a penguin to the kitchen! / Make up a dance with three moves! / Find five things that are round!
+> [ct] Point Stars: Draw a dog with your eyes closed! / Build the tallest tower you can! / Walk like a penguin to the kitchen! / Make up a dance with three moves! / Find five things that are round!
+Happy Hearts: I'm here. But I'm a small cat, and you deserve people too.
+> Happy Hearts: I'm here. But I'm a small dog, and you deserve people too.
+> Cat Myself -> myself
+> > Paw Myself -> myself
+Angry Puffs: Unfair things make my tail twitch.
+> Angry Puffs: Unfair things make me growl.
+Sad -: I'm just a small cat. I can't call anyone for you.
+> Sad -: I'm just a small dog. I can't call anyone for you.

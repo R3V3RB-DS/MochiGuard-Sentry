@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes the cat's voice, from nothing but sums, into src/sound_data.h: IMA ADPCM, 4 bits, 11025 a second. Usage: tools/make_sounds.py [WAV_FOLDER]"""
+"""Makes the cat's voice, from nothing but sums, into src/sound_data.h: IMA ADPCM, 4 bits, 11025 a second. Usage: tools/make_sounds.py [WAV_FOLDER]
+With DOG=1 the dog's, into src/sound_data_dog.h. The names stay: Meow is a bark there, Purr a happy pant and Hiss a growl."""
 import os, sys, wave
 import numpy as np
 np.random.seed(4)
@@ -32,7 +33,30 @@ def bubbles(s=1.4):
         at, d, f = np.random.rand() * (s - .12), .05 + np.random.rand() * .05, 350 + np.random.rand() * 700
         t = T(d); y = np.sin(TAU * np.cumsum(np.linspace(f, f * 1.8, len(t))) / SR) * env(t, .005, d / 2); j = int(at * SR); x[j:j + len(y)] += y * .7
     return x * smooth([0, .1, .85, 1], [0, 1, 1, 0], T(s) / s)
-S = [('Kitten', meow(.42, 900, 1280, 820, 9)), ('Meow', meow()), ('Purr', purr()), ('Hiss', hiss()), ('Crunch', munch()), ('Bubbles', bubbles())]
+def bark(base=300, s=.2, rough=1., gap=.12, times=2):
+    # a short shout: the voice jumps up and falls, with a lot of breath in it, and the mouth snaps open and shut
+    out = []
+    for n in range(times):
+        t = T(s); u = t / s; f0 = smooth([0, .15, .4, 1], [base * .8, base * 1.55, base * 1.35, base * .7], u) * (1 + .03 * rough * np.sin(TAU * 62 * t)) * (1 - .06 * n)
+        ph = TAU * np.cumsum(f0) / SR; F1 = smooth([0, .25, .6, 1], [420, 980, 820, 380], u); F2 = smooth([0, .25, .6, 1], [1100, 1900, 1500, 900], u); x = np.zeros(len(t))
+        for h in range(1, 18):
+            f = f0 * h; g = np.exp(-((f - F1) / 330) ** 2) + .7 * np.exp(-((f - F2) / 420) ** 2) + .22 * np.exp(-((f - 3200) / 600) ** 2) + .05
+            x += g * np.sin(h * ph + .6 * rough * np.sin(ph / 2)) * (f < 5000) / h ** .25
+        x = x / np.abs(x).max() + .35 * rough * band(noise(s), 500, 3200) / 1.0 * .5
+        out.append(np.pad(x * smooth([0, .04, .3, .75, 1], [0, 1, .9, .35, 0], u), (0, int(gap * SR))))
+    return np.concatenate(out)
+def pant(times=5, s=.27):  # in and out, quick and happy
+    out = []
+    for n in range(times):
+        for lo, hi, loud in ((700, 2600, 1.), (1100, 3600, .6)):
+            t = T(s / 2); u = t / t[-1]; out.append(band(noise(s / 2)[:len(t)], lo, hi) * np.sin(np.pi * u) ** 1.3 * loud)
+    return np.concatenate(out)
+def growl(s=.85):
+    t = T(s); u = t / s; f0 = smooth([0, .5, 1], [95, 118, 88], u); ph = TAU * np.cumsum(f0) / SR; x = sum(np.sin(h * ph + .8 * np.sin(ph * .5)) * (np.exp(-((f0 * h - 520) / 300) ** 2) + .5 * np.exp(-((f0 * h - 1300) / 400) ** 2) + .05) for h in range(2, 24))
+    return (x * (.65 + .35 * np.sin(TAU * 27 * t)) + band(noise(s), 300, 1800) * .8) * smooth([0, .12, .7, 1], [0, 1, .85, 0], u)
+DOG = os.environ.get('DOG') == '1'
+if DOG: S = [('Kitten', bark(620, .12, .4, .09)), ('Meow', bark()), ('Purr', pant()), ('Hiss', growl()), ('Crunch', munch()), ('Bubbles', bubbles())]
+else: S = [('Kitten', meow(.42, 900, 1280, 820, 9)), ('Meow', meow()), ('Purr', purr()), ('Hiss', hiss()), ('Crunch', munch()), ('Bubbles', bubbles())]
 STEP = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767]
 MOVE = [-1, -1, -1, -1, 2, 4, 6, 8]
 def code(x):
@@ -56,4 +80,4 @@ for name, x in S:
         w = wave.open(os.path.join(sys.argv[1], name + '.wav'), 'wb'); w.setparams((1, 2, OUT, 0, 'NONE', '')); w.writeframes(np.array(back, '<i2').tobytes()); w.close()
     print(name, len(x) / OUT, 'error', float(np.sqrt(np.mean((np.array(back[:len(x)]) - x) ** 2)) / 27000))
 h.append('}')
-open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'sound_data.h'), 'w').write('\n'.join(h) + '\n'); print(total, 'bytes')
+open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'sound_data_dog.h' if DOG else 'sound_data.h'), 'w').write('\n'.join(h) + '\n'); print(total, 'bytes')

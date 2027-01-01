@@ -49,15 +49,15 @@ function draw(fit,stage,q0){
   +(o.nowhisk||Y.dog?'':whisk(Y.whisk||'#cdbfff'))+(yng&&!o.noears&&!o.hair&&!Y.dog?fringe(Y.tail[1]=='#ffffff'?Y.eye[0]:Y.tail[1]):'')+(o.front||'')+(kit&&!o.noears&&!o.hair&&!Y.topk?g('translate(0 13)',fluff(Y.fur)+P('M89 34H111V40H89Z',Y.fur)):'')+(leg&&o.crest!==0?S('M100 40L108 54L100 74L92 54Z','#fff6c8',2.4)+P('M100 44L105 54L100 69Z','#ffc93c')+both(P('M76 50L81 58L76 68L71 58Z','#ffd86b')):'')+q.hf;
  const hd=(1-bs*bh)*50;  // a smaller body, so the head sits lower
  const ht=`translate(${(q.hx).toFixed(2)} ${(q.br*1.2+q.hy+hd).toFixed(2)}) rotate(${q.hr.toFixed(2)} 100 130) translate(100 130) scale(${((kit?1.16:hs)*(Y.hw||1)).toFixed(4)} ${(hs*(Y.hh||1)).toFixed(4)}) translate(-100 -130)`;
- const arm=(ang,m)=>g(`translate(0 ${hd*.6})`+(m?' translate(200 0) scale(-1 1)':''),kit?g('translate(100 150) scale(.74) translate(-100 -150)'+(bs<1?' translate(-8 10)':''),raised(stand?G.arm:null,ang)):raised(stand?G.arm:null,ang));
+ const arm=(ang,m)=>g(`translate(0 ${q.lay?hd:hd*.6})`+(m?' translate(200 0) scale(-1 1)':''),kit?g('translate(100 150) scale(.74) translate(-100 -150)'+(bs<1?' translate(-8 10)':''),raised(stand?G.arm:null,ang)):raised(stand?G.arm:null,ang));
  let up='';if(q.r2)up=arm(q.r2,0)+arm(q.r3===undefined?q.r2:q.r3,1);else if(q.raise)up=arm(q.raise,0);
  const beh=o.behind?g(`translate(${(q.hx*.4).toFixed(2)} ${(q.br*.8+hd*.8).toFixed(2)})`,o.behind):'';
- const piv=q.piv||184;const s=(q.noshadow?'':O(100+q.x*.6,186,52*bs*(1-Math.min(.5,-q.y/90)),7*bs,'#000','opacity=".3"'))+q.back
-  +g(`translate(${q.x.toFixed(2)} ${q.y.toFixed(2)}) rotate(${q.rot.toFixed(2)} 100 ${piv}) translate(100 184) scale(${q.sx.toFixed(3)} ${q.sy.toFixed(3)}) translate(-100 -184)`,
+ const lo=q.lay?hd:0,piv=(q.piv||184)+lo;const s=(q.noshadow?'':O(100+q.x*.6,186,52*bs*(1-Math.min(.5,-q.y/90)),7*bs,'#000','opacity=".3"'))+q.back
+  +g(`translate(${q.x.toFixed(2)} ${q.y.toFixed(2)}) rotate(${q.rot.toFixed(2)} 100 ${piv}) translate(100 ${184+lo}) scale(${q.sx.toFixed(3)} ${q.sy.toFixed(3)}) translate(-100 ${-184-lo})`,
    beh+tl+g(bt,body+armS)+q.under+g(ht,head)+up)+q.front;
  if(K0)Object.assign(Y,K0);if(Y0)Object.assign(Y,Y0);
  return s}
 // The box of one picture is 240 by 252. The feet stand on row 243.
 const SCALE=[.74,.85,.93,.93];
 const put=(stage,s)=>g(`translate(${(120-100*SCALE[stage]).toFixed(2)} ${(243-186*SCALE[stage]).toFixed(2)}) scale(${SCALE[stage]})`,s);
-module.exports={draw,put,SCALE,swirl};
+module.exports={light,ruff,eyes,draw,put,SCALE,swirl};

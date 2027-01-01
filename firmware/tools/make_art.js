@@ -1,5 +1,6 @@
 // Turns the still pictures of Yoru into src/art_data.h, for alerts and for a board without its memory card. Needs Node with Playwright and Chromium.
 //   node tools/make_art.js
+// With DOG=1 a Shiba instead, into src/art_data_dog.h.
 // Every picture is SIZE pixels square with up to 64 colours. A colour is a fixed part, how much of the hair and glow
 // colours it takes, and how solid it is, so the board can recolour hair and glow and blend the edges with any background.
 // A row is a string of bytes: 0-63 one pixel of that colour, 64-127 copy 1-64 pixels from the row above, 128-191 repeat
@@ -8,11 +9,13 @@
 const {chromium} = require('playwright');
 const fs = require('fs'), path = require('path');
 process.env.PACK = '1';
-const {YO} = require('../../art/yoru/demo.js');
+const DOG = process.env.DOG === '1';
+const {YO} = DOG ? {} : require('../../art/yoru/demo.js');
+const shiba = DOG && (() => { const {wear, A} = require('../../art/yoru/v1/rig.js'), {draw} = require('../../art/yoru/v1/rig2.js'); require('../../art/yoru/v1/fits.js'); const {X} = require('../../art/yoru/v1/acts.js'); wear(A.DOG.D[4]); return q => draw('plain', 2, Object.assign({}, X.idle.f(1), {lid: 0, shut: 0}, q)); })();
 const FACES = [{}, {joy: 1, mouth: 'grin'}, {lid: 10, tilt: 7, mouth: 'flat'}, {shut: 1, mouth: 'calm'}, {lid: 12, tilt: 0, mouth: 'flat'}, {lid: 9, tilt: 9, mouth: 'hiss'}, {shut: 1}];
 const MOODS = ['calm', 'happy', 'wary', 'sleepy', 'bored', 'alarmed', 'blinking'];
 // The same cat every time. A face is cut out of the middle of its head.
-const cat = q => YO(0, Object.assign({bz: 1e9}, q)).replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>[\s\S]*$/, '');
+const cat = q => DOG ? shiba(q) : YO(0, Object.assign({bz: 1e9}, q)).replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>[\s\S]*$/, '');
 const page = (inner, size) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 4 200 200" width="${size}" height="${size}">${inner}</svg>`;
 const SIZE = 200, COLOURS = 64;
 
@@ -87,7 +90,7 @@ function pack(idx, x0, y0, w, h) {
   const b = await chromium.launch(), p = await b.newPage();
   const jobs = [];
   jobs.push(['Yoru', cat({})]);
-  MOODS.forEach((m, i) => jobs.push(['face ' + m, `<clipPath id="cut"><rect x="54" y="74" width="92" height="58"/></clipPath><g clip-path="url(#cut)">${cat(FACES[i])}</g>`]));
+  MOODS.forEach((m, i) => jobs.push(['face ' + m, `<clipPath id="cut"><rect x="54" y="74" width="92" height="${DOG ? 66 : 58}"/></clipPath><g clip-path="url(#cut)">${cat(FACES[i])}</g>`]));
   let data = [], pics = [], pals = [], report = [];
   for (const [name, inner] of jobs) {
     const {pal, idx} = reduce(await render(p, inner));
@@ -99,7 +102,7 @@ function pack(idx, x0, y0, w, h) {
   }
   await b.close();
   const lines = (a, n) => { let s = ''; for (let i = 0; i < a.length; i += n) s += '  ' + a.slice(i, i + n).join(',') + ',\n'; return s; };
-  fs.writeFileSync(path.join(__dirname, '../src/art_data.h'), `// Made by tools/make_art.js from art/yoru. Do not edit.
+  fs.writeFileSync(path.join(__dirname, DOG ? '../src/art_data_dog.h' : '../src/art_data.h'), `// Made by tools/make_art.js from art/yoru. Do not edit.
 #pragma once
 #include <stdint.h>
 namespace art {

@@ -647,7 +647,7 @@ static void drawNoCard() {
   player::State s = player::state();
   const char* what = s == player::State::NoFile ? "No sentry.pak" : s == player::State::Damaged ? "Card trouble" : s == player::State::Pieces ? "Card too full" : s == player::State::Old ? "Old card files" : "No memory card";
   const char* todo = s == player::State::NoFile ? "Copy the sentry files to the card, not in a folder. Then tap here." : s == player::State::Damaged ? "sentry.pak arrived damaged. Copy it again, then tap here."
-                     : s == player::State::Pieces ? "sentry.pak is in too many pieces. Empty the card, copy it again, then tap here." : s == player::State::Old ? "Copy the newest sentry files to the card, then tap here." : "Put the card in, then tap here. I'm guarding without it.";
+                     : s == player::State::Pieces ? "sentry.pak is in too many pieces. Empty the card, copy it again, then tap here." : s == player::State::Old ? CAT_DOG("Copy the newest files of the cat version to the card, then tap here.", "Copy the newest files of the dog version to the card, then tap here.") : "Put the card in, then tap here. I'm guarding without it.";
   ui::homeNoCard(app.screen.gfx(), moodLook(), what, todo);
 }
 
@@ -760,14 +760,14 @@ static void since(uint32_t then, char* out, size_t cap) {
 }
 
 static const char* const kMenu[] = {"Hunt", "Trackers", "Nearby", "Radar", "Full sweep", "Log", "Tools", "Play", "Settings"};
-static const char* const kPlay[] = {"Talk", "Games", "Toys", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My cat", "Guard", "Settings"};
+static const char* const kPlay[] = {"Talk", "Games", "Toys", "Friends", "Style", "Training", "Missions", "Foes", "Learn", "My " PET, "Guard", "Settings"};
 static const char* const kGames[] = {"Bug hunt", "Battle", "Copy me", "Pounce", "Lucky box", "Friends", "Back"};
 static const char* const kSettings[] = {"Portal", "Saved", "Sound", "Rotate", "Update", "Guarding", "Light", "Board", "About you", "Power off", "Back"};
 static const char* const kForget[] = {"Delete diary", "Keep it"};
 static const char* const kSounds[] = {"All sounds", "Alerts only", "Silent", "Back"};
 static const char* const kTools[] = {"WiFi check", "Channel map", "Bluetooth mix", "Badges", "Saved", "Back"};
 static const char* const kUpdate[] = {"Back"};
-static const char* const kAlways[] = {"Always guard", "Cat decides", "Back"};
+static const char* const kAlways[] = {"Always guard", CAT_DOG("Cat decides", "Dog decides"), "Back"};
 static const char* const kInvite[] = {"Yes", "No"}, * const kCardFull[] = {"Yes", "No"};
 static const char* const kLaunch[] = {"Launch portal", "Close"};
 static const char* const kPower[] = {"Yes, power off", "No, stay on guard"};
@@ -1056,7 +1056,7 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       if (i < Pet::kMissions) {
         snprintf(r.left, sizeof(r.left), "%s", Pet::missionText(c.mission(i)));
         snprintf(r.right, sizeof(r.right), "%d of %d", std::min(c.done(i), c.wanted(i)), c.wanted(i));
-        snprintf(r.under, sizeof(r.under), "%s", c.finished(i) ? "Done! It helped the cat grow" : "Today's mission");
+        snprintf(r.under, sizeof(r.under), "%s", c.finished(i) ? "Done! It helped the " PET " grow" : "Today's mission");
         r.icon = c.finished(i) ? type::Icon::Check : type::Icon::Missions; r.tone = c.finished(i) ? ui::Tone::Good : ui::Tone::Look; r.bar = int8_t(c.done(i) * 100 / std::max(1, c.wanted(i)));
       } else {
         snprintf(r.left, sizeof(r.left), "Days in a row"); snprintf(r.right, sizeof(r.right), "%d", c.streak());
@@ -1065,13 +1065,13 @@ static void fillRows(ui::MenuRow* rows, int fit) {
     } else if (page == Page::MyCat) {
       const Pet& c = yoru::pet;
       switch (i) {
-        case 0: snprintf(r.left, 40, "%s, %s", c.name(), Pet::stageName(c.stage())); snprintf(r.right, 24, "%u", unsigned(c.xp())); if (c.nextAt()) snprintf(r.under, 48, "Grows up at %u points", unsigned(c.nextAt())); else snprintf(r.under, 48, "Fully grown"); r.icon = type::Icon::Cat; r.bar = int8_t(c.growth()); r.hue = 0xA86BFFu; break;
+        case 0: snprintf(r.left, 40, "%s, %s", c.name(), Pet::stageName(c.stage())); snprintf(r.right, 24, "%u", unsigned(c.xp())); if (c.nextAt()) snprintf(r.under, 48, "Grows up at %u points", unsigned(c.nextAt())); else snprintf(r.under, 48, "Fully grown"); r.icon = CAT_DOG(type::Icon::Cat, type::Icon::Paw); r.bar = int8_t(c.growth()); r.hue = 0xA86BFFu; break;
         case 1: case 2: snprintf(r.left, 40, i == 1 ? "WiFi scan" : "Bluetooth scan"); snprintf(r.right, 24, "Level %d", c.level(i == 2)); snprintf(r.under, 48, "Takes %u seconds", unsigned(c.scanMs(i == 2) / 1000)); r.icon = i == 1 ? type::Icon::Wifi : type::Icon::Bluetooth; r.bar = int8_t(c.levelPercent(i == 2)); break;
         case 3: snprintf(r.left, 40, "Together"); snprintf(r.right, 24, "%u days", unsigned(c.daysTogether())); snprintf(r.under, 48, "Counted while it is switched on"); r.icon = type::Icon::Heart; r.hue = 0xFF7BB0u; break;
         case 4: { int n = 0; for (int k = 0; k < cast::kFoes; k++) n += c.spotted(k); snprintf(r.left, 40, "Foes met"); snprintf(r.right, 24, "%d of %d", n, cast::kFoes); snprintf(r.under, 48, "Fights won: %d", c.fights()); r.icon = type::Icon::Bug; r.hue = 0xFF6B5Eu; r.bar = int8_t(n * 100 / cast::kFoes); break; }
         case 5: snprintf(r.left, 40, "Games won"); snprintf(r.right, 24, "%d of %d", c.won(), c.played()); if (c.bestMs()) snprintf(r.under, 48, "Best pounce %d.%02d s, best copy %d", c.bestMs() / 1000, c.bestMs() % 1000 / 10, c.bestCopy()); else snprintf(r.under, 48, "Best copy: %d moves", c.bestCopy()); r.icon = type::Icon::Game; break;
         case 6: snprintf(r.left, 40, "Friends met"); snprintf(r.right, 24, "%d", c.friends()); snprintf(r.under, 48, "Other Sentries"); r.icon = type::Icon::Friends; break;
-        case 8: snprintf(r.left, 40, "Character"); snprintf(r.right, 24, "%s", Pet::traitName(c.trait())); snprintf(r.under, 48, "Every cat is born with its own"); r.icon = type::Icon::Sparkles; r.hue = 0xA86BFFu; break;
+        case 8: snprintf(r.left, 40, "Character"); snprintf(r.right, 24, "%s", Pet::traitName(c.trait())); snprintf(r.under, 48, "Every " PET " is born with its own"); r.icon = type::Icon::Sparkles; r.hue = 0xA86BFFu; break;
         case 9: snprintf(r.left, 40, "Favourite toy"); snprintf(r.under, 48, "%s", c.triedToy(c.favouriteToy()) ? cast::kToy[c.favouriteToy()] : "Not found yet. Try them all"); r.icon = type::Icon::Paw; r.hue = 0xFF7BB0u; break;
         case 10: snprintf(r.left, 40, "Can't stand"); snprintf(r.under, 48, "%s", c.tasted(c.cantStand()) ? cast::kFood[c.cantStand() % cast::kFoods] : "Not found yet. Mind its face"); r.icon = type::Icon::Food; r.hue = 0xFF6B5Eu; break;
         case 11: snprintf(r.left, 40, "Quiz"); snprintf(r.right, 24, "%d of %d", c.quizLevel(), kQuizLevels); snprintf(r.under, 48, "Levels done, under Learn"); r.icon = type::Icon::Trophy; break;
@@ -1270,7 +1270,7 @@ static void drawMenu(bool force) {
       return;
     }
     case Page::Always:
-      ui::menu(g, "Guarding", yoru::pet.always() ? "On: the cat always guards, however long it is left alone." : "Now a cat left alone for over a week stops guarding until it is looked after.", kAlways, 3);
+      ui::menu(g, "Guarding", yoru::pet.always() ? "On: the " PET " always guards, however long it is left alone." : "Now a " PET " left alone for over a week stops guarding until it is looked after.", kAlways, 3);
       return;
     case Page::Sweep: {
       static int drawn = -1;
@@ -1355,7 +1355,7 @@ static void drawMenu(bool force) {
   uint32_t h = fnv1a(rows, sizeof(rows[0]) * size_t(rowCount)) ^ uint32_t(more) ^ uint32_t(rowCount) << 8 ^ uint32_t(pageTotal()) << 16 ^ (rowCount ? 0 : uint32_t(scanningNow()) << 30);
   if (!force && h == drawnHash) return;
   drawnHash = h;
-  const char* head = page == Page::Hunting ? "Hunt" : page == Page::Net ? "WiFi check" : page == Page::Device ? "Device" : page == Page::Mission ? "Missions" : page == Page::MyCat ? "My cat" : page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
+  const char* head = page == Page::Hunting ? "Hunt" : page == Page::Net ? "WiFi check" : page == Page::Device ? "Device" : page == Page::Mission ? "Missions" : page == Page::MyCat ? "My " PET : page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
   const char* empty = page == Page::Hunting ? (filter ? "Nothing of this kind at this moment. Still listening." : "Listening to everything around us...") : page == Page::Group && group == around::Trackers ? scanningNow() ? "Scanning now. Tags only speak every few seconds, so give it a moment..." : "No tracker is giving off a signal right now. I tell you as soon as one does. Earlier ones are in the Log." : page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group && group == around::Hackers ? "No hacking gadgets near, and no attacks in the last half hour." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
   int fit = std::max(1, ui::listRows(g));
   ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, page == Page::Net ? 1 : (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : page == Page::Hunting ? kFilters[filter] : page == Page::Net && radio::online() ? net.running() ? "Stop" : "Start" : page == Page::Device && openDevice() ? "Options" : nullptr, force);

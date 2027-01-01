@@ -4,7 +4,12 @@
 #include <memory>
 #include <new>
 
+#include "core/animal.h"
+#ifdef SENTRY_DOG
+#include "art_data_dog.h"
+#else
 #include "art_data.h"
+#endif
 
 namespace art {
 

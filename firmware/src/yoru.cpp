@@ -66,7 +66,8 @@ static int fitFor(int f) {
   f = fitForStage(f, pet.stage(), themeNow);
   return f > 1 && !player::hasFit(f) ? 1 : f;
 }
-static int fitNow() { return fitFor(scr == Scr::Fits ? (choice ? choice : Pet::kAuto) : pet.fit()); }
+static int fitAt(int i);
+static int fitNow() { return fitFor(scr == Scr::Fits && choice ? fitAt(choice) : scr == Scr::Fits ? int(Pet::kAuto) : pet.fit()); }
 
 int wears() { return fitFor(pet.fit()); }
 
@@ -75,14 +76,16 @@ static void put(const Look& l) {
   looks = l;
   const bool legend = pet.stage() == 3;   // it has galaxy tails, and a glow of its own behind it
   // The props are drawn in three sizes. What a legend has in common with a grown cat is the same picture, see cast::cat.
-  int stage = std::min(2, pet.stage()), fit = cast::bare(l.act) ? 0 : fitNow(), coat = coatNow();
+  const int stage = std::min(2, pet.stage());
   auto part = [](uint32_t id, int coatOf = 0, int dx = 0, bool once = false, int dy = 0) { player::Part p; p.id = id; p.coat = coatOf; p.dx = dx; p.once = once; p.dy = dy; return p; };
   const bool meal = l.front >= int(Fx::FoodFish) && l.front <= int(Fx::FoodDonut);  // the bottom of the picture is cut off on a sideways screen
   player::set(player::Place, part(l.place ? l.place : cast::place(themeNow)));
   player::set(player::Over, part(l.place ? l.over >= 0 ? fxId(l.over, stage) : 0 : l.over >= 0 ? fxId(l.over, stage) : cast::kTheme[themeNow].over ? cast::over(themeNow) : 0, 0, 0));
   bool still = l.act == Act::Bath || l.act == Act::Jab || l.act == Act::Sleep;
   player::set(player::Back, part(legend && !still ? cast::fx(Fx::Legend, stage) : 0, 0, l.dx));
-  player::set(player::Cat, part(cast::cat(fit, pet.stage(), l.act), coat, l.dx, l.once));
+  player::Part it = player::mine(coatNow(), fitNow(), pet.stage(), l.act);
+  it.dx = l.dx; it.once = l.once;
+  player::set(player::Cat, it);
   player::set(player::Front, part(fxId(l.front, stage), 0, l.front >= int(Fx::FoeBug) ? 0 : l.dx, false, l.front >= int(Fx::BrokeGuitar) ? -8 : meal ? stage ? -4 : -14 : 0));
   player::set(player::Sign, part(fxId(l.sign, stage), 0, l.signDx, false, l.signDy));
 }
@@ -206,7 +209,7 @@ static constexpr Breaks kBreaks[] = {
   {Act::Idle, Fx::Gamepad, "Crack!", "The gamepad broke", "that gamepad"}, {Act::Idle, Fx::Laptop, "Bzzt!", "The laptop died", "that laptop"},
   {Act::Idle, Fx::Balloon, "Bang!", "The balloon popped", "that balloon"}, {Act::Idle, Fx::Camera, "Crunch!", "The camera broke", "that camera"},
   {Act::Idle, Fx::Umbrella, "Snap!", "The umbrella broke", "that umbrella"}, {Act::Look, Fx::Cupfall, "Smash!", "The cup is in bits", "that cup"},
-  {Act::Play, Fx::ToyYarn, "Oh no!", "The yarn is one big knot", "that yarn"}};
+  {Act::Play, Fx::ToyYarn, CAT_DOG("Oh no!", "Floof!"), CAT_DOG("The yarn is one big knot", "The pillow exploded"), CAT_DOG("that yarn", "that pillow")}};
 static constexpr int kBreakables = sizeof(kBreaks) / sizeof(kBreaks[0]);
 static const char* brokenThing() { return kBreaks[pet.broken() < kBreakables ? pet.broken() : 0].thing; }
 
@@ -222,7 +225,7 @@ static void startWaiting() {
   switch (w.kind) {
     case QGrew: {
       snprintf(headText, sizeof(headText), "%s grew up!", pet.name());
-      snprintf(lineText, sizeof(lineText), "Now a %s", w.a == 1 ? "young cat" : w.a == 2 ? "grown cat with cat's eyes" : "legend, with golden gear");
+      snprintf(lineText, sizeof(lineText), "Now a %s", w.a == 1 ? "young " PET : w.a == 2 ? CAT_DOG("grown cat with cat's eyes", "grown dog with a super nose") : "legend, with golden gear");
       Beat& a = add(Act::Spin, 2400, cast::set(cast::Set::BurstGold), int(Fx::Sparkle)); a.head = "Something is happening"; a.hue = 0xF2AE45u; a.tune = sound::Tune::Happy;
       Beat& b = add(Act::Cheer, 4500, cast::set(cast::Set::BurstGold), int(Fx::Confetti)); b.head = headText; b.line = lineText; b.hue = 0xF2AE45u; b.tune = sound::Tune::Win;
       Beat& c = add(Act::Flip, 3000, cast::set(cast::Set::BurstGold), int(Fx::Stars)); c.head = "New outfits!"; c.line = w.a == 2 ? "All of them. Look under Style" : "My own ones. Look under Style"; c.hue = 0xF2AE45u;
@@ -246,7 +249,7 @@ static void startWaiting() {
     case QFight: {
       uint32_t arena = cast::set(cast::Set::Arena);
       Beat& a = add(Act::Alert, 1400, arena, -1, int(Fx::SignBang)); a.head = "An attack!"; a.hue = 0xFF6B5Eu; a.tune = sound::Tune::Hiss;
-      Beat& b = add(Act::Fight, 3200, arena, int(cast::foe(w.a))); b.look.dx = -50; b.head = cast::kFoe[w.a]; b.line = "Yoru fights it off"; b.hue = 0xFF6B5Eu;
+      Beat& b = add(Act::Fight, 3200, arena, int(cast::foe(w.a))); b.look.dx = -50; b.head = cast::kFoe[w.a]; b.hue = 0xFF6B5Eu;
       snprintf(lineText, sizeof(lineText), "%s fights it off", pet.name()); b.line = lineText;
       Beat& s = add(Act::Fight, 1600, arena, int(cast::foe(w.a))); s.look.dx = -50; s.look.sign = int8_t(Fx::Slashes); s.look.signDx = 34; s.head = b.head; s.line = lineText; s.hue = b.hue; s.tune = sound::Tune::Hiss;
       Beat& c = add(Act::Dizzy, 2200, arena, int(cast::beaten(w.a)), -1); c.look.dx = -50; c.head = "Got it!"; c.hue = 0xF2AE45u;
@@ -273,7 +276,7 @@ static void startWaiting() {
     case QCross: { Beat& b = add(Act::Angry, 7000, 0, int(Fx::Puffs)); b.head = "I'm off duty!"; b.line = "Feed, wash and play with me"; b.hue = 0xFF6B5Eu; b.tune = sound::Tune::Hiss; break; }
     case QBack: { Beat& b = add(Act::Cheer, 4000, 0, int(Fx::Confetti)); b.head = "Back on guard!"; b.line = "Thank you for looking after me"; b.hue = 0x3DD68Cu; b.tune = sound::Tune::Win; break; }
     case QFriend: {
-      Beat& b = add(Act::Wave, 3500, cast::set(cast::Set::BurstGold), int(Fx::Hearts), int(Fx::SignFriends)); b.head = "Someone new!"; snprintf(lineText, sizeof(lineText), "%s says hello", kNames[size_t(w.a) < size_t(kNameCount) ? w.a : 0]); b.line = lineText; b.hue = 0xFF7BB0u; b.tune = sound::Tune::Happy;
+      Beat& b = add(Act::Wave, 3500, cast::set(cast::Set::BurstGold), int(Fx::Hearts), int(Fx::SignFriends)); b.head = "Someone new!"; snprintf(lineText, sizeof(lineText), "%s says hello", petName(w.a, w.b)); b.line = lineText; b.hue = 0xFF7BB0u; b.tune = sound::Tune::Happy;
       break;
     }
   }
@@ -366,7 +369,7 @@ static void chat() {
       say(t); return;
     case 2:
       if (h < 0) break;
-      say(h < 5 ? "It's very late. Sleep well, I'll keep watch." : h < 11 ? "Good morning! All safe." : h < 17 ? "Nice afternoon for a nap." : h < 21 ? "Cosy evening. How was your day?" : "Bedtime soon? I've got the night shift."); return;
+      say(h < 5 ? "It's very late. Sleep well, I'll keep watch." : h < 11 ? "Good morning! All safe." : h < 17 ? CAT_DOG("Nice afternoon for a nap.", "Nice afternoon for a walk.") : h < 21 ? "Cosy evening. How was your day?" : "Bedtime soon? I've got the night shift."); return;
     case 3:
       for (int i = 0; i < Pet::kMissions; i++) if (!pet.finished(i)) { snprintf(t, sizeof(t), "Today's mission: %s", Pet::missionText(pet.mission(i))); say(t, 7000); return; }
       break;
@@ -387,9 +390,9 @@ static constexpr Wish kWish[] = {
   {Act::Hunt, int8_t(Fx::Butterfly), "Shh. Help me catch it? Tap!", Act::Look, int8_t(Fx::Butterfly), "It got away. It's pretty, though."},
   {Act::Yawn, -1, "Wake me up a bit? Tap me!", Act::Cheer, -1, "I'm awake! I'm awake!"},
   {Act::Idle, int8_t(Fx::Dumbbell), "Count with me? Tap me!", Act::Cheer, int8_t(Fx::Dumbbell), "Ninety nine... one hundred!"},
-  {Act::Happy, -1, "Tell me I'm fluffy? Tap me!", Act::Happy, int8_t(Fx::Hearts), "I knew it."},
+  {Act::Happy, -1, CAT_DOG("Tell me I'm fluffy? Tap me!", "Am I a good dog? Tap me!"), Act::Happy, int8_t(Fx::Hearts), "I knew it."},
   {Act::Juggle, -1, "How many can I juggle? Tap me!", Act::Laugh, -1, "Three! Don't ask for four."}, {Act::Magic, -1, "Want to see a trick? Tap me!", Act::Magic, int8_t(Fx::Stars), "Ta-da! No questions, please."},
-  {Act::Shy, -1, "Can I tell you a secret? Tap me!", Act::Love, int8_t(Fx::Hearts), "You're my favourite."}, {Act::Think, -1, "What's one and one? Tap me!", Act::Idea, -1, "Two! Two cats is best."},
+  {Act::Shy, -1, "Can I tell you a secret? Tap me!", Act::Love, int8_t(Fx::Hearts), "You're my favourite."}, {Act::Think, -1, "What's one and one? Tap me!", Act::Idea, -1, "Two! Two " PET "s is best."},
   {Act::Peek, -1, "Where am I? Tap me!", Act::Jump, int8_t(Fx::Stars), "Here I am! Did I scare you?"}, {Act::Rock, int8_t(Fx::Notes), "Sing with me? Tap me!", Act::Rock, int8_t(Fx::Confetti), "Thank you! We're on tour!"},
   {Act::Salute, -1, "Sentry reporting! Tap me!", Act::Salute, int8_t(Fx::Stars), "All clear, captain!"}};
 static constexpr int kWishes = sizeof(kWish) / sizeof(kWish[0]);
@@ -562,8 +565,8 @@ static void present() {
   const int days = pet.gift();
   if (!days) return;
   static constexpr struct { Fx fx; const char* what; } kGift[] = {
-    {Fx::Gem, "A shiny gem!"}, {Fx::ToyMouse, "A mouse! A toy one"}, {Fx::Butterfly, "A new butterfly friend"}, {Fx::Balloon, "A balloon!"}, {Fx::FoodDonut, "A doughnut. One bite is gone"},
-    {Fx::ToyStar, "A star I caught"}, {Fx::Umbrella, "An umbrella, just in case"}, {Fx::Book, "My favourite book"}, {Fx::ToyFishy, "A fish that squeaks"}, {Fx::FoodMelon, "A slice of summer"}};
+    {Fx::Gem, "A shiny gem!"}, {Fx::ToyMouse, CAT_DOG("A mouse! A toy one", "A bird! A squeaky one")}, {Fx::Butterfly, "A new butterfly friend"}, {Fx::Balloon, "A balloon!"}, {Fx::FoodDonut, "A doughnut. One bite is gone"},
+    {Fx::ToyStar, CAT_DOG("A star I caught", "My frisbee. Throw it?")}, {Fx::Umbrella, "An umbrella, just in case"}, {Fx::Book, "My favourite book"}, {Fx::ToyFishy, CAT_DOG("A fish that squeaks", "The best stick ever")}, {Fx::FoodMelon, "A slice of summer"}};
   auto& k = kGift[rnd(sizeof(kGift) / sizeof(kGift[0]))];
   const uint32_t gold = cast::set(cast::Set::BurstGold);
   if (app.settings.v25.owner[0]) snprintf(headText, sizeof(headText), "For you, %s!", you()); else snprintf(headText, sizeof(headText), "I've got a present!");
@@ -581,9 +584,9 @@ static constexpr int8_t kNo = -1;
 static constexpr Touched kTouched[][5] = {
   {{Act::Happy, kNo, int8_t(Fx::SignHeart), "Behind the ears. Yes. There.", sound::Tune::Purr}, {Act::Look, int8_t(Fx::Waves), kNo, "Careful! That's my antenna.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "Now I have to comb it again.", sound::Tune::Meow}, {Act::Shake, kNo, kNo, "Brrr! Ear wiggle!", sound::Tune::Meow}, {Act::Love, int8_t(Fx::Hearts), kNo, "I love ear scratches.", sound::Tune::Purr}},
   {{Act::Sneeze, kNo, kNo, "Ah... ah... choo!", sound::Tune::Meow}, {Act::Alert, kNo, kNo, "Boop! You got me.", sound::Tune::Tick}, {Act::Look, int8_t(Fx::Qmarks), kNo, "Is there something on my nose?", sound::Tune::Meow}, {Act::Blep, kNo, kNo, "Blep.", sound::Tune::Meow}, {Act::Shy, kNo, kNo, "Oh! Hello. You're very close.", sound::Tune::Meow}},
-  {{Act::Happy, int8_t(Fx::Hearts), kNo, "Hee hee! That tickles!", sound::Tune::Happy}, {Act::Cheer, kNo, kNo, "Not the tummy! Okay, the tummy.", sound::Tune::Happy}, {Act::Happy, kNo, int8_t(Fx::SignHeart), "Purrrrr.", sound::Tune::Purr}, {Act::Laugh, kNo, kNo, "Ha ha! Stop! Ha ha! Don't stop!", sound::Tune::Happy}, {Act::Roll, kNo, kNo, "Tummy time!", sound::Tune::Purr}},
+  {{Act::Happy, int8_t(Fx::Hearts), kNo, "Hee hee! That tickles!", sound::Tune::Happy}, {Act::Cheer, kNo, kNo, CAT_DOG("Not the tummy! Okay, the tummy.", "Belly rub! Belly rub!"), sound::Tune::Happy}, {Act::Happy, kNo, int8_t(Fx::SignHeart), CAT_DOG("Purrrrr.", "My leg kicks by itself!"), sound::Tune::Purr}, {Act::Laugh, kNo, kNo, "Ha ha! Stop! Ha ha! Don't stop!", sound::Tune::Happy}, {Act::Roll, kNo, kNo, "Tummy time!", sound::Tune::Purr}},
   {{Act::Angry, kNo, kNo, "Hey! The tail is not a toy.", sound::Tune::Hiss}, {Act::Alert, int8_t(Fx::Bangs), kNo, "Eek! Who's there?", sound::Tune::Meow}, {Act::Dance, kNo, kNo, "Swish! Can't catch it.", sound::Tune::Meow}, {Act::Chase, kNo, kNo, "I nearly had it!", sound::Tune::Meow}, {Act::Jump, int8_t(Fx::Bangs), kNo, "Whoa! Warn me first!", sound::Tune::Meow}},
-  {{Act::Wave, int8_t(Fx::Stars), kNo, "High five!", sound::Tune::Happy}, {Act::Wave, kNo, kNo, "Pleased to meet you.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "I just washed those!", sound::Tune::Meow}, {Act::Knead, int8_t(Fx::Hearts), kNo, "Making biscuits. Want one?", sound::Tune::Purr}, {Act::Clap, kNo, kNo, "Clap, clap, clap!", sound::Tune::Happy}}};
+  {{Act::Wave, int8_t(Fx::Stars), kNo, "High five!", sound::Tune::Happy}, {Act::Wave, kNo, kNo, "Pleased to meet you.", sound::Tune::Meow}, {Act::Groom, kNo, kNo, "I just washed those!", sound::Tune::Meow}, {Act::Knead, int8_t(Fx::Hearts), kNo, CAT_DOG("Making biscuits. Want one?", "Dig, dig, dig! Any treasure?"), sound::Tune::Purr}, {Act::Clap, kNo, kNo, "Clap, clap, clap!", sound::Tune::Happy}}};
 struct Secret { int8_t at; Touched t; };
 static constexpr Secret kSecret[] = {  // for those who keep going
   {7, {Act::Dizzy, int8_t(Fx::Dizzystars), kNo, "Whoa. Everything is spinning.", sound::Tune::Lose}}, {12, {Act::Dance, int8_t(Fx::Notes), kNo, "You found my dance button!", sound::Tune::Happy}},
@@ -598,7 +601,7 @@ static void react(const Touched& t) {
 }
 static bool gentle() {  // nothing fancy while something is wrong
   switch (pet.feeling()) {
-    case Feeling::Asleep: react({Act::Sleep, int8_t(Fx::Zzz), kNo, "Mrrp... five more minutes...", sound::Tune::Purr}); return true;
+    case Feeling::Asleep: react({Act::Sleep, int8_t(Fx::Zzz), kNo, CAT_DOG("Mrrp... five more minutes...", "Wuff... five more minutes..."), sound::Tune::Purr}); return true;
     case Feeling::Ill: react({Act::Poorly, kNo, int8_t(Fx::SignIll), "Gently, please. I'm poorly.", sound::Tune::Meow}); return true;
     case Feeling::Cross: react({Act::Sulk, kNo, kNo, "Hmph.", sound::Tune::Hiss}); return true;
     case Feeling::Upset: react({Act::Angry, kNo, int8_t(Fx::SignPlay), "Not now. Play with me first.", sound::Tune::Hiss}); return true;
@@ -629,7 +632,7 @@ void rub(int x, int y) {
   const uint32_t now = millis();
   rubs = int32_t(now - last) < 4000 ? rubs + 1 : 0;
   last = now;
-  static constexpr Touched kRub[] = {{Act::Happy, kNo, int8_t(Fx::SignHeart), "Mmm. Don't stop.", sound::Tune::Purr}, {Act::Happy, int8_t(Fx::Hearts), kNo, "Purrrrrrrr.", sound::Tune::Purr},
+  static constexpr Touched kRub[] = {{Act::Happy, kNo, int8_t(Fx::SignHeart), "Mmm. Don't stop.", sound::Tune::Purr}, {Act::Happy, int8_t(Fx::Hearts), kNo, CAT_DOG("Purrrrrrrr.", "Ooh. Right there. Yes."), sound::Tune::Purr},
                                      {Act::Happy, int8_t(Fx::Sparkle), kNo, "You're my favourite human.", sound::Tune::Purr}};
   const Touched& t = kRub[rubs < 2 ? 0 : rubs < 6 ? 1 : 2];
   if (poking && beatUntil && beats && beat[0].say == t.say) { beatUntil = (now + 2200) | 1; return; }  // it simply goes on
@@ -856,17 +859,27 @@ static int options() {
     case Scr::Food: return cast::kFoods;
     case Scr::Toys: return cast::kToys;
     case Scr::Cats: return cast::kCoats;
-    case Scr::Fits: return cast::kFits - 1;      // 0 is "match the theme" and 1 no outfit, so the bare one is not shown
+    case Scr::Fits: return cast::kFits + CAT_DOG(0, cast::kCollars);  // see fitAt
     case Scr::Themes: return cast::kThemes + 1;  // 0 is the season's own
     case Scr::Names: return kNameCount;
     case Scr::Dex: return cast::kFoes;
     default: return 0;
   }
 }
-static int fitAt(int i) { return i; }
-static bool wearable(int i) { return i <= 1 || (fitsStage(i, pet.stage()) && player::hasFit(i)); }  // its own size, and on the card
+// What the outfit chooser shows: 0 is "match the theme" and 1 no outfit, so the bare one is not shown. Dogs see their collars next.
+static constexpr int kMore = CAT_DOG(0, cast::kCollars);
+static int fitAt(int i) { return i < 2 ? i : i < 2 + kMore ? cast::kCollarAt + i - 2 : i - kMore; }
+static int placeOf(int fit) { return fit < 2 ? fit : isCollar(fit) ? fit - cast::kCollarAt + 2 : fit + kMore; }
+static const char* fitName(int i) {
+  static char t[24];
+  const int f = fitAt(i);
+  if (!isCollar(f)) return cast::kFit[f];
+  snprintf(t, sizeof(t), "%s collar", cast::kCollar[f - cast::kCollarAt].name);
+  return t;
+}
+static bool wearable(int i) { const int f = fitAt(i); return i <= 1 || (fitsStage(f, pet.stage()) && player::hasFit(f)); }  // its own size, and on the card
 // Where the outfit on show stands among those it can wear.
-static int wardrobe(int upTo) { int n = 0; for (int i = 0; i <= upTo && i < cast::kFits; i++) n += wearable(i); return n; }
+static int wardrobe(int upTo) { int n = 0; for (int i = 0; i <= upTo && i < cast::kFits + kMore; i++) n += wearable(i); return n; }
 
 void enter(Scr s) {
   if (training >= 0 && s != Scr::Train) training = -1;
@@ -880,7 +893,7 @@ void enter(Scr s) {
   clearShow();
   choice = 0;
   if (s == Scr::Cats) choice = pet.coat();
-  if (s == Scr::Fits) choice = pet.fit() < cast::kFits && wearable(pet.fit()) ? pet.fit() : 0;
+  if (s == Scr::Fits) choice = (pet.fit() < cast::kFits || isCollar(pet.fit())) && wearable(placeOf(pet.fit())) ? placeOf(pet.fit()) : 0;
   if (s == Scr::Themes) choice = pet.theme() < cast::kThemes ? pet.theme() + 1 : 0;
   if (s == Scr::Names) choice = pet.nameIndex();
   if (s == Scr::Food && pet.tasted(pet.favourite())) choice = pet.favourite();
@@ -907,11 +920,11 @@ static void knobs(Panel& p) {
       put(Icon::Syringe, "Heal", pet.ill(), !pet.ill()); put(Icon::Shirt, "Style"); put(Icon::Close, "Close");
       break;
     }
-    case Scr::Style: p.head = "Style"; p.icon = Icon::Sparkles; put(Icon::Cat, "Cat"); put(Icon::Shirt, "Outfit"); put(Icon::Palette, "Theme"); put(Icon::Name, "Name"); put(Icon::Back, "Back"); break;
+    case Scr::Style: p.head = "Style"; p.icon = Icon::Sparkles; put(CAT_DOG(Icon::Cat, Icon::Paw), CAT_DOG("Cat", "Breed")); put(Icon::Shirt, "Outfit"); put(Icon::Palette, "Theme"); put(Icon::Name, "Name"); put(Icon::Back, "Back"); break;
     case Scr::Food: case Scr::Toys: case Scr::Cats: case Scr::Fits: case Scr::Themes: case Scr::Names: case Scr::Dex: {
-      static const char* const heads[] = {"Food", "Toys", "", "Cats", "Outfits", "Themes", "Names"};
+      static const char* const heads[] = {"Food", "Toys", "", CAT_DOG("Cats", "Breeds"), "Outfits", "Themes", "Names"};
       p.head = scr == Scr::Dex ? "Foes" : heads[int(scr) - int(Scr::Food)];
-      p.icon = scr == Scr::Food ? Icon::Food : scr == Scr::Toys ? Icon::Paw : scr == Scr::Cats ? Icon::Cat : scr == Scr::Fits ? Icon::Shirt : scr == Scr::Themes ? Icon::Palette : scr == Scr::Names ? Icon::Name : Icon::Bug;
+      p.icon = scr == Scr::Food ? Icon::Food : scr == Scr::Toys ? Icon::Paw : scr == Scr::Cats ? CAT_DOG(Icon::Cat, Icon::Paw) : scr == Scr::Fits ? Icon::Shirt : scr == Scr::Themes ? Icon::Palette : scr == Scr::Names ? Icon::Name : Icon::Bug;
       if (scr != Scr::Dex) put(Icon::Check, scr == Scr::Food ? "Feed" : scr == Scr::Toys ? "Play" : "Use it", true);
       put(Icon::Next, "Next"); put(Icon::Back, "Prev");
       if (options() > 12) put(Icon::Dice, "Random");
@@ -952,7 +965,7 @@ static void use() {
   switch (scr) {
     case Scr::Food: feed(choice); return;
     case Scr::Toys: playWith(choice); return;
-    case Scr::Cats: pet.dress(choice, pet.fit()); snprintf(t, sizeof(t), "%s? Purr-fect.", cast::kCoat[choice].name); break;
+    case Scr::Cats: pet.dress(choice, pet.fit()); snprintf(t, sizeof(t), CAT_DOG("%s? Purr-fect.", "%s? Paw-some."), cast::kCoat[choice].name); break;
     case Scr::Fits: pet.dress(pet.coat(), choice ? fitAt(choice) : int(Pet::kAuto)); snprintf(t, sizeof(t), "%s", any((const char* const[]){"Looking good!", "It fits! It really fits!", "Do I look dangerous?"})); break;
     case Scr::Themes: pet.decorate(choice ? choice - 1 : int(Pet::kAuto)); paint(); snprintf(t, sizeof(t), "%s", cast::kTheme[themeNow].line); break;
     case Scr::Names: pet.rename(choice); snprintf(t, sizeof(t), "I'm %s! I like it.", pet.name()); break;
@@ -977,7 +990,8 @@ static bool within(int x, int y, int& rx, int& ry) {
   x -= px; y -= py - crop;
   if (small) x = x * 3 / 2, y = y * 3 / 2;
   const int mid = l + w / 2, half = std::min(w / 2, 62) + 3;  // a clip can be wider than the cat, for a swinging tail
-  rx = (x - mid) * 100 / half; static constexpr int kTall[] = {130, 160, 165, 180}; ry = (t + h - y) * 100 / kTall[pet.stage() & 3];
+  rx = (x - mid) * 100 / half; static constexpr int kTall[] = {130, 160, 165, 180};
+  ry = (t + h - y) * 100 / CAT_DOG(kTall[pet.stage() & 3], std::min(h, kTall[pet.stage() & 3]));  // a dog comes without its hat, and some are short
   return x >= mid - half && x < mid + half && y >= t - 4 && y < t + h + 6;
 }
 bool onCat(int x, int y) { int rx = 0, ry = 0; return within(x, y, rx, ry); }
@@ -1107,9 +1121,9 @@ static void compose(uint32_t now) {
       break;
     }
     case Scr::Cats: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", cast::kCoat[choice].name); snprintf(w.line, sizeof(w.line), "%s, %d of %d", cast::kCoat[choice].about, choice + 1, cast::kCoats); break;
-    case Scr::Fits: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? cast::kFit[fitAt(choice)] : "Match the theme"); snprintf(w.line, sizeof(w.line), "%d of %d", wardrobe(choice), wardrobe(cast::kFits)); break;
+    case Scr::Fits: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? fitName(choice) : "Match the theme"); snprintf(w.line, sizeof(w.line), "%d of %d", wardrobe(choice), wardrobe(1000)); break;
     case Scr::Themes: l.act = Act::Idle; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", choice ? cast::kTheme[choice - 1].name : "The season's own"); snprintf(w.line, sizeof(w.line), "%d of %d", choice + 1, options()); break;
-    case Scr::Names: l.act = Act::Wave; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", kNames[choice]); snprintf(w.line, sizeof(w.line), pet.named() ? "%d of %d" : "What is my name? %d of %d", choice + 1, kNameCount); break;
+    case Scr::Names: l.act = Act::Wave; w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "%s", petName(choice, CAT_DOG(false, true))); snprintf(w.line, sizeof(w.line), pet.named() ? "%d of %d" : "What is my name? %d of %d", choice + 1, kNameCount); break;
     case Scr::Train:
       w.top = Top::Caption;
       if (training >= 0) {
@@ -1169,7 +1183,7 @@ static void compose(uint32_t now) {
         l.act = Act::Alert; l.front = int8_t(Fx::ToyMouse);
         snprintf(w.head, sizeof(w.head), "NOW!"); w.hue = 0xFF6B5Eu; snprintf(w.line, sizeof(w.line), "Tap the screen!");
         if (now - gameUntil > 2500) { waitTap = false; gameStep++; gameUntil = now + 1500 + rnd(3500); }
-      } else { snprintf(w.head, sizeof(w.head), "Wait for it..."); snprintf(w.line, sizeof(w.line), "Mouse %d of 3. Tap when it shows", gameStep + 1); }
+      } else { snprintf(w.head, sizeof(w.head), "Wait for it..."); snprintf(w.line, sizeof(w.line), CAT_DOG("Mouse", "Bird") " %d of 3. Tap when it shows", gameStep + 1); }
       break;
     case Scr::Boxes: l.act = Act::Look; l.front = int8_t(Fx::Qmarks); w.top = Top::Caption; snprintf(w.head, sizeof(w.head), "Pick a box"); snprintf(w.line, sizeof(w.line), "One of them hides a toy"); break;
     case Scr::Talk: talk(now, l, w); break;
@@ -1228,7 +1242,7 @@ void frame(uint32_t now) {
     wordsStale = true;
     if (!pet.named() && scr == Scr::Home && app.settings.setupDone) {  // the very first time
       enter(Scr::Names);
-      Beat& a = add(Act::Idle, 4500, 0, int(Fx::Box)); a.head = "Someone left a box"; a.line = "It's purring..."; a.tune = sound::Tune::Meow;
+      Beat& a = add(Act::Idle, 4500, 0, int(Fx::Box)); a.head = CAT_DOG("Someone left a box", "Someone left a kennel"); a.line = CAT_DOG("It's purring...", "It's wagging..."); a.tune = sound::Tune::Meow;
       Beat& b = add(Act::Wave, 3500, 0, int(Fx::Hearts)); b.head = "Hello!"; b.line = "I'm your new sentry"; b.tune = sound::Tune::Happy;
       play();
     }
@@ -1294,6 +1308,6 @@ void caught(const Mac& m) {
   pet.gain(6);
 }
 void did(Mission m) { pet.did(m); }
-void friendMet(uint32_t id, int name) { if (pet.meet(id)) later(QFriend, name); }
+void friendMet(uint32_t id, int name, bool dog) { if (pet.meet(id)) later(QFriend, name, dog); }
 
 }  // namespace yoru

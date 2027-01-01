@@ -18,6 +18,7 @@
 #include "../src/core/pals.h"
 #include "../src/core/playdate.h"
 #include "../src/core/art.h"
+#include "../src/core/names.h"
 #include "../src/core/clock.h"
 #include "../src/core/crowd.h"
 #include "../src/core/team.h"
@@ -1311,7 +1312,7 @@ static void testPet() {
   Pet p;
   CHECK(p.fresh());
   p.hatch(4);
-  CHECK(!p.fresh() && !strcmp(p.name(), "Yoru") && p.stage() == 0 && p.guarding() && !p.warned() && p.favourite() == 4);
+  CHECK(!p.fresh() && !strcmp(p.name(), CAT_DOG("Yoru", "Hoshi")) && p.stage() == 0 && p.guarding() && !p.warned() && p.favourite() == 4);
   while (p.need(Need::Food) < 10 && p.feed(1) == Care::Done) {}
   CHECK(p.feed(1) == Care::Enough && p.tasted(1) && !p.tasted(2));
   p.wash(); while (p.percent(Need::Happy) < 99) p.play(0);
@@ -1415,6 +1416,11 @@ static void testFun() {
     if (!fitsStage(w, st) || (f > 0 && w == 0)) CHECK(false);
     if (f < cast::kFits && fitsStage(f, st) && w != f) CHECK(false);
   }
+  for (int c = cast::kCollarAt; c < cast::kCollarAt + cast::kCollars; c++) for (int st = 0; st < Pet::kStages; st++) CHECK(isCollar(c) == CAT_DOG(false, true) && fitForStage(c, st, 0) == CAT_DOG(fitForStage(255, st, 0), c));
+  CHECK(!isCollar(cast::kFits - 1) && !isCollar(cast::kCollarAt + cast::kCollars) && !isCollar(255));
+  CHECK(!strcmp(petName(0, false), "Yoru") && !strcmp(petName(0, true), "Hoshi") && !strcmp(petName(1, true), petName(1, false)) && !strcmp(petName(-3, false), "Yoru"));
+  for (const DogName& d : kDogNames) CHECK(d.at < kNameCount && strcmp(kNames[d.at], d.name));
+  for (int i = 0; i < kNameCount; i++) for (int k = 0; k < i; k++) if (!strcmp(petName(i, true), petName(k, true))) CHECK(false);
   CHECK(fitsStage(fitForStage(255, 0, 3), 0) && cast::kFitStage[fitForStage(255, 0, 3)] == 1 && cast::kFitStage[fitForStage(255, 3, 3)] == 8);
   CHECK(!fitsStage(-1, 0) && !fitsStage(cast::kFits, 2) && !fitsStage(2, 0) && fitsStage(2, 2) && fitsStage(2, 3));
   for (int m = 0; m <= 12; m++) for (int h = -1; h < 24; h++) CHECK(seasonTheme(m, 15, h) >= 0 && seasonTheme(m, 15, h) < cast::kThemes);

@@ -22,7 +22,7 @@ uint32_t esp_random();
 #define SET_LOOP_TASK_STACK_SIZE(n) static_assert(true, "")
 struct HostSerial { void begin(int) {} void flush() {} void println(const char* s) { ::puts(s); } int printf(const char* f, ...) { va_list a; va_start(a, f); int n = vprintf(f, a); va_end(a); return n; } };
 extern HostSerial Serial;
-struct HostEsp { uint32_t getFreeSketchSpace() { return 1966080; } uint32_t getSketchSize() { return 1900000; } void restart() { puts("RESTART"); exit(3); } };
+struct HostEsp { unsigned getFreeHeap() { return 60000; } uint32_t getFreeSketchSpace() { return 1966080; } uint32_t getSketchSize() { return 1900000; } void restart() { puts("RESTART"); exit(3); } };
 extern HostEsp ESP;
 inline size_t heap_caps_get_free_size(int) { return 40000; }
 inline size_t heap_caps_get_minimum_free_size(int) { return 30000; }

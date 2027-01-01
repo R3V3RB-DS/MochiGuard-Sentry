@@ -6,7 +6,7 @@ const src=fs.readFileSync(__dirname+'/../anim2.js','utf8');const I={};new Functi
 Object.assign(I,{bang:L('M16 5V19',5.5,'#ff4d62')+O(16,26,3.2,3.2,'#ff4d62'),q:L('M9 11Q9 4 16 4Q24 4 24 11Q24 16 16 18V21',4.6,'#8b6bff')+O(16,27,2.8,2.8,'#8b6bff'),gift:S('M5 14H27V28H5Z','#ff6f9f',2.2)+S('M3 9H29V15H3Z','#ff8fb8',2.2)+L('M16 9V28',3,'#ffd86b')+S('M16 9Q6 8 8 3Q14 2 16 9Q18 2 24 3Q26 8 16 9Z','#ffd86b',2),
  star:star(16,16,14,'#ffc93c'),moon:S('M20 4A12 12 0 1 0 28 20A10 10 0 0 1 20 4Z','#ffd86b',2.2),
  sos:S('M16 3L30 28H2Z','#ffc45c',2.2)+L('M16 12V19M16 24V24.1',3.4)});
-const X={};const fx=(k,d,r,f,o)=>{X[k]=Object.assign({k,d,r,f},o||{fit:1})};
+let TOYS_=null;const X={};const fx=(k,d,r,f,o)=>{X[k]=Object.assign({k,d,r,f},o||{fit:1})};
 const loop=(n,d,u,f,sp=1)=>[...Array(n)].map((_,i)=>{const q=(u/d*sp+i/n)%1;return f(q,i)}).join('');
 const ic=(k,x,y,s,o)=>`<g transform="translate(${x-16*s} ${y-16*s}) scale(${s})"${o===undefined?'':` opacity="${o.toFixed(2)}"`}>${I[k]}</g>`;
 const rise=(k,n,d,s=1)=>u=>loop(n,d,u,(q,i)=>ic(k,[22,176,46,150,100][i%5]+6*sin(q*6+i),130-q*110,s*(.7+.4*sin(q*Math.PI)),Math.min(1,4*(1-q),6*q)));
@@ -34,6 +34,7 @@ const FOODS={fish:['Grilled fish',()=>plate(S('M66 182Q82 164 112 172L132 162Q13
  melon:['Watermelon',()=>plate(S('M62 160A40 34 0 0 0 138 160Z','#3f9f4a',3)+P('M67 162A35 28 0 0 0 133 162Z','#fff')+P('M71 163A31 24 0 0 0 129 163Z','#ff5c6d')+[[86,170],[100,176],[114,170],[100,167]].map(a=>O(a[0],a[1],1.8,2.6,INK)).join('')),['#ff5c6d','#3f9f4a']],
  pizza:['Pizza',()=>plate(S('M66 164Q100 146 134 164L100 200Z','#ffcf5c',3)+S('M62 164Q100 142 138 164Q136 172 130 168Q100 154 70 168Q64 172 62 164Z','#d98a3c',2.8)+[[90,170],[110,170],[100,184]].map(a=>OI(a[0],a[1],5.5,5,'#e8452f',1.8)).join('')),['#ffcf5c','#e8452f']],
  donut:['Doughnut',()=>plate(OI(100,172,32,20,'#e8b06c',3)+S('M69 170Q70 152 100 152Q130 152 131 170Q126 178 118 173Q110 181 100 175Q90 181 82 173Q74 178 69 170Z','#ff8fc8',2.6)+OI(100,167,9,5.5,'#8a5a7a',2.4)+[[82,164,20],[92,158,70],[112,158,10],[120,166,50],[106,176,30]].map((a,i)=>g(`translate(${a[0]} ${a[1]}) rotate(${a[2]})`,L('M-3 0H3',2.6,['#fff','#5fe0ff','#ffd86b'][i%3]))).join('')),['#ff8fc8','#e8b06c']]};
+if(process.env.DOG)require('./dogworld.js').things(X,FOODS,TOYS_={},{plate,bowl,toy:0,wv,crumbs});
 for(const k in FOODS)fx('food_'+k,2,12,u=>FOODS[k][1]()+crumbs(u,FOODS[k][2])+(k=='ramen'||k=='fish'?[0,1].map(i=>op((.45+.3*wv(u,2,i/2)).toFixed(2),L(`M${74+i*52} 150q${-6} -8 0 -15q6 -7 0 -14`,3.4,'#fff'))).join(''):''));
 // ---- toys: they fly the way the cat bats at them
 const toy=(u,f)=>{const c=u%1.5,out=c<.75,q=out?c/.75:(c-.75)/.75,x=out?176-150*q:26+150*q,y=out?176-60*sin(q*Math.PI)+62*q:238-70*sin(q*Math.PI)-62*q,hit=(c>1.38||c<.12)?1:0;return D((hit?star(178,176,20,'#ffd86b')+star(178,176,10,'#fff'):'')+g(`translate(${x} ${y})`,f(u)))};
@@ -41,6 +42,7 @@ const TOYS={ball:['Ball',u=>g(`rotate(${u*480})`,OI(0,0,15,15,'#ff6fc4',2.8)+L('
  mouse:['Toy mouse',u=>g(`rotate(${10*wv(u,.75)})`,S('M-18 4Q-18 -12 2 -12Q18 -10 20 4Q10 12 -10 10Q-18 10 -18 4Z','#a9b4d0',2.8)+OI(-2,-13,6,6,'#ffb0c8',2.2)+O(12,-2,2,2.4,INK)+O(20,3,2.4,2,'#ff6f9f')+L('M-18 5Q-32 6 -30 -6',2.8,'#ffb0c8'))],
  star:['Glow star',u=>g(`rotate(${u*360})`,`<path d="${[0,1,2,3,4,5,6,7,8,9].map(i=>`${i?'L':'M'}${(i%2?8:19)*sin(i*TAU/10)} ${-(i%2?8:19)*cos(i*TAU/10)}`).join('')}Z" fill="#ffe14c" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/>`)],
  fishy:['Squeaky fish',u=>g(`rotate(${16*wv(u,.5)})`,S('M-18 -8L-30 -16V12L-18 6Q-4 16 14 6Q24 -1 14 -9Q-4 -16 -18 -8Z','#4fc4e8',2.8)+O(10,-3,2.6,2.6,INK)+L('M-4 -8Q0 -1 -4 6M-11 -8Q-8 -1 -11 5',2.2,'#bff0ff'))]};
+if(TOYS_)Object.assign(TOYS,TOYS_);
 for(const k in TOYS)fx('toy_'+k,3,15,u=>toy(u,TOYS[k][1]));
 // ---- little moments
 fx('butterfly',4,12,u=>g(`translate(${100+78*wv(u,4)} ${20+20*wv(u,2,.1)}) scale(1.3)`,S(`M0 0Q-10 ${-14*abs(sin(u*TAU*3))-3} -15 -4Q-12 7 0 4ZM0 0Q10 ${-14*abs(sin(u*TAU*3))-3} 15 -4Q12 7 0 4Z`,'#ff8fd0',2.2)+L('M0 -4V7',2.8)));
@@ -86,3 +88,4 @@ for(const k in FO){fx('foe_'+k,1.6,12,u=>O(178,238,34,5,'#000','opacity=".3"')+f
  fx('out_'+k,1.6,15,u=>{const q=Math.min(1,u/1.3),hit=u<.35;return (q>=1?'':g(`translate(${q*70} ${-150*q*(1-q)*2.2+q*20}) rotate(${q*420} 178 134)`,g(`translate(178 134) scale(${1-.55*q}) translate(-178 -134)`,foe(FO[k][1](0)))))+(hit?star(172,140,46*(1-u*1.6),'#ffd86b')+star(172,140,24*(1-u*1.6),'#fff'):'')+(q>=1?star(226,46,16*(1-(u-1.3)/.4),'#fff'):'')},{fit:0})}
 module.exports={X,FOODS,TOYS,FO,I};
 require('./fx2.js');
+if(process.env.DOG)require('./dogworld.js').late(X);

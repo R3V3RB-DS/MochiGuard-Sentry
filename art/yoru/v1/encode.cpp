@@ -89,8 +89,13 @@ int main(){if(getenv("COL"))kColours=atoi(getenv("COL"));
     }
     size_t len=out.size()-at-3;out[at]=len;out[at+1]=len>>8;out[at+2]=len>>16;out[at+3]=moved;out[at+4]=moved>>8;top=max(top,int(len));
   }
-  int o[8]={x0,y0,w,hh,N,rate,K,int(out.size())};fwrite(o,4,8,stdout);
-  for(int k=0;k<K;k++)for(int m=0;m<242;m++){double c[3]={0,0,0};if(m<M)for(int d=0;d<3;d++)c[d]=C[size_t(m)*DP+k*3+d];else if(m==241&&gw>0)for(int d=0;d<3;d++)c[d]=min(255.,glow[k*3+d]/gw);
+  // MIX: "palettes weights...". The first coat is then drawn with some colours black, each of the others with one of them white, and every
+  // palette is made from those: 3 weights, red to blue, for each of the others.
+  vector<double> mix;if(const char*e=getenv("MIX")){char*q;for(double x=strtod(e,&q);q!=e;x=strtod(e,&q)){mix.push_back(x);e=q;}}
+  const int KP=mix.empty()?K:int(mix[0]);if(!mix.empty()&&mix.size()!=size_t(1+KP*(K-1)*3))return 4;
+  int o[8]={x0,y0,w,hh,N,rate,KP,int(out.size())};fwrite(o,4,8,stdout);
+  for(int k=0;k<KP;k++)for(int m=0;m<242;m++){double c[3]={0,0,0};auto of=[&](int a,int d){return m<M?double(C[size_t(m)*DP+a*3+d]):m==241&&gw>0?min(255.,glow[a*3+d]/gw):0;};
+    for(int d=0;d<3;d++){if(mix.empty())c[d]=of(k,d);else{c[d]=of(0,d);for(int a=1;a<K;a++)c[d]+=(of(a,d)-of(0,d))*mix[size_t(1+(k*(K-1)+a-1)*3+d)];c[d]=max(0.,min(255.,c[d]));}}
     int p=(int(min(31.,c[0]*31/255+.5))<<11)|(int(min(63.,c[1]*63/255+.5))<<5)|int(min(31.,c[2]*31/255+.5));fputc(p>>8,stdout);fputc(p&255,stdout);}
   fwrite(out.data(),1,out.size(),stdout);
   fprintf(stderr,"%d vectors, %d x %d at %d,%d, %.0f bytes a picture, %d at most\n",U,w,hh,x0,y0,double(out.size())/N,top);

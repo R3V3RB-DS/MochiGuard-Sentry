@@ -1,5 +1,8 @@
 // Made by art/yoru/v1/pack.js. The numbers of everything on the memory card, and what it is called.
 #pragma once
+#ifdef SENTRY_DOG
+#include "art_dog.h"
+#else
 #include <cstdint>
 
 namespace mc {
@@ -112,7 +115,7 @@ static constexpr const char* kFoe[kFoes] = {"Glitch bug", "Copycat hotspot", "Sn
 
 constexpr uint32_t cat(int fit, int stage, Act a) { return stage > 2 && !(kFitStage[fit] == 15 || kFitStage[fit] == 8) ? cat(fit, 2, a) : 0x01000000u | uint32_t(fit) << 16 | uint32_t(stage) << 8 | uint32_t(a); }
 // Another animal on a play date, from guests.pak. kind: 1 for a dog. Each breed is a drawing of its own. Outfits and moves by these numbers, size 0 or 1.
-constexpr uint32_t guest(int kind, int breed, int fit, int size, Act a) { return uint32_t(4 + kind) << 24 | uint32_t(breed) << 16 | uint32_t(fit << 1 | size) << 8 | uint32_t(a); }
+constexpr uint32_t guest(int kind, int breed, int fit, int size, Act a) { return uint32_t(4 + kind) << 24 | uint32_t(breed % kDogs) << 16 | uint32_t(fit << 1 | size) << 8 | uint32_t(a); }
 // Collars are the outfit numbers from kCollarAt on: one drawing for each kind, and its colours have a number each.
 struct Collar { const char* name; uint8_t drawing, colour; };
 static constexpr int kCollarAt = 112, kCollars = 14;
@@ -131,3 +134,4 @@ constexpr bool bare(Act a) { return a >= Act::Sleep && a <= Act::Sneeze; }
 
 }  // namespace cast
 }  // namespace mc
+#endif

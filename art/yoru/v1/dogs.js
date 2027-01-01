@@ -26,7 +26,7 @@ const anten=k=>K(k,cel('M46 76L42 34L56 26L86 54Z',Y.fur,P('M53 64L50 40L57 36L7
 const EAR={flop,prick,long,silk,anten,point,fold,tall,bat,big,rose,button,curls},LOW={flop:1,rose:1,button:1,curls:1,long:1,silk:1};
 const ear=k=>(EAR[Y.ears]||fold)(k);
 // hats and hoods: the same ears where they come out from under it
-const hatEars=()=>both(LOW[Y.ears]?ear(2):g('translate(50 54) scale(.8) translate(-50 -66)',ear(2)));
+const hatEars=()=>Y.wear?'':both(LOW[Y.ears]?ear(2):g('translate(50 54) scale(.8) translate(-50 -66)',ear(2)));
 // ---- a thick tail that curls up over the back
 const T1='M128 180C154 186 176 172 184 150C192 128 184 106 164 102C146 100 136 116 144 128C150 136 162 134 163 124C170 130 166 146 154 152C144 156 134 156 124 160Z';
 const TAIL={

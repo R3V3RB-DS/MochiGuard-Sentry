@@ -4,6 +4,7 @@ few lines that are also in the program for a board without its card.
 
 make_words.py OUT      writes OUT/words.pak and src/core/words_data.h
 make_words.py --check  only checks that src/core/words_data.h is up to date
+--dog after these       for the dog version: with what words/dog.txt changes, and words_data_dog.h
 
 words.pak: "SNTRYWRD", then in 32 bits, low byte first: format, size of the file in sectors, how many groups, number of records in all,
 then for each group its first record and how many it has. From sector 1 on where each record starts (32 bits), one more than there are.
@@ -18,6 +19,7 @@ from pathlib import Path
 FW = Path(__file__).resolve().parent.parent
 FORMAT = 1
 errors = []
+DOG = "--dog" in sys.argv[2:]
 
 
 def bad(*a):
@@ -26,6 +28,24 @@ def bad(*a):
 
 def rows(name):
     return [l.rstrip() for l in (FW / "words" / name).read_text().split("\n") if l.strip() and not l.startswith("#")]
+
+
+# A line of the cat, and what the dog says there.
+swaps = {}
+if DOG:
+    both = rows("dog.txt")
+    for a, b in zip(both[::2], both[1::2]):
+        if not b.startswith("> ") or a in swaps:
+            bad("dog.txt:", a, b)
+        swaps[a] = b[2:]
+
+
+def lines(name):
+    out = []
+    for l in rows(name):
+        star = "*" if l[0] == "*" else ""
+        out.append(star + swaps.pop(l[len(star):]) if l[len(star):] in swaps else l)
+    return out
 
 
 def text(s):
@@ -44,7 +64,7 @@ def group(name, records):
 
 # What the cat says.
 cur = None
-for l in rows("lines.txt"):
+for l in lines("lines.txt"):
     if l[0] == "[":
         cur = group(l[1:-1].title().replace(" ", ""), [])
         continue
@@ -113,7 +133,7 @@ def ages(s):  # a bit for each age, and one more for: only with a diary
     return (m or 7) | (8 if "d" in s else 0)
 
 
-for l in rows("talk.txt"):
+for l in lines("talk.txt"):
     if l[0] == "@":
         w = l[1:].split(" key=")
         f = w[0].split()
@@ -184,6 +204,8 @@ if set(order) - alive:
     bad("nobody gets to", set(order) - alive)
 group("Step", packed)
 
+for a in swaps:
+    bad("dog.txt changes a line that isn't there:", a)
 if errors:
     sys.exit("\n".join(errors))
 
@@ -233,9 +255,9 @@ static const char kText[] =
 }  // namespace words
 }  // namespace mc
 """
-to = FW / "src/core/words_data.h"
+to = FW / ("src/core/words_data_dog.h" if DOG else "src/core/words_data.h")
 if sys.argv[1] == "--check":
-    sys.exit(0 if to.read_text() == h else "src/core/words_data.h is not up to date: run tools/make_words.py")
+    sys.exit(0 if to.read_text() == h else f"{to.name} is not up to date: run tools/make_words.py")
 if not to.exists() or to.read_text() != h:
     to.write_text(h)
 out = Path(sys.argv[1])

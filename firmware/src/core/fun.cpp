@@ -53,9 +53,10 @@ bool Fights::begin(int foe, uint32_t now) {
   return true;
 }
 
-bool fitsStage(int fit, int stage) { return fit >= 0 && fit < cast::kFits && cast::kFitStage[fit] >> stage & 1; }
+bool isCollar(int fit) { return CAT_DOG(false, true) && fit >= cast::kCollarAt && fit < cast::kCollarAt + cast::kCollars; }
+bool fitsStage(int fit, int stage) { if (isCollar(fit)) return true; return fit >= 0 && fit < cast::kFits && cast::kFitStage[fit] >> stage & 1; }
 int fitForStage(int fit, int stage, int theme) {
-  if (fit < cast::kFits) return fitsStage(fit, stage) ? fit : 1;
+  if (fit < cast::kFits || isCollar(fit)) return fitsStage(fit, stage) ? fit : 1;
   if (stage == 2) { const int hat = cast::kTheme[theme].hat; return hat >= 0 ? hat : 1; }
   int own = 0;
   for (int f = 2; f < cast::kFits; f++) own += cast::kFitStage[f] == 1 << stage;

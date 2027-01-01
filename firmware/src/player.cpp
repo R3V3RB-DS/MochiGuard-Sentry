@@ -24,7 +24,8 @@ static int px = 0, py = 0, cropFrom = 0, cropRows = 252;
 static bool small = false;
 
 struct Playing { std::unique_ptr<uint8_t[]> buffer; std::unique_ptr<Layer> layer; uint32_t nextAt = 0; };
-static Playing slot[Slots];
+static constexpr int kPer = Stage::kLayers / Slots;      // 2 for dogs: the dog and its clothes
+static Playing slot[Slots * kPer];      // the clothes come right after the one that wears them
 static Part part[Slots];
 static std::unique_ptr<Stage> stage;
 static Hole holes[Stage::kHoles];
@@ -108,8 +109,12 @@ State test() {
 
 State state() { return now_; }
 bool ready() { return now_ == State::Ready; }
-bool hasGuest(int kind) { return guest && guest->pack.find(cast::guest(kind, 1, 1, 1, cast::Act::Idle)); }
-bool hasFit(int f) { for (int i = 0; i < files; i++) if (held[i]->pack.fit(f)) return true; return false; }
+bool hasGuest(uint32_t id) { return guest && guest->pack.find(id); }
+bool hasFit(int f) {
+  if (const int c = f - cast::kCollarAt; c >= 0 && c < cast::kCollars) f = cast::kCollar[c].drawing;
+  for (int i = 0; i < files; i++) if (held[i]->pack.fit(f)) return true;
+  return false;
+}
 void place(int x, int y, int crop, int rows, bool s) { px = x; py = y; cropFrom = crop; cropRows = rows; small = s; }
 const Stats& stats() { return st; }
 
@@ -121,38 +126,75 @@ static void fail() {
 }
 
 static void close(int i) {
-  if (stage) { stage->layer[i] = nullptr; stage->all(); }
+  if (stage) { for (int k = i * kPer; k < (i + 1) * kPer; k++) stage->layer[k] = nullptr; stage->all(); }
   drawing = false;
-  slot[i].layer.reset();
-  slot[i].buffer.reset();
+  for (int k = i * kPer; k < (i + 1) * kPer; k++) { slot[k].layer.reset(); slot[k].buffer.reset(); }
+}
+
+// Which file it is in, and where.
+static Held* look(uint32_t id, uint32_t& at) {
+  const int kind = int(id >> 24), what = int(id >> 16 & 255);
+  at = 0;
+  if (kind == CAT_DOG(1, 7) || kind == 1) {
+    for (int i = 0; i < files && !at; i++) if (held[i]->pack.fit(CAT_DOG(what, kind == 1 ? cast::kBreedAt + what : what))) if ((at = held[i]->pack.find(id))) return held[i].get();
+#ifndef SENTRY_DOG
+    if (files && (at = held[0]->pack.find((id & 0xFF00FFFF) | 0x10000))) return held[0].get();  // rather no clothes than no cat
+#endif
+    return nullptr;
+  }
+  if (kind < 5) return files && (at = held[0]->pack.find(id)) ? held[0].get() : nullptr;
+  if (!guest) return nullptr;
+  // Rather its bandana, another move or another breed than nobody.
+  const uint32_t dog[] = {id, (id & 0xFFFF01FF) | 0x200, (id & 0xFFFF0100) | 0x200, (id & 0xFF000100) | 0x200}, cat[] = {id, (id & 0xFF00FFFF) | 0x10000, (id & 0xFF00FF00) | 0x10000, (id & 0xFF000000) | 0x10100};
+  for (uint32_t n : kind == 5 ? dog : cat) if ((at = guest->pack.find(n))) return guest.get();
+  return nullptr;
+}
+
+static bool open(int k, uint32_t id, int sectors, int coat, int picture) {  // false when the card failed
+  uint32_t at;
+  Held* in = look(id, at);
+  if (!in) return true;
+  slot[k].buffer.reset(new (std::nothrow) uint8_t[size_t(sectors) * Pack::kSector]);
+  if (slot[k].buffer) slot[k].layer.reset(new (std::nothrow) Layer(slot[k].buffer.get(), sectors));
+  if (!slot[k].layer) { slot[k].buffer.reset(); Serial.println("[player] no memory for a layer"); return true; }
+  return slot[k].layer->open(in->file, at, coat, shade, picture);
 }
 
 static void load(int i) {
   close(i);
   const Part& p = part[i];
   if (!stage || !p.id) return;
-  int from = 0;
-  uint32_t at = 0;
-  const bool cat = p.id >> 24 == 1;
-  for (; from < files && !at; from++) if (cat ? held[from]->pack.fit(int(p.id >> 16 & 255)) : !from) at = held[from]->pack.find(p.id);
-  if (!at && cat && files) { from = 1; at = held[0]->pack.find((p.id & 0xFF00FFFF) | 0x10000); }  // rather no clothes than no cat
-  Held* in = from ? held[from - 1].get() : nullptr;
-  if (!at && p.id >> 24 > 4 && guest) {  // rather its bandana, another move or another breed than nobody
-    in = guest.get();
-    at = in->pack.find(p.id);
-    if (!at) at = in->pack.find((p.id & 0xFFFF01FF) | 0x200);
-    if (!at) at = in->pack.find((p.id & 0xFFFF0100) | 0x200);
-    if (!at) at = in->pack.find((p.id & 0xFF000100) | 0x200);
-  }
-  if (!at || !in) return;
-  int sectors = i == Place ? 3 : 2;
-  slot[i].buffer.reset(new (std::nothrow) uint8_t[size_t(sectors) * Pack::kSector]);
-  if (slot[i].buffer) slot[i].layer.reset(new (std::nothrow) Layer(slot[i].buffer.get(), sectors));
-  if (!slot[i].layer) { slot[i].buffer.reset(); Serial.println("[player] no memory for a layer"); return; }
-  if (!slot[i].layer->open(in->file, at, p.coat, shade)) { fail(); return; }
-  slot[i].layer->put(p.dx, p.dy, p.flip);
-  slot[i].nextAt = millis() + 1000u / uint32_t(slot[i].layer->rate());
-  stage->layer[i] = slot[i].layer.get();
+  const int k = i * kPer;
+  if (!open(k, p.id, i == Place ? 3 : 2, p.coat, 0)) { fail(); return; }
+  if (!slot[k].layer) return;
+  slot[k].layer->put(p.dx, p.dy, p.flip);
+  slot[k].nextAt = millis() + 1000u / uint32_t(slot[k].layer->rate());
+  stage->layer[k] = slot[k].layer.get();
+  // With four dogs in the den memory can run short. Listening comes first, so then some have left their clothes at home.
+  if (kPer < 2 || !p.wear || ESP.getFreeHeap() < 14000) return;
+  const int w = k + kPer - 1;
+  if (!open(w, p.wear, 1, p.wearCoat, 0)) { fail(); return; }
+  if (!slot[w].layer) return;
+  slot[w].layer->put(p.dx, p.dy + p.wearDy, p.flip);
+  stage->layer[w] = slot[w].layer.get();
+}
+
+Part mine(int coat, int fit, int stage, cast::Act a) {
+  Part p;
+#ifdef SENTRY_DOG
+  const int collar = fit - cast::kCollarAt, drawing = collar >= 0 && collar < cast::kCollars ? cast::kCollar[collar].drawing : fit;
+  p.id = cast::pup(coat, stage, a);
+  if (!fit || cast::bare(a)) return p;
+  const int only = collar >= 0 ? 7 : cast::kFitStage[fit], size = only == 15 || only == 8 ? stage : std::min(stage, 2);
+  // In the small sizes of the den, most outfits are there in one cut.
+  p.wear = cast::wear(drawing, size, only == 12 && size < 2 ? 1 : cast::kCut[coat], a);
+  p.wearCoat = collar >= 0 ? cast::kCollar[collar].colour : coat;
+  p.wearDy = cast::kDrop[coat][size];
+#else
+  p.id = cast::cat(cast::bare(a) ? 0 : fit, stage, a);
+  p.coat = coat;
+#endif
+  return p;
 }
 
 void set(int i, const Part& p) {
@@ -161,12 +203,12 @@ void set(int i, const Part& p) {
   if (stage) load(i);
 }
 bool bounds(int i, int& x, int& y, int& w, int& h) {
-  const Layer* l = slot[i].layer.get();
+  const Layer* l = slot[i * kPer].layer.get();
   if (!l) return false;
   x = l->left(); y = l->top(); w = l->width(); h = l->height();
   return true;
 }
-int rounds(int i) { return slot[i].layer ? slot[i].layer->rounds() : 1; }
+int rounds(int i) { return slot[i * kPer].layer ? slot[i * kPer].layer->rounds() : 1; }
 
 void tint(const Tint& t) {
   if (t.r == shade.r && t.g == shade.g && t.b == shade.b && t.to == shade.to && t.much == shade.much) return;
@@ -220,15 +262,16 @@ bool tick(lgfx::LGFXBase& g, uint32_t now) {
   if (!drawing) {
     if (int32_t(now - dueAt) < 0) return true;
     for (int i = 0; i < Slots; i++) {
-      Layer* l = slot[i].layer.get();
+      Playing& o = slot[i * kPer];
+      Layer *l = o.layer.get(), *with = kPer > 1 ? slot[i * kPer + kPer - 1].layer.get() : nullptr;
       if (!l) continue;
-      int32_t late = int32_t(now - slot[i].nextAt);
+      int32_t late = int32_t(now - o.nextAt);
       if (late < 0) continue;
       uint32_t each = 1000u / uint32_t(l->rate());
       int steps = 1 + late / int32_t(each);
-      if (steps > 3) { steps = 1; slot[i].nextAt = now + each; } else slot[i].nextAt += uint32_t(steps) * each;
+      if (steps > 3) { steps = 1; o.nextAt = now + each; } else o.nextAt += uint32_t(steps) * each;
       if (part[i].once && l->picture() + steps >= l->pictures()) steps = l->pictures() - 1 - l->picture();
-      if (steps > 0 && !l->next(steps)) { fail(); return false; }
+      if (steps > 0 && (!l->next(steps) || (with && !with->next(steps)))) { fail(); return false; }
     }
     stage->begin();
     dueAt = now + kPictureMs;

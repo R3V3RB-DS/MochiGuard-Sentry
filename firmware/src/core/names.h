@@ -1,6 +1,8 @@
-// The names a cat can have. Sentries only send the number of a name, so nobody can send words of their own. Add new ones at the end.
+// The names a cat or a dog can have. Sentries only send the number of a name, so nobody can send words of their own. Add new ones at the end.
 #pragma once
 #include <cstdint>
+
+#include "animal.h"
 
 namespace mc {
 
@@ -26,5 +28,17 @@ static constexpr const char* const kNames[] = {
 };
 static constexpr int kNameCount = int(sizeof(kNames) / sizeof(kNames[0]));
 static_assert(kNameCount <= 250, "the number is sent in one byte");
+
+// A dog that picks one of the cats' names goes by this one. Both versions know it, so a play date shows the right name.
+struct DogName { uint8_t at; const char* name; };
+static constexpr DogName kDogNames[] = {
+    {0, "Hoshi"}, {31, "Fido"}, {32, "Bear"}, {36, "Duke"}, {37, "Rover"}, {43, "Buster"}, {44, "Major"}, {55, "Kita"}, {60, "Ace"}, {61, "Hunter"}, {63, "Sunny"},
+    {66, "Bruiser"}, {76, "Bruno"}, {81, "Buddy"}, {86, "Tank"}, {89, "Shiro"}, {92, "Inu"}, {93, "Rex"}, {94, "Fang"}, {95, "Dash"}, {96, "Skye"}, {97, "Remy"},
+    {108, "Fifi"}, {164, "Sir Fetch"}, {167, "Agent Woof"}, {173, "Not A Cat"}, {175, "Doctor Bark"}, {189, "Count Dogula"}, {196, "Barkley"}};
+constexpr const char* petName(int n, bool dog) {
+  n = n >= 0 && n < kNameCount ? n : 0;
+  if (dog) for (const DogName& d : kDogNames) if (d.at == n) return d.name;
+  return kNames[n];
+}
 
 }  // namespace mc

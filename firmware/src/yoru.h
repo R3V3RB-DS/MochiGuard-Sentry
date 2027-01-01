@@ -44,5 +44,5 @@ void sleepNow(bool on);
 void save();
 void did(mc::Mission m);         // one of the daily jobs, done elsewhere
 bool stale();                    // the buttons or counters have to be drawn again
-void friendMet(uint32_t id, int name);
+void friendMet(uint32_t id, int name, bool dog);
 }  // namespace yoru

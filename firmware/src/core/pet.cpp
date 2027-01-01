@@ -25,13 +25,16 @@ void Pet::hatch(uint32_t random) {
   bool always = s_.always;
   s_ = Saved();
   s_.born = true;
+#ifdef SENTRY_DOG
+  s_.coat = 4;  // a Shiba, until another breed is chosen
+#endif
   s_.always = always;
   s_.favourite = uint8_t(random % 10);
   s_.id = uint16_t(random >> 12 | 1);
   touch();
 }
 
-const char* Pet::name() const { return kNames[s_.name < kNameCount ? s_.name : 0]; }
+const char* Pet::name() const { return petName(s_.name, CAT_DOG(false, true)); }
 
 void Pet::pass(uint32_t minutes) {
   minutes = std::min<uint32_t>(minutes, 60 * 24 * 60);
@@ -234,7 +237,7 @@ bool Pet::train(bool b) {
 }
 
 int Pet::stageAt(uint32_t xp) { int s = 0; while (s + 1 < kStages && xp >= kGrowAt[s + 1]) s++; return s; }
-const char* Pet::stageName(int s) { static const char* const n[] = {"Kitten", "Young cat", "Grown cat", "Legendary cat"}; return n[std::clamp(s, 0, 3)]; }
+const char* Pet::stageName(int s) { static const char* const n[] = {CAT_DOG("Kitten", "Puppy"), "Young " PET, "Grown " PET, "Legendary " PET}; return n[std::clamp(s, 0, 3)]; }
 uint32_t Pet::nextAt() const { int s = stage(); return s + 1 < kStages ? kGrowAt[s + 1] : 0; }
 int Pet::growth() const { int s = stage(); return s + 1 < kStages ? int((s_.xp - kGrowAt[s]) * 100 / (kGrowAt[s + 1] - kGrowAt[s])) : 100; }
 bool Pet::gain(int xp) {
@@ -256,7 +259,7 @@ void Pet::fought(uint32_t clock) {
 
 static constexpr uint8_t kWanted[] = {2, 1, 3, 2, 2, 1, 1, 1, 1, 1, 3, 1};
 static constexpr const char* kMissionText[] = {"Give two meals", "Have a wash", "Play with toys 3 times", "Scan WiFi twice", "Scan Bluetooth twice", "Go on a hunt", "Answer a question",
-                                               "Win a game", "Do a full sweep", "Try on an outfit", "Stroke your cat", "Have a dance"};
+                                               "Win a game", "Do a full sweep", "Try on an outfit", "Stroke your " PET, "Have a dance"};
 static_assert(sizeof(kWanted) == size_t(Mission::Count) && sizeof(kMissionText) / sizeof(kMissionText[0]) == size_t(Mission::Count), "one for each");
 int Pet::wanted(int i) const { return kWanted[s_.mission[i] % uint8_t(Mission::Count)]; }
 const char* Pet::missionText(Mission m) { return m < Mission::Count ? kMissionText[int(m)] : ""; }

@@ -3,7 +3,12 @@
 // few lines into the program for a board without its card.
 #pragma once
 #include "stage.h"
+#include "animal.h"
+#ifdef SENTRY_DOG
+#include "words_data_dog.h"
+#else
 #include "words_data.h"
+#endif
 
 namespace mc {
 namespace words {
