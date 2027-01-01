@@ -7,7 +7,7 @@ It is free, open source, and only defends. It never attacks, jams or tracks anyo
 
 ![MochiGuard Sentry: WiFi and Bluetooth security for the ESP32 Cheap Yellow Display, guarded by a virtual pet cat or dog](docs/banner.png)
 
-**[Download the CAT version](https://github.com/R3V3RB-DS/MochiGuard-Sentry/releases/tag/cat-v1)** · **[Download the DOG version](https://github.com/R3V3RB-DS/MochiGuard-Sentry/releases/tag/dog-v1)** · [Install it](#install-it-on-your-cyd-board) · [What it detects](#what-it-detects) · [Which boards](#which-esp32-boards-it-runs-on) · [Questions](#questions-and-answers)
+**[Download the CAT version](https://github.com/R3V3RB-DS/MochiGuard-Sentry/releases/tag/cat-v1)** · **[Download the DOG version](https://github.com/R3V3RB-DS/MochiGuard-Sentry/releases/tag/dog-v1)** · [Install it](#install-it-on-your-cyd-board) · [Set up the SD card](#set-up-the-sd-card) · [What it detects](#what-it-detects) · [Which boards](#which-esp32-boards-it-runs-on) · [Questions](#questions-and-answers)
 
 | A cat and a dog, each on its own board | It spots an attack and fights it off |
 |:---:|:---:|
@@ -143,9 +143,7 @@ You need a computer with a card reader, a USB **data** cable, and Chrome or Edge
 
 **1. The memory card**
 
-1. Format it as **FAT32**. Windows can't do that for cards over 32 GB: use [Rufus](https://rufus.ie) with "Large FAT32" and "Non bootable".
-2. Copy the six `.pak` files straight onto it, not into a folder: `sentry.pak`, `sentry2.pak`, `sentry3.pak`, `sentry4.pak`, `guests.pak` and `words.pak`.
-3. Put the card in the board while it is unplugged.
+Format it as FAT32, copy the six `.pak` files straight onto it, and put it in the board while that is unplugged. Never done this? Follow [Set up the SD card](#set-up-the-sd-card), step by step.
 
 **2. The program**
 
@@ -167,6 +165,92 @@ Then tap your pet to look after it, and double tap the screen for the guard menu
 ### Coming from MochiGuard 17, or changing between cat and dog
 
 No computer is needed for the program. Double tap the screen, press **Settings, Portal**, join its WiFi, and choose the new `.bin` file under **Settings, Update**. Your settings and lists stay. Then put in the card with the files of that version.
+
+## Set up the SD card
+
+The microSD card holds all animations, outfits, places and words. It takes a few minutes, plus the time to copy about 1.8 GB. **Formatting erases everything on the card**, so save your photos or files from it first, and check that you picked the right drive.
+
+**Which card?** Any microSD card of 2 GB or more. 4 GB or larger is recommended, and a 64 GB card works too. It has to be **FAT32**. Cards over 32 GB come as exFAT, which the board can't read, so those always need formatting.
+
+### 1. Format the card as FAT32
+
+<details open>
+<summary><b>Windows, card up to 32 GB</b></summary>
+
+1. Put the card in the computer, with an adapter or a USB card reader.
+2. Open **File Explorer**, **This PC**. Right click the card and choose **Format**.
+3. Under **File system** choose **FAT32**. Leave **Quick Format** ticked.
+4. Press **Start**, then **OK**.
+
+</details>
+
+<details open>
+<summary><b>Windows, card over 32 GB (64 GB, 128 GB and so on)</b></summary>
+
+The usual Format window doesn't offer FAT32 for these. Use the free program [Rufus](https://rufus.ie):
+
+1. Unplug other USB sticks and drives, so that you can't pick the wrong one. Start Rufus.
+2. **Device:** your card. If it isn't in the list, open the advanced drive properties and tick **List USB Hard Drives**.
+3. **Boot selection:** **Non bootable**.
+4. **Partition scheme:** **MBR**.
+5. **File system:** **Large FAT32**. **Cluster size:** **32 kilobytes**.
+6. Press **Start**, then **OK**. When the bar says Ready, close Rufus.
+
+</details>
+
+<details>
+<summary><b>Mac</b></summary>
+
+1. Open **Disk Utility**. Choose **View, Show All Devices**, and click the card itself, not the name below it.
+2. Press **Erase**. **Format:** **MS-DOS (FAT)**. **Scheme:** **Master Boot Record**.
+3. Press **Erase**, then **Done**.
+
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+Use your disk program: one partition, MBR, type FAT. Or, with the card's partition in place of `sdX1`, and only after checking the name with `lsblk`: `sudo mkfs.vfat -F 32 /dev/sdX1`
+
+</details>
+
+### 2. Copy the six files
+
+1. Download these from **one** release, the [CAT](https://github.com/R3V3RB-DS/MochiGuard-Sentry/releases/tag/cat-v1) or the [DOG](https://github.com/R3V3RB-DS/MochiGuard-Sentry/releases/tag/dog-v1). Never mix the two.
+2. Copy them straight onto the card, **not into a folder**. It should look like this:
+
+```
+SD card
+├── sentry.pak
+├── sentry2.pak
+├── sentry3.pak
+├── sentry4.pak
+├── guests.pak
+└── words.pak
+```
+
+3. Check the names. If you downloaded a file twice, your browser may have called it `sentry (1).pak`: rename it to `sentry.pak`.
+4. Wait until copying has finished, then **eject** the card before you pull it out.
+
+The `.bin` file is the program. It goes onto the board, not on the card.
+
+### 3. Put it in the board
+
+Unplug the board, push the card into its slot until it stays in, and plug the board in again. The cat or dog starts to move after a few seconds.
+
+### If the card isn't found
+
+The board tells you what is wrong, and keeps guarding meanwhile. Tap the picture to let it look again.
+
+| It says | What to do |
+|---|---|
+| **No memory card** | Take the card out and push it in again. If that doesn't help, it is most likely not FAT32: format it again as above. Then try another card. |
+| **No sentry.pak** | The files are in a folder, or have another name. Move them out and check the names. |
+| **Card trouble** | A file arrived damaged. Copy the files again and eject the card before pulling it out. |
+| **Card too full** | The files lie in too many pieces. Format the card and copy them again. |
+| **Old card files** | They belong to the other animal or an older build. Delete all `.pak` files and copy those of your version. |
+
+**Changing between cat and dog later?** Delete all `.pak` files from the card before you copy the new ones. The logs and the diary can stay.
 
 ## What it can't do
 
